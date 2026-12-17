@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development.
+# Cloudflare's always-pass Turnstile test secret.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+IP_HASH_SALT=dev-ip-hash-salt
