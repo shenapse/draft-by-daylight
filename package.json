@@ -1,0 +1,30 @@
+{
+  "name": "pick-ban-dbd",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm -w @pb/web run dev",
+    "build": "npm -w @pb/web run build",
+    "test": "npm -w @pb/core run test && npm -w @pb/worker run test",
+    "test:e2e": "playwright test",
+    "typecheck": "npm -w @pb/core run typecheck && npm -w @pb/worker run typecheck && npm -w @pb/web run typecheck",
+    "sync:roster": "node scripts/sync-roster.mjs",
+    "deploy": "npm -w @pb/web run deploy"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.28.1": true,
+    "workerd@1.20260815.1": true,
+    "workerd@1.20261201.1": true,
+    "workerd@1.20261216.1": true
+  }
+}
