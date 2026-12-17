@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+/* Dark only. Neutral surfaces; two team colors; separate ban/pick accents.
+   Status must never rely on color alone: always pair with text or an icon. */
+@theme {
+  --color-bg: #0f1115;
+  --color-surface: #171a21;
+  --color-surface-2: #1f232c;
+  --color-surface-3: #282d38;
+  --color-border: rgb(255 255 255 / 0.12);
+  --color-border-strong: rgb(255 255 255 / 0.24);
+  --color-fg: #e8eaee;
+  --color-muted: #9aa1ad;
+  --color-faint: #6b7280;
+
+  --color-team1: #3b9eff;
+  --color-team1-soft: rgb(59 158 255 / 0.16);
+  --color-team2: #ff8a3d;
+  --color-team2-soft: rgb(255 138 61 / 0.16);
+
+  --color-ban: #e5484d;
+  --color-pick: #30a46c;
+  --color-warn: #f5d90a;
+  --color-focus: #a78bfa;
+
+  --font-sans:
+    'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', 'Meiryo', ui-sans-serif,
+    system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

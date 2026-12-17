@@ -1,0 +1,412 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { otherTeam, type DraftHistoryEntry, type PendingItem, type TeamSlot } from '@pb/core';
+import { useT } from '../i18n';
+import { useRoomModel } from './context';
+import { describeDraftEntry, describePending, describeRight, killerName, rightsBlock, teamName } from './describe';
+import { Button, ConfirmDialog, CopyButton, TeamName } from './ui';
+
+/**
+ * Bottom of the center column: what this viewer can do now. Select-then-confirm for bans/picks,
+ * two options + confirm for choices and rights, waiting text otherwise, undo and finalization.
+ */
+export function ActionBar({ selected, clearSelection }: { selected: string | null; clearSelection: () => void }) {
+  const m = useRoomModel();
+  const { view } = m;
+  const p = view.draft?.pending ?? null;
+  let main: ReactNode = null;
+  if (view.status === 'complete' || view.status === 'finalized') main = <FinalizePanel />;
+  else if (p) {
+    if (p.type === 'select') main = <SelectAction p={p} selected={selected} clearSelection={clearSelection} />;
+    else if (p.type === 'rights') main = <RightsAction p={p} />;
+    else main = <ChoiceAction p={p} />;
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t border-border bg-surface px-3 py-2 lg:rounded-b-lg">
+      {m.onBehalfOf && (
+        <p className="rounded bg-warn/15 px-2 py-1 text-xs font-semibold text-warn" role="status">
+          ⚠ {t_actingFor(m)}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{main}</div>
+        <UndoButton />
+      </div>
+    </div>
+  );
+}
+
+function t_actingFor(m: ReturnType<typeof useRoomModel>) {
+  return m.d.t('room.actingFor', { team: teamName(m.d, m.onBehalfOf!) });
+}
+
+function Waiting({ teams, what }: { teams: TeamSlot[]; what: string }) {
+  const m = useRoomModel();
+  const t = useT();
+  return (
+    <p className="text-sm text-muted">
+      {t('room.waitingFor', { team: teams.map((s) => teamName(m.d, s)).join(' / ') })} <span className="text-fg">{what}</span>
+    </p>
+  );
+}
+
+function SelectAction({
+  p,
+  selected,
+  clearSelection,
+}: {
+  p: Extract<PendingItem, { type: 'select' }>;
+  selected: string | null;
+  clearSelection: () => void;
+}) {
+  const t = useT();
+  const m = useRoomModel();
+  const [busy, setBusy] = useState(false);
+  const isBan = p.kind === 'ban';
+  if (!m.actorTeam) {
+    const mine = m.myTeam === p.team;
+    return (
+      <Waiting
+        teams={[p.team]}
+        what={
+          mine && m.view.tentative
+            ? t('room.captainConsidering', { killer: killerName(m.d, m.view.tentative) })
+            : isBan
+              ? t('room.pending.ban')
+              : t('room.pending.pick', { set: (p.setIndex ?? 0) + 1 })
+        }
+      />
+    );
+  }
+  const name = selected ? killerName(m.d, selected) : null;
+  const label = name
+    ? isBan
+      ? t('room.confirm.ban', { killer: name })
+      : t('room.confirm.pick', { killer: name, set: (p.setIndex ?? 0) + 1 })
+    : t(isBan ? 'room.selectToBan' : 'room.selectToPick');
+  return (
+    <>
+      <span className="text-sm text-muted">{name ? t('room.selected', { killer: name }) : t('room.selectHint')}</span>
+      <Button
+        size="lg"
+        variant={isBan ? 'danger' : 'primary'}
+        className={`ml-auto max-sm:w-full ${!isBan && name ? '!bg-pick !text-black' : ''}`}
+        data-testid="confirm-select"
+        disabled={!selected}
+        busy={busy}
+        onClick={async () => {
+          if (!selected) return;
+          setBusy(true);
+          const r = await m.send({ type: 'act', action: { kind: 'select', killer: selected }, onBehalfOf: m.onBehalfOf });
+          setBusy(false);
+          if (r.ok) clearSelection();
+        }}
+      >
+        {name ? (isBan ? '✕ ' : '✓ ') : ''}
+        {label}
+      </Button>
+    </>
+  );
+}
+
+/** chooseFirst / chooseSide: pick one of the two teams, then confirm. */
+function ChoiceAction({ p }: { p: Extract<PendingItem, { type: 'chooseFirst' | 'chooseSide' }> }) {
+  const t = useT();
+  const m = useRoomModel();
+  const [choice, setChoice] = useState<TeamSlot | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setChoice(null), [m.pKey]);
+  const isFirst = p.type === 'chooseFirst';
+  const what = describePending(m.d, p).action;
+  if (!m.actorTeam) return <Waiting teams={[p.team]} what={what} />;
+  const optLabel = (s: TeamSlot) =>
+    isFirst ? t('room.choice.first', { team: teamName(m.d, s) }) : t('room.choice.side', { team: teamName(m.d, s) });
+  return (
+    <div className="flex w-full flex-col gap-2" data-testid="action-choice">
+      <p className="text-sm font-semibold">{what}</p>
+      <div role="radiogroup" aria-label={what} className="flex flex-wrap gap-2">
+        {(['team1', 'team2'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            role="radio"
+            aria-checked={choice === s}
+            onClick={() => setChoice(s)}
+            className={`flex min-w-[10rem] flex-1 items-center gap-2 rounded-md border px-3 py-2 text-left text-sm ${
+              choice === s ? 'border-fg bg-surface-3 ring-2 ring-fg' : 'border-border-strong bg-surface-2 hover:bg-surface-3'
+            }`}
+          >
+            <span aria-hidden className="font-bold">{choice === s ? '◉' : '○'}</span>
+            <TeamName slot={s} names={m.teamNames} />
+            <span className="text-muted">{t(isFirst ? 'room.choice.firstShort' : 'room.choice.sideShort')}</span>
+          </button>
+        ))}
+        <Button
+          size="lg"
+          variant="primary"
+          className="max-sm:w-full"
+          data-testid="confirm-choice"
+          disabled={!choice}
+          busy={busy}
+          onClick={async () => {
+            if (!choice) return;
+            setBusy(true);
+            await m.send({
+              type: 'act',
+              action: isFirst ? { kind: 'chooseFirst', team: choice } : { kind: 'chooseSide', team: choice },
+              onBehalfOf: m.onBehalfOf,
+            });
+            setBusy(false);
+          }}
+        >
+          {choice ? t('room.confirm.choice', { what: optLabel(choice) }) : t('btn.confirm')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Private request of one of two rights. Shows who has submitted, never what. */
+function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
+  const t = useT();
+  const m = useRoomModel();
+  const [choice, setChoice] = useState<0 | 1 | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => setChoice(null), [m.pKey]);
+  const block = rightsBlock(m.view.ruleset, p.blockId);
+  if (!block) return null;
+  const rights = block.rights.map((r) => describeRight(m.d, r));
+  const mine = m.view.draft?.mySubmission ?? null;
+  return (
+    <div className="flex w-full flex-col gap-2" data-testid="action-rights">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span className="font-semibold text-sm">{p.round === 2 ? t('room.rights.round2') : t('room.rights.title')}</span>
+        {(['team1', 'team2'] as const).map((s) => (
+          <span key={s} className="inline-flex items-center gap-1">
+            <TeamName slot={s} names={m.teamNames} />
+            <span className={p.submitted[s] ? 'text-pick' : 'text-muted'}>
+              {p.submitted[s] ? `✓ ${t('room.rights.submitted')}` : `… ${t('room.rights.notYet')}`}
+            </span>
+          </span>
+        ))}
+      </div>
+      {m.myTeam && mine !== null && !m.onBehalfOf && (
+        <p className="text-sm">
+          {t('room.rights.yourRequest')} <strong>{rights[mine]}</strong> — {t('room.rights.hiddenUntil')}
+        </p>
+      )}
+      {m.actorTeam ? (
+        <>
+          <p className="text-xs text-muted">{t('room.rights.help')}</p>
+          <div role="radiogroup" aria-label={t('room.rights.title')} className="flex flex-wrap gap-2">
+            {rights.map((r, i) => (
+              <button
+                key={i}
+                type="button"
+                role="radio"
+                aria-checked={choice === i}
+                onClick={() => setChoice(i as 0 | 1)}
+                className={`flex min-w-[12rem] flex-1 items-center gap-2 rounded-md border px-3 py-2 text-left text-sm ${
+                  choice === i ? 'border-fg bg-surface-3 ring-2 ring-fg' : 'border-border-strong bg-surface-2 hover:bg-surface-3'
+                }`}
+              >
+                <span aria-hidden className="font-bold">{choice === i ? '◉' : '○'}</span>
+                {r}
+              </button>
+            ))}
+            <Button size="lg" variant="primary" className="max-sm:w-full" disabled={choice === null} onClick={() => setConfirm(true)}>
+              {t('room.rights.submit')}
+            </Button>
+          </div>
+          <ConfirmDialog
+            open={confirm}
+            onClose={() => setConfirm(false)}
+            title={t('room.rights.confirmTitle')}
+            body={
+              <>
+                <p>
+                  {t('room.rights.confirmBody')} <strong>{choice !== null ? rights[choice] : ''}</strong>
+                </p>
+                <p className="text-muted">{t('room.rights.confirmNote')}</p>
+              </>
+            }
+            confirmLabel={t('room.rights.submit')}
+            onConfirm={async () => {
+              if (choice === null) return;
+              await m.send({ type: 'submitRight', blockId: p.blockId, round: p.round, choice, onBehalfOf: m.onBehalfOf });
+            }}
+          />
+        </>
+      ) : (
+        mine === null && (
+          <p className="text-sm text-muted">
+            {m.myTeam && !m.isCaptain && !p.submitted[m.myTeam] ? t('room.rights.captainDeciding') : t('room.rights.waiting')}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- undo
+
+/** The latest entry a team (or staff) made, i.e. what an undo would remove. */
+export function lastUndoable(h: readonly DraftHistoryEntry[]): DraftHistoryEntry | null {
+  for (let i = h.length - 1; i >= 0; i--) {
+    const e = h[i]!;
+    if (e.type === 'ban' && !e.random && e.team) return e;
+    if (e.type === 'pick' || e.type === 'override') return e;
+    if ((e.type === 'first' || e.type === 'side') && e.via === 'choice') return e;
+  }
+  return null;
+}
+
+function UndoButton() {
+  const t = useT();
+  const m = useRoomModel();
+  const [open, setOpen] = useState(false);
+  const { view } = m;
+  if (view.status !== 'drafting' && view.status !== 'complete') return null;
+  const last = view.draft ? lastUndoable(view.draft.history) : null;
+  if (!last) return null;
+  const captain = m.isCaptain && !!m.myTeam;
+  if (!m.isStaff && !captain) return null;
+  if (!m.isStaff && view.undoRequest) return null;
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        ↶ {m.isStaff ? t('room.undo.staff') : t('room.undo.request')}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={m.isStaff ? t('room.undo.staff') : t('room.undo.request')}
+        body={
+          <>
+            <p>{t('room.undo.what')}</p>
+            <p className="rounded bg-surface-2 px-2 py-1 font-medium">{describeDraftEntry(m.d, last)}</p>
+            <p className="text-muted">{m.isStaff ? t('room.undo.staffNote') : t('room.undo.requestNote')}</p>
+          </>
+        }
+        confirmLabel={m.isStaff ? t('room.undo.staff') : t('room.undo.request')}
+        onConfirm={() => m.send(m.isStaff ? { type: 'undo' } : { type: 'requestUndo' })}
+      />
+    </>
+  );
+}
+
+/** Banner while an undo request is pending: approve/decline for the opponent, cancel for the requester. */
+export function UndoBanner() {
+  const t = useT();
+  const m = useRoomModel();
+  const [busy, setBusy] = useState(false);
+  const u = m.view.undoRequest;
+  if (!u) return null;
+  const last = m.view.draft ? lastUndoable(m.view.draft.history) : null;
+  const what = last ? describeDraftEntry(m.d, last) : '—';
+  const opponentCaptain = m.isCaptain && m.myTeam === otherTeam(u.team);
+  const requester = m.isCaptain && m.myTeam === u.team;
+  const run = async (cmd: Parameters<typeof m.send>[0]) => {
+    setBusy(true);
+    await m.send(cmd);
+    setBusy(false);
+  };
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-warn/60 bg-warn/10 px-3 py-2 text-sm">
+      <span className="min-w-0 flex-1">
+        <span aria-hidden>↶ </span>
+        {t('room.undo.requested', { team: teamName(m.d, u.team) })} <strong>{what}</strong>
+      </span>
+      {opponentCaptain && (
+        <>
+          <Button size="sm" variant="primary" busy={busy} onClick={() => run({ type: 'respondUndo', accept: true })}>
+            {t('room.undo.approve')}
+          </Button>
+          <Button size="sm" busy={busy} onClick={() => run({ type: 'respondUndo', accept: false })}>
+            {t('room.undo.decline')}
+          </Button>
+        </>
+      )}
+      {requester && (
+        <>
+          <span className="text-xs text-muted">{t('room.undo.waitingOpponent')}</span>
+          <Button size="sm" busy={busy} onClick={() => run({ type: 'cancelUndo' })}>
+            {t('room.undo.cancel')}
+          </Button>
+        </>
+      )}
+      {m.isStaff && (
+        <Button size="sm" variant="secondary" busy={busy} onClick={() => run({ type: 'undo' })}>
+          {t('room.undo.staff')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- finalize
+
+export function FinalizePanel() {
+  const t = useT();
+  const m = useRoomModel();
+  const { view } = m;
+  const [open, setOpen] = useState(false);
+  if (view.status === 'finalized') {
+    const url = view.resultId ? `${location.origin}/result/${view.resultId}` : null;
+    return (
+      <div className="flex w-full flex-wrap items-center gap-2">
+        <span className="font-semibold text-pick">✓ {t('room.finalize.done')}</span>
+        {url ? (
+          <>
+            <a href={url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-sm text-team1 underline">
+              {url}
+            </a>
+            <CopyButton text={url} label={t('room.finalize.copyLink')} />
+          </>
+        ) : (
+          <span className="text-sm text-muted">{t('room.finalize.saving')}</span>
+        )}
+      </div>
+    );
+  }
+  const f = view.finalize;
+  const canConfirm =
+    f.requires === 'staff' ? m.isStaff && !f.confirmed.staff : m.isCaptain && !!m.myTeam && !f.confirmed[m.myTeam];
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2">
+      {f.requires === 'staff' ? (
+        <span className="text-sm text-muted">{t('room.finalize.staffMust')}</span>
+      ) : (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="text-muted">{t('room.finalize.captainsMust')}</span>
+          {(['team1', 'team2'] as const).map((s) => (
+            <span key={s} className="inline-flex items-center gap-1">
+              <TeamName slot={s} names={m.teamNames} />
+              <span className={f.confirmed[s] ? 'text-pick' : 'text-muted'}>
+                {f.confirmed[s] ? `✓ ${t('room.finalize.confirmed')}` : `… ${t('room.finalize.notYet')}`}
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
+      {canConfirm && (
+        <Button size="lg" variant="primary" className="ml-auto max-sm:w-full" onClick={() => setOpen(true)}>
+          {t('room.finalize.button')}
+        </Button>
+      )}
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t('room.finalize.title')}
+        body={
+          <>
+            <p>{t('room.finalize.body')}</p>
+            <p className="font-semibold text-warn">⚠ {t('room.finalize.permanent')}</p>
+            {f.requires === 'captains' && <p className="text-muted">{t('room.finalize.bothNote')}</p>}
+          </>
+        }
+        confirmLabel={t('room.finalize.button')}
+        onConfirm={() => m.send({ type: 'confirmFinalize' })}
+      />
+    </div>
+  );
+}
