@@ -1,0 +1,183 @@
+// Ruleset: the draft procedure, independent of any room. Rooms keep their own copy.
+//
+// Model in one paragraph: a ruleset is an ordered list of blocks. A `rights` block asks both teams to
+// privately request one of two rights. A `phase` block has a First and a Second team (decided by
+// `first`) and an ordered list of steps that refer to those roles. Picks (and `lastKiller`) fill sets
+// 1..setCount in order. After every block has run, each set's starting side is resolved from
+// `sides[setIndex]`. Each killer may have one map (`killerMaps`); picking the killer settles the map.
+import { z } from 'zod';
+
+export const RULESET_SCHEMA_VERSION = 1 as const;
+
+export const LIMITS = {
+  maxSets: 15,
+  maxBlocks: 30,
+  maxStepsPerPhase: 120,
+  maxTotalSteps: 200,
+  maxPool: 200,
+  nameMax: 80,
+  labelMax: 40,
+  timerMinSec: 5,
+  timerMaxSec: 3600,
+} as const;
+
+/** Slugs from dbd-assets (`the-nurse`, `coal-tower-1`). */
+export const SlugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(80);
+/**
+ * Block ids: short, chosen by the editor, unique within a ruleset. They key plain objects in draft
+ * state, so names that collide with Object.prototype are refused.
+ */
+const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype', 'hasOwnProperty', 'toString', 'valueOf']);
+export const BlockIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,24}$/)
+  .refine((s) => !RESERVED_IDS.has(s), { message: 'reserved id' });
+
+export const TeamSlotSchema = z.enum(['team1', 'team2']);
+export type TeamSlot = z.infer<typeof TeamSlotSchema>;
+export const TEAM_SLOTS: readonly TeamSlot[] = ['team1', 'team2'];
+export const otherTeam = (t: TeamSlot): TeamSlot => (t === 'team1' ? 'team2' : 'team1');
+
+/** A role within one phase. */
+export const RoleSchema = z.enum(['first', 'second']);
+export type Role = z.infer<typeof RoleSchema>;
+
+/**
+ * A right a team can request in a `rights` block, always tied to one later phase.
+ * - chooseFirst: the holder chooses which team is First in that phase.
+ * - goFirst: the holder is First in that phase.
+ * - goSecond: the holder is Second in that phase (the other team is First).
+ */
+export const RightSchema = z.object({
+  kind: z.enum(['chooseFirst', 'goFirst', 'goSecond']),
+  phaseId: BlockIdSchema,
+});
+export type Right = z.infer<typeof RightSchema>;
+
+/**
+ * Both teams requested the same right:
+ * - toss: a coin toss; the winner receives the requested right, the other team the remaining one.
+ * - priority: `team` receives the requested right.
+ * - resubmit: both teams submit again, once; a second clash is settled by a coin toss.
+ */
+export const ClashRuleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('toss') }),
+  z.object({ type: z.literal('priority'), team: TeamSlotSchema }),
+  z.object({ type: z.literal('resubmit') }),
+]);
+export type ClashRule = z.infer<typeof ClashRuleSchema>;
+
+export const ChooserSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('team'), team: TeamSlotSchema }),
+  /** A coin toss decides which team chooses. */
+  z.object({ type: z.literal('toss') }),
+]);
+export type Chooser = z.infer<typeof ChooserSchema>;
+
+/** Who is First in a phase. */
+export const FirstSourceSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('team'), team: TeamSlotSchema }),
+  /** The coin toss winner is First. */
+  z.object({ type: z.literal('toss') }),
+  /** A team (fixed, or decided by a toss) chooses which team is First. */
+  z.object({ type: z.literal('choice'), chooser: ChooserSchema }),
+  /** Decided by the one right (in an earlier rights block) that targets this phase. */
+  z.object({ type: z.literal('right') }),
+  /** Same First team as an earlier phase. */
+  z.object({ type: z.literal('samePhase'), phaseId: BlockIdSchema }),
+  /** The earlier phase's Second team is First here. */
+  z.object({ type: z.literal('oppositePhase'), phaseId: BlockIdSchema }),
+]);
+export type FirstSource = z.infer<typeof FirstSourceSchema>;
+
+export const StepSchema = z.discriminatedUnion('type', [
+  /** Public, sequential ban by the team in `actor` role. */
+  z.object({ type: z.literal('ban'), actor: RoleSchema }),
+  /** Public, sequential pick; fills the next set. */
+  z.object({ type: z.literal('pick'), actor: RoleSchema }),
+  /** The server bans a random available killer. Credited to no team. */
+  z.object({ type: z.literal('randomBan') }),
+  /**
+   * Exactly one killer must remain; it fills the next set.
+   * credit: lastBanner = the team that made the most recent team ban counts as its picker;
+   * other = the other team; none = no team.
+   */
+  z.object({ type: z.literal('lastKiller'), credit: z.enum(['lastBanner', 'other', 'none']) }),
+]);
+export type Step = z.infer<typeof StepSchema>;
+
+export const RightsBlockSchema = z.object({
+  type: z.literal('rights'),
+  id: BlockIdSchema,
+  label: z.string().max(LIMITS.labelMax).optional(),
+  rights: z.tuple([RightSchema, RightSchema]),
+  clash: ClashRuleSchema,
+});
+export type RightsBlock = z.infer<typeof RightsBlockSchema>;
+
+export const PhaseBlockSchema = z.object({
+  type: z.literal('phase'),
+  id: BlockIdSchema,
+  label: z.string().max(LIMITS.labelMax).optional(),
+  first: FirstSourceSchema,
+  steps: z.array(StepSchema).max(LIMITS.maxStepsPerPhase),
+  /** Per-action timer for this phase in seconds; overrides `timer.defaultSec`. null = no timer. */
+  timerSec: z.number().int().min(LIMITS.timerMinSec).max(LIMITS.timerMaxSec).nullable().optional(),
+});
+export type PhaseBlock = z.infer<typeof PhaseBlockSchema>;
+
+export const BlockSchema = z.discriminatedUnion('type', [RightsBlockSchema, PhaseBlockSchema]);
+export type Block = z.infer<typeof BlockSchema>;
+
+/**
+ * Who starts on killer in a set.
+ * - picker: the team credited with the set's killer (default).
+ * - opponent: the other team.
+ * - toss: a coin toss; the winner starts on killer.
+ * - choice: `chooser` chooses which team starts on killer.
+ */
+export const SideRuleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('picker') }),
+  z.object({ type: z.literal('opponent') }),
+  z.object({ type: z.literal('toss') }),
+  z.object({
+    type: z.literal('choice'),
+    chooser: z.union([z.enum(['picker', 'opponent']), TeamSlotSchema]),
+  }),
+]);
+export type SideRule = z.infer<typeof SideRuleSchema>;
+
+export const RulesetSchema = z.object({
+  schemaVersion: z.literal(RULESET_SCHEMA_VERSION),
+  name: z.string().max(LIMITS.nameMax),
+  /** Killer slugs available in the draft. Order is irrelevant; duplicates are invalid. */
+  pool: z.array(SlugSchema).max(LIMITS.maxPool),
+  /** Optional map per killer slug. */
+  killerMaps: z.record(SlugSchema, SlugSchema),
+  setCount: z.number().int().min(1).max(LIMITS.maxSets),
+  /** One rule per set; length must equal setCount. */
+  sides: z.array(SideRuleSchema).max(LIMITS.maxSets),
+  timer: z.object({
+    /** Default per-action timer in seconds; null = off. */
+    defaultSec: z.number().int().min(LIMITS.timerMinSec).max(LIMITS.timerMaxSec).nullable(),
+  }),
+  blocks: z.array(BlockSchema).max(LIMITS.maxBlocks),
+});
+export type Ruleset = z.infer<typeof RulesetSchema>;
+
+/** A reusable killer pool (saved locally or exported as JSON). */
+export const KillerPoolSchema = z.object({
+  kind: z.literal('killerPool'),
+  schemaVersion: z.literal(1),
+  name: z.string().max(LIMITS.nameMax),
+  killers: z.array(SlugSchema).max(LIMITS.maxPool),
+  killerMaps: z.record(SlugSchema, SlugSchema).optional(),
+});
+export type KillerPool = z.infer<typeof KillerPoolSchema>;
+
+/** The JSON export envelope for a ruleset. */
+export const RulesetFileSchema = z.object({
+  kind: z.literal('ruleset'),
+  ruleset: RulesetSchema,
+});
+export type RulesetFile = z.infer<typeof RulesetFileSchema>;
