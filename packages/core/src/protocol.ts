@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { DraftHistoryEntry, DraftSet, DraftView } from './draft';
 import type { Roster } from './roster';
-import { RulesetSchema, TeamSlotSchema, type Ruleset, type TeamSlot } from './ruleset';
+import { KillerPoolSchema, RulesetSchema, TeamSlotSchema, type Ruleset, type TeamSlot } from './ruleset';
 
 export type Lang = 'en' | 'ja';
 export const LANGS: readonly Lang[] = ['en', 'ja'];
@@ -28,6 +28,8 @@ export const LIFETIME_MS = {
   /** From the moment the teams (or staff) abandoned the draft. */
   abandonedRoom: 3600_000,
   result: 30 * 24 * 3600_000,
+  /** Server-saved rulesets and killer pools: since last use (opened through a link, or updated). */
+  savedConfig: 7 * 24 * 3600_000,
 } as const;
 
 /** Room and result ids: 22 chars of base64url (128 bits). */
@@ -320,6 +322,8 @@ export type ErrorCode =
   | 'paused'
   | 'removed'
   | 'creation_blocked'
+  /** The service administrator closed the room. */
+  | 'closed'
   | `action_${import('./draft').ActionError}`;
 
 /** WebSocket close codes. */
@@ -327,8 +331,73 @@ export const WS_CLOSE = {
   unauthorized: 4001,
   removed: 4003,
   expired: 4004,
+  closed: 4005,
   rateLimited: 4008,
 } as const;
+
+// ----------------------------------------------------------------------------- server-saved configurations
+
+/**
+ * A ruleset or killer pool kept on the server for 7 days since last use. Each has two secret
+ * links: a management link (open, update, delete, replace the copy link) and a read-only copy link
+ * (open and copy into one's own editor). Links carry the secret in the fragment: /saved/:id#t=…
+ */
+export type SavedAccess = 'manage' | 'copy';
+
+/** How the editor showed a ruleset (Simple settings are restored when it is reopened). */
+export const EditorHintSchema = z.object({
+  seq: z.enum(['simple', 'custom']),
+  simple: z.object({
+    bansPerTeam: z.number().int().min(0).max(100),
+    setCount: z.number().int().min(1).max(50),
+    order: z.enum(['alternating', 'snake']),
+  }),
+});
+export type EditorHint = z.infer<typeof EditorHintSchema>;
+
+export const SavedContentSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ruleset'), ruleset: RulesetSchema, editor: EditorHintSchema.optional() }),
+  z.object({ kind: z.literal('pool'), pool: KillerPoolSchema }),
+]);
+export type SavedContent = z.infer<typeof SavedContentSchema>;
+export type SavedKind = SavedContent['kind'];
+
+export const CreateSavedRequestSchema = z.object({
+  content: SavedContentSchema,
+  turnstileToken: z.string().max(4096),
+});
+export type CreateSavedRequest = z.infer<typeof CreateSavedRequestSchema>;
+
+/** Replaces the content. The kind cannot change. */
+export const UpdateSavedRequestSchema = z.object({ content: SavedContentSchema });
+export type UpdateSavedRequest = z.infer<typeof UpdateSavedRequestSchema>;
+
+export interface SavedLinks {
+  /** Full URLs (secret in the fragment). */
+  manage: string;
+  copy: string;
+}
+
+export interface CreateSavedResponse {
+  id: string;
+  links: SavedLinks;
+  expiresAt: number;
+}
+
+/** GET /api/saved/:id with either secret as bearer. Links only for the management secret. */
+export interface SavedDoc {
+  id: string;
+  access: SavedAccess;
+  content: SavedContent;
+  createdAt: number;
+  updatedAt: number;
+  /** 7 days after this use. */
+  expiresAt: number;
+  links: SavedLinks | null;
+}
+
+/** The display name of saved content. */
+export const savedName = (c: SavedContent): string => (c.kind === 'ruleset' ? c.ruleset.name : c.pool.name);
 
 // ----------------------------------------------------------------------------- results
 
