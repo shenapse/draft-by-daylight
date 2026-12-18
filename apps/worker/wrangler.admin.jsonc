@@ -1,4 +1,4 @@
-// Admin Worker for DBD Pick & Ban: the service administrator console (usage overview, closing or
+// Admin Worker for Draft by Daylight: the service administrator console (usage overview, closing or
 // deleting rooms, blocking creators). It runs on its own workers.dev address so that Cloudflare
 // Access can protect all of it without affecting participants. Deploy the main Worker first: the
 // DraftRoom binding below points at its class.

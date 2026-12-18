@@ -1,6 +1,6 @@
 // Shared strings: app chrome, errors, generic buttons, team/killer vocabulary.
 export const commonEn = {
-  'app.name': 'DBD Pick & Ban',
+  'app.name': 'Draft by Daylight',
   'lang.en': 'English',
   'lang.ja': '日本語',
   'lang.label': 'Language',
@@ -51,7 +51,7 @@ export const commonEn = {
 };
 
 export const commonJa: Record<keyof typeof commonEn, string> = {
-  'app.name': 'DBD Pick & Ban',
+  'app.name': 'Draft by Daylight',
   'lang.en': 'English',
   'lang.ja': '日本語',
   'lang.label': '言語',

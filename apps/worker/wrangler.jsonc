@@ -1,4 +1,4 @@
-// Cloudflare Worker for DBD Pick & Ban: HTTP API (Hono) + one DraftRoom Durable Object per room
+// Cloudflare Worker for Draft by Daylight: HTTP API (Hono) + one DraftRoom Durable Object per room
 // + D1 (shared results, a small room index, server-saved configurations). The SPA (apps/web) is served from the same Worker
 // through the `assets` binding; `directory` points at the web client build (build apps/web first).
 {
