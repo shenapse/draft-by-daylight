@@ -2,3 +2,6 @@
 # Cloudflare's always-pass Turnstile test secret.
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 IP_HASH_SALT=dev-ip-hash-salt
+# Local development only: serve the admin console at http://localhost:5173/api/dev-admin without
+# Cloudflare Access (localhost requests only). Never set this in production.
+ADMIN_DEV_NO_ACCESS=1

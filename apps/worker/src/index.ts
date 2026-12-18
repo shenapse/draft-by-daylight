@@ -14,6 +14,7 @@ import { countUsage, insertRoomIndex, isCreatorBlocked, purgeExpired, readResult
 import { FULL_ROSTER, type RpcResult } from './draftRoom';
 import { RATE_LIMIT_RETRY_S, clock, err, jsonBody, rateLimited, type C } from './http';
 import { Blocklist, allow, clientIp, rateLimiters } from './rateLimit';
+import { DEV_BASE, adminApp } from './admin/app';
 import { savedApi } from './saved';
 import { verifyTurnstile } from './turnstile';
 
@@ -158,6 +159,17 @@ app.get('/api/results/:id', async (c) => {
 });
 
 app.route('/api/saved', savedApi);
+
+// Local development only: the admin console (normally its own Worker behind Cloudflare Access) on
+// localhost, sharing this dev session's rooms and D1. Anywhere else it does not exist.
+const devAdminOnly = async (c: C, next: () => Promise<void>) => {
+  const host = new URL(c.req.url).hostname;
+  if (c.env.ADMIN_DEV_NO_ACCESS !== '1' || (host !== 'localhost' && host !== '127.0.0.1')) return err(c, 'not_found', 404);
+  await next();
+};
+app.use(DEV_BASE, devAdminOnly);
+app.use(`${DEV_BASE}/*`, devAdminOnly);
+app.route(DEV_BASE, adminApp);
 
 app.all('/api/*', (c) => err(c, 'not_found', 404));
 
