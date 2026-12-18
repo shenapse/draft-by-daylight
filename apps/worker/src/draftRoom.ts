@@ -30,9 +30,11 @@ import {
   pendingKey,
   replay,
   snapshotRoster,
+  teamMemberLimit,
   timerFor,
   undoLast,
   validateRuleset,
+  type CaptainVia,
   type ClientMessage,
   type Command,
   type DraftActionRecord,
@@ -479,7 +481,10 @@ export class DraftRoom extends DurableObject<Env> {
     const hash = await sha256Hex(token);
     const session = newToken();
     const sessionHash = await sha256Hex(session);
+    // A takeover depends on how long the captain has been away.
+    this.syncPresence();
     const now = this.now();
+    const connected = this.connected();
     let result: RpcResult<JoinResponse>;
     try {
       result = this.ctx.storage.transactionSync((): RpcResult<JoinResponse> => {
@@ -495,6 +500,12 @@ export class DraftRoom extends DurableObject<Env> {
         if (count >= (role === 'member' ? ROOM_LIMITS.maxMembers : ROOM_LIMITS.maxStaff)) {
           return { ok: false, status: 409, error: 'room_full' };
         }
+        let replaced: Participant | null = null;
+        if (team && this.teamFull(d, team)) {
+          const seat = this.takeover(d, team, now, connected);
+          if (!seat.ok) return { ok: false, status: 409, error: seat.error };
+          replaced = seat.member;
+        }
         const p: Participant = { id: newParticipantId(), name, role, team, removed: false, joinedAt: now };
         this.sql.exec(
           'INSERT INTO participants (id, name, role, team, session_hash, removed, joined_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
@@ -506,6 +517,24 @@ export class DraftRoom extends DurableObject<Env> {
           p.joinedAt,
         );
         this.participants().set(p.id, p);
+        if (replaced) {
+          this.sql.exec('UPDATE participants SET removed = 1 WHERE id = ?', replaced.id);
+          this.participants().set(replaced.id, { ...replaced, removed: true });
+        }
+        const via: CaptainVia | null = replaced ? 'takeover' : team && this.autoCaptainDue(d, team) ? 'auto' : null;
+        if (team && via) {
+          // Joining is not a command: the captain is set and saved here, with its own revision.
+          const next = cloneData(d);
+          next.captains[team] = p.id;
+          next.captainDisconnectedAt[team] = null; // recomputed from sockets when the newcomer connects
+          if (roomStatus(next, this.stateOf(next)) === 'lobby') next.ready[team] = false;
+          next.revision++;
+          const h: RoomHistoryEntry = { at: now, type: 'captain', team, participantName: p.name, via };
+          this.saveRoom(next);
+          this.sql.exec('INSERT INTO history (json) VALUES (?)', JSON.stringify(h));
+          this.dataCache = next;
+          this.history().push(h);
+        }
         return { ok: true, value: { participantId: p.id, session } };
       });
     } catch (e) {
@@ -828,6 +857,11 @@ export class DraftRoom extends DurableObject<Env> {
         d.roster = snapshotRoster(FULL_ROSTER, d.ruleset);
         d.ready = { team1: false, team2: false };
         this.addHistory(tx, { type: 'rulesEdited' });
+        // Lowering the limit keeps everyone; a team now limited to its one member gets it as captain.
+        for (const t of TEAM_SLOTS) {
+          const members = this.teamMembers(t);
+          if (members.length === 1 && this.autoCaptainDue(d, t)) this.setCaptain(tx, t, members[0]!, 'auto');
+        }
         return;
       }
       case 'chooseTeam': {
@@ -835,7 +869,20 @@ export class DraftRoom extends DurableObject<Env> {
         // Lobby only: joining a team mid-draft through the shared link would reveal that team's
         // tentative selection and private rights request to anyone holding the link.
         requireStatus('lobby');
-        tx.participantWrites.set(p.id, { ...p, team: cmd.team });
+        const joined = { ...p, team: cmd.team };
+        if (this.teamFull(d, cmd.team)) {
+          const seat = this.takeover(d, cmd.team, tx.now, tx.connected);
+          if (!seat.ok) fail(seat.error);
+          else {
+            tx.participantWrites.set(seat.member.id, { ...seat.member, removed: true });
+            tx.closePids.push(seat.member.id);
+            tx.participantWrites.set(p.id, joined);
+            this.setCaptain(tx, cmd.team, joined, 'takeover');
+          }
+          return;
+        }
+        tx.participantWrites.set(p.id, joined);
+        if (this.autoCaptainDue(d, cmd.team)) this.setCaptain(tx, cmd.team, joined, 'auto');
         return;
       }
       case 'setReady': {
@@ -1044,7 +1091,43 @@ export class DraftRoom extends DurableObject<Env> {
     tx.history.push({ at: tx.now, ...e } as RoomHistoryEntry);
   }
 
-  private setCaptain(tx: Tx, team: TeamSlot, p: Participant, via: 'claim' | 'graceClaim' | 'transfer' | 'staff'): void {
+  /** Active members of a team. */
+  private teamMembers(team: TeamSlot): Participant[] {
+    return [...this.participants().values()].filter((x) => !x.removed && x.role === 'member' && x.team === team);
+  }
+
+  /** The team has reached the room's per-team member limit. */
+  private teamFull(d: RoomData, team: TeamSlot): boolean {
+    const limit = teamMemberLimit(d.config);
+    return limit !== null && this.teamMembers(team).length >= limit;
+  }
+
+  /** A team limited to one member and without a captain: whoever enters it becomes captain. */
+  private autoCaptainDue(d: RoomData, team: TeamSlot): boolean {
+    return teamMemberLimit(d.config) === 1 && d.captains[team] === null;
+  }
+
+  /**
+   * A full team limited to one member can still be entered when that member (its captain) has been
+   * disconnected for longer than the captain reconnect time: the newcomer takes their place and the
+   * absent member leaves the room. Otherwise the team is full, or the member may still return.
+   */
+  private takeover(
+    d: RoomData,
+    team: TeamSlot,
+    now: number,
+    connected: Set<string>,
+  ): { ok: true; member: Participant } | { ok: false; error: 'team_full' | 'grace_not_elapsed' } {
+    const members = this.teamMembers(team);
+    const only = members[0];
+    if (teamMemberLimit(d.config) !== 1 || members.length !== 1 || !only || d.captains[team] !== only.id) return { ok: false, error: 'team_full' };
+    const since = d.captainDisconnectedAt[team];
+    if (connected.has(only.id) || since === null) return { ok: false, error: 'team_full' };
+    if (now < since + d.config.captainGraceSec * 1000) return { ok: false, error: 'grace_not_elapsed' };
+    return { ok: true, member: only };
+  }
+
+  private setCaptain(tx: Tx, team: TeamSlot, p: Participant, via: CaptainVia): void {
     tx.d.captains[team] = p.id;
     tx.d.captainDisconnectedAt[team] = null; // recomputed from sockets on commit
     if (roomStatus(tx.d, this.stateOf(tx.d)) === 'lobby') tx.d.ready[team] = false;
