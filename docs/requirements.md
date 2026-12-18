@@ -20,6 +20,8 @@ Limit each room to 16 team members plus up to 4 staff. Staff do not count toward
 
 Save reusable rulesets and killer pools locally in the browser, through server-side secret management links, or as exportable and importable JSON. A room uses a copy of its configuration. Editing a template must leave existing rooms unchanged.
 
+A ruleset or killer pool saved on the server gets two secret links. The private management link opens, updates and deletes it, and can replace the copy link. The read-only copy link lets another organizer create rooms from it or save their own copy, without changing the original. Replacing the copy link stops the old one at once. Saving on the server needs the Turnstile check, and a blocked creator cannot save. A saved ruleset may be unfinished: it is validated when a room is created from it. The browser keeps every saved item, local or server, in one list on the home page, each marked with where it lives. Opening a server item loads its latest version, and falls back to the copy kept in the browser if the server cannot be reached.
+
 ## Ruleset editor
 
 Use a single page with section navigation, an editable step list, real-time validation and a preview showing who acts when, how many killers remain and how many sets the sequence produces.
@@ -70,6 +72,9 @@ Use neutral branding and a dark theme only. Give organizers a restrained, inform
 - Show portraits and localized names together. Support localized alphabetical sorting and search by name or alias. Keep unavailable killers in place, dimmed and marked as picked or banned. Show which team committed each action.
 - Use subtle confirmation transitions, a brief coin toss reveal, optional notification sounds, turn and timer warnings, a turn indicator in the tab title and reduced-motion support.
 
+- The coin toss reveal shows a coin in both team colors that lands on the winner's face, then the winner and what they won. Everyone in the room sees it, including for a toss made the moment the draft starts. It never blocks the room and is not replayed after a reload. With reduced motion, the result shows without the flip.
+- Notification sounds are off by default and switched per browser from the room header. They cover the viewer's turn, the timer at 10 seconds and at zero, confirmed actions, coin tosses and the completed draft.
+
 ## Results and retention
 
 Generate a separate, unguessable read-only link with search indexing disabled. Show the room and team names, completion time, ordered sets with killer, map and starting side, chronological public action history, coin toss results, ruleset summary and expiration date. Include a copy-as-text action, and let viewers download the action history as structured data: JSON for tools and CSV for spreadsheets, with each action's time, team, killer, set and phase alongside its description. The live room's history panel offers the same downloads.
@@ -83,12 +88,19 @@ Omit participant display names, invitation and management links, tentative choic
 | Completed room | 7 days from completion |
 | Abandoned room | 1 hour from abandonment |
 | Shared result | 30 days from completion |
-| Server-side ruleset or killer pool | 180 days since last use |
+| Server-side ruleset or killer pool | 7 days since last use (opened through either link, or changed) |
 | Browser-local configuration | Until deleted or browser data is cleared |
 
 ## Service and technical design
 
 Prefer Cloudflare's free tier and accept modest paid usage when justified. Anyone can create rooms, subject to rate limits and automated abuse protection. Use Turnstile where appropriate. Protect a minimal service administrator console with Cloudflare Access. It offers a usage overview, closing or deleting rooms, and blocking creators, with no pause switch. Keep service administration separate from room staff permissions. Host on `workers.dev` for now.
+
+On `workers.dev`, Access can only protect a whole Worker. The console is therefore a separate Worker on its own `workers.dev` address, behind Access, sharing the D1 database and reaching rooms through a binding to the room Durable Objects. It verifies the Access token itself and refuses everything until Access is configured. It is plain server-rendered HTML in English.
+
+- Usage overview: live rooms by status, rooms created, drafts finalized and configurations saved per day, shared results and server-saved configurations kept, and the most active creators of the last 7 days.
+- Close: the room ends at once, as if it expired. Participants are told that the service closed it. A shared result that already exists is kept.
+- Delete: close the room and also delete its shared result, after typing a confirmation word.
+- Block: a creator, identified by a keyed hash of their IP address, cannot create rooms or save configurations on the server for 1, 7, 30 or 365 days. Rooms they already created keep working.
 
 | Component | Agreed technology and responsibility |
 | --- | --- |
@@ -134,6 +146,10 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Simple preset | Bans per team, number of sets, alternating or snake order, opening coin toss |
 | Admin console | Usage overview, close or delete, block creators. No pause switch |
 | Look and address | Dark theme only, on `workers.dev` |
+| Saved links | Each server-saved item has a private management link and a read-only copy link |
+| Admin host | A separate Worker on its own `workers.dev` address behind Cloudflare Access. English, server-rendered |
+| Admin close and delete | Close ends the room and keeps its result. Delete also removes the result |
+| Sounds | Off by default, switched per browser |
 
 Defaults filled in where the decisions left a gap:
 
@@ -149,5 +165,5 @@ Defaults filled in where the decisions left a gap:
 ## Releases
 
 1. **Live draft:** rules engine, editor, live rooms with staff controls, undo and recovery, results, English and Japanese, JSON and browser saving, rate limits and Turnstile.
-2. **Service:** server-saved rulesets and killer pools (180 days), the administrator console behind Cloudflare Access, sounds, coin toss animation and polish.
+2. **Service:** server-saved rulesets and killer pools (7 days), the administrator console behind Cloudflare Access, sounds, coin toss animation and polish.
 3. **Maps:** team map choice and map veto.
