@@ -1,5 +1,6 @@
 # Copy to .dev.vars for local development.
-# Cloudflare's always-pass Turnstile test secret.
+# Cloudflare's always-pass Turnstile test keys (overrides the production site key in wrangler.jsonc).
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 IP_HASH_SALT=dev-ip-hash-salt
 # Local development only: serve the admin console at http://localhost:5173/api/dev-admin without

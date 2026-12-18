@@ -12,6 +12,8 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
+            // Cloudflare's always-pass Turnstile test keys (wrangler.jsonc holds the production site key).
+            TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
             TURNSTILE_SECRET: '1x0000000000000000000000000000000AA',
             IP_HASH_SALT: 'test-ip-hash-salt',
           },

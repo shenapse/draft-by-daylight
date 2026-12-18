@@ -22,9 +22,9 @@
     {
       "binding": "DB",
       "database_name": "pick-ban-dbd",
-      // Placeholder: set to the real id at first deploy (`wrangler d1 create pick-ban-dbd`).
+      // Production database (created with `wrangler d1 create pick-ban-dbd`).
       // Local dev and tests use local state and ignore it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "856c5b50-b6d4-46d5-81ef-1a482833d9fb",
       "migrations_dir": "migrations"
     }
   ],
@@ -46,8 +46,10 @@
   // configurations unused for 7 days.
   "triggers": { "crons": ["23 * * * *"] },
   "vars": {
-    // Cloudflare's always-pass Turnstile test site key. Replace with the real key at first deploy.
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+    // Production Turnstile widget "Draft by Daylight" (domain pick-ban-dbd.shena47.workers.dev).
+    // Local dev, e2e and tests override it with Cloudflare's always-pass test key
+    // (.dev.vars.example, vitest.config.ts).
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG2Xw1Wvz01dZ3Xn"
   }
   // Secrets (local: .dev.vars; production: `wrangler secret put <NAME>`):
   //   TURNSTILE_SECRET  Turnstile secret key

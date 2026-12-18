@@ -23,8 +23,8 @@
     {
       "binding": "DB",
       "database_name": "pick-ban-dbd",
-      // Same database as wrangler.jsonc (placeholder until the first deploy).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Same database as wrangler.jsonc.
+      "database_id": "856c5b50-b6d4-46d5-81ef-1a482833d9fb",
       "migrations_dir": "migrations"
     }
   ],
