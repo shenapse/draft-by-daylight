@@ -48,8 +48,18 @@ export const RoomConfigSchema = z.object({
   /** perTeam: one invitation per team. open: one participant link; entrants choose a team. */
   joinMode: z.enum(['perTeam', 'open']),
   captainGraceSec: z.number().int().min(ROOM_LIMITS.captainGraceMinSec).max(ROOM_LIMITS.captainGraceMaxSec),
+  /**
+   * Most members a team may have; null or absent = no limit beyond the room's. Applies to entering a
+   * team, never removes anyone already in it. A team limited to one member makes that member its
+   * captain automatically, and a newcomer may take that member's place once they have been
+   * disconnected for longer than `captainGraceSec`.
+   */
+  maxTeamMembers: z.number().int().min(1).max(ROOM_LIMITS.maxMembers).nullable().optional(),
 });
 export type RoomConfig = z.infer<typeof RoomConfigSchema>;
+
+/** The per-team member limit, or null when only the room limit applies (rooms created before the setting have none). */
+export const teamMemberLimit = (c: RoomConfig): number | null => c.maxTeamMembers ?? null;
 
 export const CreateRoomRequestSchema = z.object({
   config: RoomConfigSchema,
@@ -142,7 +152,7 @@ export type RoomHistoryEntry = { at: number } & (
   | { type: 'undo'; requestedBy: TeamSlot | null; approvedBy: TeamSlot | null; byStaff: boolean; undone: DraftHistoryEntry[] }
   | { type: 'undoRequested'; team: TeamSlot }
   | { type: 'undoDeclined'; team: TeamSlot }
-  | { type: 'captain'; team: TeamSlot; participantName: string; via: 'claim' | 'graceClaim' | 'transfer' | 'staff' }
+  | { type: 'captain'; team: TeamSlot; participantName: string; via: CaptainVia }
   | { type: 'removed'; participantName: string }
   | { type: 'invitesRegenerated'; which: InviteKind }
   | { type: 'finalizeConfirmed'; by: TeamSlot | 'staff' }
@@ -151,6 +161,12 @@ export type RoomHistoryEntry = { at: number } & (
 );
 
 export type InviteKind = 'team1' | 'team2' | 'open' | 'manage';
+
+/**
+ * How a captain was assigned. auto: the only member of a team limited to one member. takeover: a
+ * newcomer replaced such a team's member after they were disconnected past the reconnect time.
+ */
+export type CaptainVia = 'claim' | 'graceClaim' | 'transfer' | 'staff' | 'auto' | 'takeover';
 
 export interface RoomView {
   roomId: string;
@@ -272,6 +288,7 @@ export type ErrorCode =
   | 'turnstile_failed'
   | 'invalid_ruleset'
   | 'room_full'
+  | 'team_full'
   | 'stale'
   | 'wrong_status'
   | 'not_captain'
