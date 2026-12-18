@@ -1,5 +1,5 @@
-// Strings for server-saved rulesets and killer pools, notification sounds, the coin toss reveal and
-// rooms closed by the service. Keys are prefixed 'saved.' or 'room.'.
+// Strings for server-saved rulesets and killer pools, notification sounds, the sequence view, the
+// coin toss reveal and rooms closed by the service. Keys are prefixed 'saved.' or 'room.'.
 export const savedEn = {
   // ---- what and where
   'saved.kind.ruleset': 'Ruleset',
@@ -91,6 +91,12 @@ export const savedEn = {
   'room.sound.off': 'Sounds off',
   'room.sound.onHelp': 'Turn, timer, action and coin toss sounds are on in this browser. Click to turn them off.',
   'room.sound.offHelp': 'Click to play a sound for your turn, timer warnings, confirmed actions and coin tosses (this browser).',
+  'room.seqView.label': 'Sequence',
+  'room.seqView.help': 'Show past, current and upcoming turns above the pool: hidden, one lane per team, or a strip with killer portraits (this browser).',
+  'room.seqView.off': 'Hidden',
+  'room.seqView.lanes': 'Lanes',
+  'room.seqView.icons': 'Portraits',
+  'room.seq.neutral': 'Neutral',
   'room.toss.wins': 'Winner',
   'room.closed.title': 'This room was closed',
   'room.closed.body': 'The service administrator closed this room. Any shared result that was already created still works.',
@@ -180,6 +186,12 @@ export const savedJa: Record<keyof typeof savedEn, string> = {
   'room.sound.off': '効果音オフ',
   'room.sound.onHelp': '手番・タイマー・確定・コイントスの効果音がこのブラウザでオンになっています。クリックでオフにします。',
   'room.sound.offHelp': 'クリックすると、自分の手番・タイマーの警告・確定した操作・コイントスで効果音が鳴ります（このブラウザのみ）。',
+  'room.seqView.label': '手順表示',
+  'room.seqView.help': 'プールの上に過去・現在・今後の手番を表示します。非表示、チーム別レーン、キラーのポートレート付きから選べます（このブラウザのみ）。',
+  'room.seqView.off': '非表示',
+  'room.seqView.lanes': 'レーン',
+  'room.seqView.icons': 'ポートレート',
+  'room.seq.neutral': '共通',
   'room.toss.wins': '勝者',
   'room.closed.title': 'このルームは終了しました',
   'room.closed.body': 'サービス管理者がこのルームを終了しました。作成済みの結果共有リンクは引き続き使えます。',
