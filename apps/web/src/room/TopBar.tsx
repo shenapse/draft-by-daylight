@@ -17,6 +17,7 @@ export function TopBar() {
   if (view.status === 'complete')
     body = <span className="font-semibold">{t(view.finalize.requires === 'staff' ? 'room.top.completeStaff' : 'room.top.completeCaptains')}</span>;
   else if (view.status === 'finalized') body = <span className="font-semibold text-pick">✓ {t('room.top.finalized')}</span>;
+  else if (view.status === 'abandoned') body = <span className="font-semibold text-ban">✕ {t('room.top.abandoned')}</span>;
   else if (p) {
     const txt = describePending(d, p);
     body = (

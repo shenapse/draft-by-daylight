@@ -121,6 +121,7 @@ interface Opts {
   tentative?: string | null;
   timer?: TimerView;
   undoRequest?: RoomView['undoRequest'];
+  abandonRequest?: RoomView['abandonRequest'];
   paused?: boolean;
   ready?: [boolean, boolean];
   captains?: [string | null, string | null];
@@ -152,7 +153,7 @@ function view(o: Opts): RoomView {
     createdAt: STARTED - 600_000,
     startedAt: state ? STARTED : null,
     completedAt: status === 'complete' || status === 'finalized' ? NOW - 30_000 : null,
-    expiresAt: NOW + 24 * 3600_000,
+    expiresAt: status === 'abandoned' ? NOW + 3600_000 - 30_000 : NOW + 24 * 3600_000,
     participants: ps,
     teams: [
       {
@@ -168,6 +169,8 @@ function view(o: Opts): RoomView {
     draft: state ? draftViewFor(state, meP.role === 'member' ? myTeam : null) : null,
     tentative: o.tentative ?? null,
     undoRequest: o.undoRequest ?? null,
+    abandonRequest: o.abandonRequest ?? null,
+    abandonedAt: status === 'abandoned' ? NOW - 30_000 : null,
     paused: o.paused ?? false,
     timer: o.timer ?? (state && status === 'drafting' ? running(43_000) : noTimer),
     finalize: {
@@ -204,6 +207,21 @@ export const MOCK_VIEWS: Record<string, () => RoomView> = {
   'draft-opponent': () => view({ me: 'p4', state: S.midBans, undoRequest: { team: 'team1', at: NOW - 5000 } }),
   'draft-requester': () => view({ me: 'p1', state: S.midBans, undoRequest: { team: 'team1', at: NOW - 5000 } }),
   'draft-staff': () => view({ me: 's1', state: S.midBans, showLinks: true }),
+  'abandon-opponent': () =>
+    view({ me: 'p4', state: S.midBans, config: { mode: 'selfService', startMode: 'auto' }, abandonRequest: { team: 'team1', at: NOW - 5000 } }),
+  'abandon-requester': () =>
+    view({ me: 'p1', state: S.midBans, config: { mode: 'selfService', startMode: 'auto' }, abandonRequest: { team: 'team1', at: NOW - 5000 } }),
+  abandoned: () =>
+    view({
+      me: 'p4',
+      state: S.midBans,
+      status: 'abandoned',
+      config: { mode: 'selfService', startMode: 'auto' },
+      extraHistory: [
+        { at: NOW - 40_000, type: 'abandonRequested', team: 'team1' },
+        { at: NOW - 30_000, type: 'abandoned', requestedBy: 'team1', approvedBy: 'team2', byStaff: false },
+      ],
+    }),
   'draft-paused': () =>
     view({
       me: 's1',

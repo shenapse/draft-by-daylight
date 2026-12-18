@@ -92,6 +92,8 @@ export function JoinPage() {
           ? t('room.join.kind.staff')
           : t('room.join.kind.setup');
   const trimmed = name.trim();
+  // A finalized or abandoned room takes no newcomers: only those who already joined may look in.
+  const closed = info.status === 'finalized' || info.status === 'abandoned';
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
@@ -127,11 +129,17 @@ export function JoinPage() {
             <Button variant="primary" size="lg" onClick={goRoom}>
               {t('room.join.continue')}
             </Button>
-            <Button size="lg" onClick={() => setForceNew(true)}>
-              {t('room.join.asNew')}
-            </Button>
+            {!closed && (
+              <Button size="lg" onClick={() => setForceNew(true)}>
+                {t('room.join.asNew')}
+              </Button>
+            )}
           </div>
         </div>
+      ) : closed ? (
+        <p className="text-sm text-muted" data-testid="join-closed">
+          {t('room.join.closed')}
+        </p>
       ) : (
         <form
           className="space-y-2"

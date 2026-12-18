@@ -37,7 +37,7 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
   const t = useT();
   const m = useRoomModel();
   const { view } = m;
-  const [dlg, setDlg] = useState<'restart' | 'override' | 'links' | 'people' | null>(null);
+  const [dlg, setDlg] = useState<'restart' | 'abandon' | 'override' | 'links' | 'people' | null>(null);
   const [busy, setBusy] = useState(false);
   const drafting = view.status === 'drafting';
   const live = drafting || view.status === 'complete';
@@ -81,6 +81,11 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
             ⟲ {t('room.staff.restart')}
           </Button>
         )}
+        {live && (
+          <Button size="sm" variant="danger" onClick={() => setDlg('abandon')}>
+            ✕ {t('room.staff.abandon')}
+          </Button>
+        )}
       </div>
       <ConfirmDialog
         open={dlg === 'restart'}
@@ -91,6 +96,16 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
         requireText={t('room.staff.restartWord')}
         confirmLabel={t('room.staff.restart')}
         onConfirm={() => m.send({ type: 'restart' })}
+      />
+      <ConfirmDialog
+        open={dlg === 'abandon'}
+        onClose={() => setDlg(null)}
+        danger
+        title={t('room.staff.abandonTitle')}
+        body={<p>{t('room.staff.abandonBody')}</p>}
+        requireText={t('room.staff.abandonWord')}
+        confirmLabel={t('room.staff.abandon')}
+        onConfirm={() => m.send({ type: 'abandon' })}
       />
       {dlg === 'override' && <OverrideDialog onClose={() => setDlg(null)} />}
       <Dialog open={dlg === 'links'} onClose={() => setDlg(null)} title={t('room.links.title')}>
@@ -252,7 +267,7 @@ export function LinksPanel({ links: initial }: { links: RoomLinks }) {
   if (links.team2) entries.push({ which: 'team2', url: links.team2 });
   if (links.open) entries.push({ which: 'open', url: links.open });
   entries.push({ which: 'manage', url: links.manage });
-  const canRegenerate = m.canManage && m.view.status !== 'finalized';
+  const canRegenerate = m.canManage && m.view.status !== 'finalized' && m.view.status !== 'abandoned';
   return (
     <div className="space-y-2">
       {entries.map((e) => (

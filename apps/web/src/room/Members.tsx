@@ -52,7 +52,7 @@ type MemberAction = 'transfer' | 'remove';
 
 function memberActions(m: ReturnType<typeof useRoomModel>, p: ParticipantView): MemberAction[] {
   const { view } = m;
-  if (view.status === 'finalized') return [];
+  if (view.status === 'finalized' || view.status === 'abandoned') return [];
   const isMe = p.id === view.me.participantId;
   const out: MemberAction[] = [];
   const team = p.team ? view.teams[p.team === 'team1' ? 0 : 1] : null;
@@ -128,7 +128,7 @@ export function ClaimCaptain({ slot }: { slot: TeamSlot }) {
   const [busy, setBusy] = useState(false);
   const { view } = m;
   const team = view.teams[slot === 'team1' ? 0 : 1];
-  if (view.status === 'finalized' || view.me.role !== 'member' || m.myTeam !== slot || m.isCaptain) return null;
+  if (view.status === 'finalized' || view.status === 'abandoned' || view.me.role !== 'member' || m.myTeam !== slot || m.isCaptain) return null;
   const captainGone = team.captainId === null || team.captainDisconnectedAt !== null;
   if (!captainGone) return null;
   const left = team.captainId && team.claimableAt ? team.claimableAt - serverTime(m, now) : 0;

@@ -38,7 +38,9 @@ export function SequenceStrip() {
   const { view, d } = m;
   const draft = view.draft;
   const preview = usePreview(view.ruleset);
-  const items = useMemo(() => (draft ? buildItems(d, draft, preview) : []), [d, draft, preview]);
+  // An abandoned draft has no current or upcoming turn: only what was done.
+  const ended = view.status === 'abandoned';
+  const items = useMemo(() => (draft ? buildItems(d, ended ? { ...draft, pending: null } : draft, preview) : []), [d, draft, preview, ended]);
   const scroller = useRef<HTMLOListElement>(null);
   const currentIdx = items.findIndex((x) => x.state === 'current');
   const focusIdx = currentIdx >= 0 ? currentIdx : items.filter((x) => x.state === 'past').length - 1;

@@ -1,20 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { otherTeam, type DraftHistoryEntry, type PendingItem, type TeamSlot } from '@pb/core';
+import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeDraftEntry, describePending, describeRight, killerName, rightsBlock, teamName } from './describe';
+import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, rightsBlock, teamName } from './describe';
 import { Button, ConfirmDialog, CopyButton, TeamName } from './ui';
 
 /**
  * Bottom of the center column: what this viewer can do now. Select-then-confirm for bans/picks,
- * two options + confirm for choices and rights, waiting text otherwise, undo and finalization.
+ * two options + confirm for choices and rights, waiting text otherwise, undo, abandoning and
+ * finalization.
  */
 export function ActionBar({ selected, clearSelection }: { selected: string | null; clearSelection: () => void }) {
   const m = useRoomModel();
   const { view } = m;
   const p = view.draft?.pending ?? null;
   let main: ReactNode = null;
-  if (view.status === 'complete' || view.status === 'finalized') main = <FinalizePanel />;
+  if (view.status === 'abandoned') main = <AbandonedPanel />;
+  else if (view.status === 'complete' || view.status === 'finalized') main = <FinalizePanel />;
   else if (p) {
     if (p.type === 'select') main = <SelectAction p={p} selected={selected} clearSelection={clearSelection} />;
     else if (p.type === 'rights') main = <RightsAction p={p} />;
@@ -30,6 +34,7 @@ export function ActionBar({ selected, clearSelection }: { selected: string | nul
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{main}</div>
         <UndoButton />
+        <AbandonButton />
       </div>
     </div>
   );
@@ -339,6 +344,109 @@ export function UndoBanner() {
           {t('room.undo.staff')}
         </Button>
       )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- abandon
+
+/** A captain of a self-service room asks to abandon (staff abandon from the staff controls). */
+function AbandonButton() {
+  const t = useT();
+  const m = useRoomModel();
+  const [open, setOpen] = useState(false);
+  const { view } = m;
+  if (view.status !== 'drafting' && view.status !== 'complete') return null;
+  if (view.config.mode !== 'selfService' || !m.isCaptain || !m.myTeam || view.abandonRequest) return null;
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        ✕ {t('room.abandon.request')}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        danger
+        title={t('room.abandon.requestTitle')}
+        body={
+          <>
+            <p>{t('room.abandon.requestBody')}</p>
+            <p className="text-muted">{t('room.abandon.requestNote')}</p>
+          </>
+        }
+        confirmLabel={t('room.abandon.request')}
+        onConfirm={() => m.send({ type: 'requestAbandon' })}
+      />
+    </>
+  );
+}
+
+/** Banner while a request to abandon is pending: agree/keep drafting for the opponent, cancel for the requester. */
+export function AbandonBanner() {
+  const t = useT();
+  const m = useRoomModel();
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const r = m.view.abandonRequest;
+  if (!r || (m.view.status !== 'drafting' && m.view.status !== 'complete')) return null;
+  const opponentCaptain = m.isCaptain && m.myTeam === otherTeam(r.team);
+  const requester = m.isCaptain && m.myTeam === r.team;
+  const run = async (cmd: Parameters<typeof m.send>[0]) => {
+    setBusy(true);
+    await m.send(cmd);
+    setBusy(false);
+  };
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-ban/60 bg-ban/10 px-3 py-2 text-sm">
+      <span className="min-w-0 flex-1">
+        <span aria-hidden>✕ </span>
+        {t('room.abandon.requested', { team: teamName(m.d, r.team) })}
+      </span>
+      {opponentCaptain && (
+        <>
+          <Button size="sm" variant="danger" busy={busy} onClick={() => setConfirm(true)}>
+            {t('room.abandon.agree')}
+          </Button>
+          <Button size="sm" busy={busy} onClick={() => run({ type: 'respondAbandon', accept: false })}>
+            {t('room.abandon.decline')}
+          </Button>
+          <ConfirmDialog
+            open={confirm}
+            onClose={() => setConfirm(false)}
+            danger
+            title={t('room.abandon.agreeTitle')}
+            body={<p>{t('room.abandon.agreeBody')}</p>}
+            confirmLabel={t('room.abandon.agree')}
+            onConfirm={() => m.send({ type: 'respondAbandon', accept: true })}
+          />
+        </>
+      )}
+      {requester && (
+        <>
+          <span className="text-xs text-muted">{t('room.abandon.waitingOpponent')}</span>
+          <Button size="sm" busy={busy} onClick={() => run({ type: 'cancelAbandon' })}>
+            {t('room.abandon.cancel')}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Abandoned: no result, when the room closes, and a way to start over with the same rules. */
+function AbandonedPanel() {
+  const t = useT();
+  const m = useRoomModel();
+  const navigate = useNavigate();
+  const { view } = m;
+  const from: FromRoomState = { fromRoom: { config: view.config, ruleset: view.ruleset } };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2" data-testid="abandoned">
+      <span className="font-semibold text-ban">✕ {t('room.abandon.done')}</span>
+      <span className="text-sm text-muted">{t('room.abandon.closes', { time: fmtDateTime(m.d.lang, view.expiresAt) })}</span>
+      <Button size="sm" className="ml-auto max-sm:w-full" onClick={() => navigate('/new', { state: from })}>
+        {t('room.abandon.newRoom')}
+      </Button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
-import { ActionBar, UndoBanner } from './ActionBar';
+import { AbandonBanner, ActionBar, UndoBanner } from './ActionBar';
 import { useRoomModel } from './context';
 import { describeDraftEntry } from './describe';
 import { RoomHeader } from './Header';
@@ -12,7 +12,7 @@ import { TeamPanel } from './TeamPanel';
 import { TopBar } from './TopBar';
 import { TeamName } from './ui';
 
-/** Live draft (also complete and finalized). Desktop: one screen, no page scroll. Mobile: stacked. */
+/** Live draft (also complete, finalized and abandoned). Desktop: one screen, no page scroll. Mobile: stacked. */
 export function DraftScreen() {
   const t = useT();
   const m = useRoomModel();
@@ -64,6 +64,7 @@ export function DraftScreen() {
         <TeamPanel slot="team1" className="order-2 lg:order-1" />
         <section className="order-1 flex min-h-0 flex-col rounded-lg border border-border bg-surface sm:col-span-2 lg:order-2 lg:col-span-1">
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+            <AbandonBanner />
             <UndoBanner />
             {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && p.type !== 'rights' && p.team !== m.actingFor && (
               <p className="text-xs text-muted">

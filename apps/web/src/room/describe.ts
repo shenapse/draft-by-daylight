@@ -201,6 +201,15 @@ export function describeHistory(c: DescribeCtx, h: RoomHistoryEntry): string {
       return t('history.undoRequested', { team: teamName(c, h.team) });
     case 'undoDeclined':
       return t('history.undoDeclined', { team: teamName(c, h.team) });
+    case 'abandonRequested':
+      return t('history.abandonRequested', { team: teamName(c, h.team) });
+    case 'abandonDeclined':
+      return t('history.abandonDeclined', { team: teamName(c, h.team) });
+    case 'abandoned':
+      if (h.byStaff) return t('history.abandoned.staff');
+      if (h.requestedBy && h.approvedBy)
+        return t('history.abandoned.agreed', { requester: teamName(c, h.requestedBy), approver: teamName(c, h.approvedBy) });
+      return t('history.abandoned.plain');
     case 'captain':
       return c.includeNames
         ? t(k(`history.captain.${h.via}`), { name: h.participantName, team: teamName(c, h.team) })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { CreateRoomResponse, RoomConfig } from '@pb/core';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import type { CreateRoomResponse, RoomConfig, Ruleset } from '@pb/core';
 import { Button, CopyField, IconExternal, Notice } from '../components/ui';
 import { RoomEditor } from '../editor/RoomEditor';
 import { NEW_ROOM_DRAFT_KEY, loadDraft, saveDraft, stateFromRuleset } from '../editor/model';
@@ -14,12 +14,31 @@ interface Created {
   config: RoomConfig;
 }
 
-/** Load ?ruleset=<saved id> into the editor draft once, so a reload keeps later edits. */
+/** Navigation state from an abandoned room: start a new room with its settings and rules. */
+export interface FromRoomState {
+  fromRoom: { config: RoomConfig; ruleset: Ruleset };
+}
+
+function fromRoomOf(state: unknown): FromRoomState['fromRoom'] | null {
+  const f = (state as Partial<FromRoomState> | null)?.fromRoom;
+  return f && typeof f === 'object' && f.config && f.ruleset ? f : null;
+}
+
+/**
+ * Load ?ruleset=<saved id>, or the rules of the room this page was opened from, into the editor
+ * draft once, so a reload keeps later edits.
+ */
 function useStartFromSaved(): 'none' | 'loaded' | 'missing' {
   const [params] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const id = params.get('ruleset');
+  const fromRoom = fromRoomOf(location.state);
   const [result] = useState<'none' | 'loaded' | 'missing'>(() => {
+    if (fromRoom) {
+      saveDraft(NEW_ROOM_DRAFT_KEY, stateFromRuleset(fromRoom.ruleset, fromRoom.config));
+      return 'loaded';
+    }
     if (!id) return 'none';
     const saved = getRuleset(id);
     if (!saved) return 'missing';
@@ -28,8 +47,9 @@ function useStartFromSaved(): 'none' | 'loaded' | 'missing' {
     return 'loaded';
   });
   useEffect(() => {
-    if (id) navigate('/new', { replace: true });
-  }, [id, navigate]);
+    // Drop the query or state, so a reload doesn't load it again over later edits.
+    if (id || fromRoom) navigate('/new', { replace: true, state: null });
+  }, [id, fromRoom, navigate]);
   return result;
 }
 
