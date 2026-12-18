@@ -53,6 +53,7 @@ export interface RoomConfigInput {
   startMode: 'auto' | 'staff';
   joinMode: 'perTeam' | 'open';
   captainGraceSec: number;
+  maxTeamMembers: number | null;
 }
 
 export interface CreatedRoom {
