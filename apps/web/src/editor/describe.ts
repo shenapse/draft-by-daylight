@@ -161,8 +161,8 @@ export function rightText(r: Right, c: DescribeCtx): string {
 }
 
 /** Side rules as one flat value for a <select>. */
-export type SideValue = 'picker' | 'opponent' | 'toss' | 'choice:picker' | 'choice:opponent' | 'choice:team1' | 'choice:team2';
-export const SIDE_VALUES: readonly SideValue[] = ['picker', 'opponent', 'toss', 'choice:picker', 'choice:opponent', 'choice:team1', 'choice:team2'];
+export type SideValue = 'picker' | 'opponent' | 'toss' | 'choice:picker' | 'choice:opponent' | 'choice:team1' | 'choice:team2' | 'none';
+export const SIDE_VALUES: readonly SideValue[] = ['picker', 'opponent', 'toss', 'choice:picker', 'choice:opponent', 'choice:team1', 'choice:team2', 'none'];
 
 export function sideToValue(s: SideRule): SideValue {
   return s.type === 'choice' ? `choice:${s.chooser}` : s.type;
@@ -170,7 +170,7 @@ export function sideToValue(s: SideRule): SideValue {
 
 export function valueToSide(v: SideValue): SideRule {
   if (v.startsWith('choice:')) return { type: 'choice', chooser: v.slice(7) as 'picker' | 'opponent' | TeamSlot };
-  return { type: v as 'picker' | 'opponent' | 'toss' };
+  return { type: v as 'picker' | 'opponent' | 'toss' | 'none' };
 }
 
 export function sideText(v: SideValue, c: DescribeCtx): string {
@@ -189,5 +189,7 @@ export function sideText(v: SideValue, c: DescribeCtx): string {
       return c.t('editor.side.choiceTeam', { team: c.teamName('team1') });
     case 'choice:team2':
       return c.t('editor.side.choiceTeam', { team: c.teamName('team2') });
+    case 'none':
+      return c.t('editor.side.none');
   }
 }

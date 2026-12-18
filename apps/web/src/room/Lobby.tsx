@@ -61,7 +61,7 @@ export function Lobby() {
 
         <section className="rounded-lg border border-border bg-surface p-3">
           <h3 className="mb-2 text-sm font-semibold">{t('room.sets')}</h3>
-          <SetsRow sets={null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} large />
+          <SetsRow sets={null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} large />
         </section>
         <details className="rounded-lg border border-border bg-surface p-3">
           <summary className="cursor-pointer text-sm font-semibold">{t('room.rules')}</summary>

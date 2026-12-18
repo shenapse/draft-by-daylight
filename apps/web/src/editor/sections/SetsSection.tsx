@@ -1,9 +1,9 @@
 import { LIMITS } from '@pb/core';
-import { Button, Field, NumberInput, Section, Select, StatusIcon, cx } from '../../components/ui';
+import { Button, Checkbox, Field, NumberInput, Section, Select, StatusIcon, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { sectionAnchor, setAnchor, useEditor } from '../context';
 import { SIDE_VALUES, issueMessage, sideText, sideToValue, valueToSide, type DescribeCtx, type SideValue } from '../describe';
-import { setCountOf, syncSides } from '../model';
+import { DEFAULT_SIDE, NO_SIDE, setCountOf, sidesDrafted, syncSides } from '../model';
 
 export function SetsSection() {
   const { t, lang } = useI18n();
@@ -12,6 +12,7 @@ export function SetsSection() {
   const setCount = setCountOf(state);
   const sides = syncSides(state.ruleset.sides, setCount);
   const sources = preview.ok ? preview.value.setSources : [];
+  const drafted = sidesDrafted(sides);
 
   const setSide = (i: number, v: SideValue) =>
     updateRuleset((r) => {
@@ -20,8 +21,15 @@ export function SetsSection() {
       return { ...r, sides: next };
     });
 
+  const setDrafted = (on: boolean) =>
+    updateRuleset((r) => ({ ...r, sides: Array.from({ length: setCount }, () => ({ ...(on ? DEFAULT_SIDE : NO_SIDE) })) }));
+
   return (
     <Section id={sectionAnchor('sets')} title={t('editor.sec.sets')} description={t('editor.sets.desc')}>
+      <div className="mb-3">
+        <Checkbox label={t('editor.sets.draftSides')} checked={drafted} onChange={setDrafted} />
+        {!drafted && <p className="mt-1 text-xs text-muted">{t('editor.sets.sidesOff')}</p>}
+      </div>
       <div className="mb-3 flex flex-wrap items-end gap-3">
         {state.seq === 'custom' ? (
           <Field label={t('editor.seq.setCount')}>
@@ -43,7 +51,7 @@ export function SetsSection() {
             <span className="ml-2 text-xs text-muted">{t('editor.sets.fromSimple')}</span>
           </p>
         )}
-        {setCount > 1 && (
+        {drafted && setCount > 1 && (
           <Button
             size="sm"
             variant="ghost"
@@ -66,7 +74,7 @@ export function SetsSection() {
               tabIndex={-1}
               className={cx('scroll-mt-24 rounded-md border bg-bg/40 px-2.5 py-2', err ? 'border-ban/60' : 'border-border')}
             >
-              <div className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[4.5rem_1fr_minmax(0,22rem)]">
+              <div className={cx('grid items-center gap-x-3 gap-y-1', drafted ? 'sm:grid-cols-[4.5rem_1fr_minmax(0,22rem)]' : 'sm:grid-cols-[4.5rem_1fr]')}>
                 <label htmlFor={id} className="text-sm font-semibold">
                   {t('editor.where.set', { n: i + 1 })}
                 </label>
@@ -77,13 +85,15 @@ export function SetsSection() {
                       ? t('editor.sets.noSource')
                       : ''}
                 </p>
-                <Select id={id} value={sideToValue(side)} onChange={(e) => setSide(i, e.target.value as SideValue)} invalid={err}>
-                  {SIDE_VALUES.map((v) => (
-                    <option key={v} value={v}>
-                      {sideText(v, c)}
-                    </option>
-                  ))}
-                </Select>
+                {drafted && (
+                  <Select id={id} value={sideToValue(side)} onChange={(e) => setSide(i, e.target.value as SideValue)} invalid={err}>
+                    {SIDE_VALUES.map((v) => (
+                      <option key={v} value={v}>
+                        {sideText(v, c)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
               </div>
               {issues.length > 0 && (
                 <ul className="mt-1 grid gap-0.5">

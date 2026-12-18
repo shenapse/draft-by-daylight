@@ -274,12 +274,15 @@ export const editorEn = {
   'editor.sets.fromPick': 'Killer: pick in {block}, step {step}',
   'editor.sets.fromLast': 'Killer: last remaining in {block}, step {step}',
   'editor.sets.noSource': 'No step fills this set yet.',
+  'editor.sets.draftSides': 'Decide starting sides in the draft',
+  'editor.sets.sidesOff': 'Starting sides are not part of the draft. Teams settle them outside the room.',
   'editor.side.picker': 'Picking team plays killer first',
   'editor.side.opponent': 'Opponent of the picker plays killer first',
   'editor.side.toss': 'Coin toss',
   'editor.side.choicePicker': 'Picking team chooses',
   'editor.side.choiceOpponent': 'Opponent of the picker chooses',
   'editor.side.choiceTeam': '{team} chooses',
+  'editor.side.none': 'Not decided in the draft',
 
   // ---- timer
   'editor.timer.desc': 'A countdown per action. Phases can override it.',
@@ -645,12 +648,15 @@ export const editorJa: Record<keyof typeof editorEn, string> = {
   'editor.sets.fromPick': 'キラー：{block}の手順{step}でピック',
   'editor.sets.fromLast': 'キラー：{block}の手順{step}で最後に残ったキラー',
   'editor.sets.noSource': 'このセットを埋める手順がまだありません。',
+  'editor.sets.draftSides': 'ドラフトで先キラーを決める',
+  'editor.sets.sidesOff': '先キラーはドラフトでは決めません。チーム間でルーム外で決めてください。',
   'editor.side.picker': 'ピックしたチームが先キラー',
   'editor.side.opponent': 'ピックしたチームの相手が先キラー',
   'editor.side.toss': 'コイントス',
   'editor.side.choicePicker': 'ピックしたチームが選ぶ',
   'editor.side.choiceOpponent': 'ピックしたチームの相手が選ぶ',
   'editor.side.choiceTeam': '{team}が選ぶ',
+  'editor.side.none': 'ドラフトでは決めない',
 
   // ---- timer
   'editor.timer.desc': '1手ごとのカウントダウンです。フェーズごとに変更できます。',

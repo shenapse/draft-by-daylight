@@ -95,7 +95,7 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
 
       <section>
         <h2 className="mb-2 text-lg font-semibold">{t('result.sets')}</h2>
-        <SetsRow sets={doc.sets} d={d} roster={roster} setCount={doc.ruleset.setCount} large />
+        <SetsRow sets={doc.sets} d={d} roster={roster} setCount={doc.ruleset.setCount} sides={doc.ruleset.sides} large />
       </section>
 
       <div className="grid gap-4 md:grid-cols-2">

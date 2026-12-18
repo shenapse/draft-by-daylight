@@ -79,7 +79,7 @@ export function DraftScreen() {
         </section>
         <TeamPanel slot="team2" className="order-3" />
       </div>
-      <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} className="px-2 pb-2" />
+      <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
       <TossReveal />
     </div>
   );

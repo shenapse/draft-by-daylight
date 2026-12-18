@@ -1,4 +1,4 @@
-import type { DraftSet, Lang, RosterIndex } from '@pb/core';
+import type { DraftSet, Lang, RosterIndex, SideRule } from '@pb/core';
 import { useT } from '../i18n';
 import { killerName, mapName, type DescribeCtx } from './describe';
 import { Portrait, TeamBadge, TeamName } from './ui';
@@ -9,6 +9,7 @@ export function SetsRow({
   d,
   roster,
   setCount,
+  sides,
   className = '',
   large,
 }: {
@@ -16,6 +17,8 @@ export function SetsRow({
   d: DescribeCtx;
   roster: RosterIndex;
   setCount: number;
+  /** The ruleset's side rules: sets whose rule is `none` show no pending starting side. */
+  sides: readonly SideRule[];
   className?: string;
   large?: boolean;
 }) {
@@ -26,14 +29,29 @@ export function SetsRow({
     <section aria-label={t('room.sets')} className={className}>
       <ol className={`grid gap-1.5 ${large ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-flow-col auto-cols-[minmax(11rem,1fr)] overflow-x-auto'}`}>
         {list.map((s) => (
-          <SetCard key={s.index} s={s} d={d} roster={roster} lang={d.lang} large={large} />
+          <SetCard key={s.index} s={s} d={d} roster={roster} lang={d.lang} large={large} sideOpen={sides[s.index]?.type !== 'none'} />
         ))}
       </ol>
     </section>
   );
 }
 
-function SetCard({ s, d, roster, lang, large }: { s: DraftSet; d: DescribeCtx; roster: RosterIndex; lang: Lang; large?: boolean }) {
+function SetCard({
+  s,
+  d,
+  roster,
+  lang,
+  large,
+  sideOpen,
+}: {
+  s: DraftSet;
+  d: DescribeCtx;
+  roster: RosterIndex;
+  lang: Lang;
+  large?: boolean;
+  /** The draft still decides this set's starting side. */
+  sideOpen: boolean;
+}) {
   const t = useT();
   const map = mapName(d, s.map);
   return (
@@ -62,7 +80,7 @@ function SetCard({ s, d, roster, lang, large }: { s: DraftSet; d: DescribeCtx; r
             <TeamName slot={s.killerFirst} names={d.teamNames} />
           </div>
         ) : (
-          s.killer && <div className="text-faint">{t('room.set.sideTbd')}</div>
+          s.killer && sideOpen && <div className="text-faint">{t('room.set.sideTbd')}</div>
         )}
       </div>
     </li>

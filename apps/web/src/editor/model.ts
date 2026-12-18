@@ -110,11 +110,16 @@ export function stateFromRuleset(ruleset: Ruleset, config?: RoomConfig, hint?: {
 // ----------------------------------------------------------------------------- derived ruleset
 
 export const DEFAULT_SIDE: SideRule = { type: 'picker' };
+export const NO_SIDE: SideRule = { type: 'none' };
 
-/** Keep one side rule per set: pad with the default, drop extras. */
+/** Starting sides are decided in the draft unless every set's rule is `none`. */
+export const sidesDrafted = (sides: readonly SideRule[]): boolean => sides.length === 0 || sides.some((s) => s.type !== 'none');
+
+/** Keep one side rule per set: pad with the default (or `none` when sides are off), drop extras. */
 export function syncSides(sides: readonly SideRule[], setCount: number): SideRule[] {
+  const fill = sidesDrafted(sides) ? DEFAULT_SIDE : NO_SIDE;
   const out = sides.slice(0, setCount);
-  while (out.length < setCount) out.push({ ...DEFAULT_SIDE });
+  while (out.length < setCount) out.push({ ...fill });
   return out;
 }
 
