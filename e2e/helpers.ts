@@ -129,7 +129,7 @@ export async function revision(p: Person): Promise<number> {
   return Number(await screen(p).getAttribute('data-revision'));
 }
 
-export async function expectStatus(people: Person[], s: 'lobby' | 'drafting' | 'complete' | 'finalized'): Promise<void> {
+export async function expectStatus(people: Person[], s: 'lobby' | 'drafting' | 'complete' | 'finalized' | 'abandoned'): Promise<void> {
   for (const p of people) await expect(screen(p)).toHaveAttribute('data-status', s);
 }
 

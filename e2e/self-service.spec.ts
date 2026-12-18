@@ -16,6 +16,7 @@ import {
   L,
   Lre,
   joinAs,
+  linkPath,
   newPerson,
   remaining,
   resultHref,
@@ -151,6 +152,13 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await confirmFinalize(b);
     await expectStatus([a, b], 'finalized');
     const href = await resultHref(a);
+
+    // ---- a finalized room no longer admits anyone through its invitations
+    const late = await newPerson(browser, 'Late');
+    people.push(late);
+    await late.page.goto(linkPath(copied[0]!));
+    await expect(late.page.getByTestId('join-closed')).toHaveText(L('en', 'room.join.closed'));
+    await expect(late.page.getByLabel(L('en', 'room.join.name'))).toHaveCount(0);
 
     // ---- result page
     const r = await a.ctx.newPage();
