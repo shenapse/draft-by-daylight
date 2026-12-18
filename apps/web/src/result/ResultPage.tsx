@@ -7,6 +7,7 @@ import { api, ApiError } from '../lib/api';
 import { fmtDateTime, publicHistory, resultAsText, describeDraftEntry, killerName, type DescribeCtx } from '../room/describe';
 import { HistoryDownload, HistoryList, RulesView } from '../room/Header';
 import { Notice } from '../room/RoomPage';
+import { ShareImageButton } from '../share/ShareImage';
 import { SetsRow } from '../room/SetsPanel';
 import { CopyButton, TeamName } from '../room/ui';
 
@@ -90,6 +91,10 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
         <div className="flex flex-wrap gap-2 pt-1">
           <CopyButton size="md" text={resultAsText(d, doc, url)} label={t('result.copyText')} />
           <CopyButton size="md" text={url} label={t('result.copyLink')} />
+          <ShareImageButton
+            size="md"
+            input={{ d, title: doc.roomTitle, completedAt: doc.completedAt, sets: doc.sets, history: doc.history, url }}
+          />
         </div>
       </header>
 
