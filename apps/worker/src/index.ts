@@ -1,4 +1,4 @@
-// Cloudflare Worker for DBD Pick & Ban: HTTP API (Hono) → DraftRoom Durable Objects, D1 results.
+// Cloudflare Worker for Draft by Daylight: HTTP API (Hono) → DraftRoom Durable Objects, D1 results.
 import { Hono } from 'hono';
 import {
   CreateRoomRequestSchema,

@@ -1,6 +1,6 @@
-# DBD Pick & Ban
+# Draft by Daylight
 
-A web tool for the Dead by Daylight pick and ban draft. Two teams draft killers, maps and starting sides for a whole series in a live room, with or without staff. No registration is needed. See `docs/requirements.md` for the specification.
+Draft by Daylight is a web tool for the Dead by Daylight pick and ban draft. Two teams draft killers, maps and starting sides for a whole series in a live room, with or without staff. No registration is needed. See `docs/requirements.md` for the specification.
 
 ## Layout
 

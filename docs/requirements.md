@@ -1,6 +1,6 @@
-# DBD Pick & Ban
+# Draft by Daylight
 
-Working specification. The name is provisional. The Decisions section records the choices that were open in the baseline design, and the Releases section splits the work. This document describes the intended product, with implementation and load testing still ahead.
+Working specification. The Decisions section records the choices that were open in the baseline design, and the Releases section splits the work. This document describes the intended product, with implementation and load testing still ahead.
 
 ## Purpose
 

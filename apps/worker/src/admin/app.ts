@@ -76,14 +76,14 @@ function page(c: AC, title: string, body: Html): Response | Promise<Response> {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
-        <title>${title} · Pick &amp; Ban administration</title>
+        <title>${title} · Draft by Daylight administration</title>
         <style>
           ${raw(CSS)}
         </style>
       </head>
       <body>
         <header>
-          <strong>Pick &amp; Ban · Service administration</strong>
+          <strong>Draft by Daylight · Service administration</strong>
           <nav><a href="${at(b, '/')}">Overview</a><a href="${b}/rooms">Rooms</a><a href="${b}/blocks">Blocked creators</a></nav>
           <span class="who">Signed in as ${c.get('admin')}</span>
         </header>
