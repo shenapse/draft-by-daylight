@@ -12,6 +12,7 @@ declare namespace Cloudflare {
     JOIN_RATE_LIMITER?: RateLimit;
     AUTH_FAIL_RATE_LIMITER?: RateLimit;
     WS_RATE_LIMITER?: RateLimit;
+    SAVE_RATE_LIMITER?: RateLimit;
   }
 }
 interface Env extends Cloudflare.Env {}

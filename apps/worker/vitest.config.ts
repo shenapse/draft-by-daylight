@@ -22,6 +22,7 @@ export default defineConfig(async () => {
             JOIN_RATE_LIMITER: { namespace_id: '42002', simple: { limit: 1_000_000, period: 60 } },
             AUTH_FAIL_RATE_LIMITER: { namespace_id: '42003', simple: { limit: 1_000_000, period: 60 } },
             WS_RATE_LIMITER: { namespace_id: '42004', simple: { limit: 1_000_000, period: 60 } },
+            SAVE_RATE_LIMITER: { namespace_id: '42005', simple: { limit: 1_000_000, period: 60 } },
           },
         },
       }),
