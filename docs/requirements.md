@@ -101,7 +101,7 @@ Prefer Cloudflare's free tier and accept modest paid usage when justified. Anyon
 | Testing | Vitest for unit and integration tests, Playwright for browser tests |
 | Deployment | Wrangler and GitHub Actions |
 
-Synchronize canonical slugs, localized names, aliases, portraits and map assets from `dbd-assets` during development or CI. Serve them independently. Snapshot the relevant roster version when creating a room and retain required assets for the life of its result.
+Synchronize canonical slugs, localized names, aliases, portraits, square killer icons and map assets from `dbd-assets` during development or CI. Serve them independently. Snapshot the relevant roster version when creating a room and retain required assets for the life of its result.
 
 ### Verification targets
 
