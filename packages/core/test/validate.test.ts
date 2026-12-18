@@ -207,6 +207,7 @@ describe('validateRuleset', () => {
     ]);
     expect(validateRuleset(mk([{ type: 'picker' }, { type: 'choice', chooser: 'team2' }]))).toEqual([]);
     expect(validateRuleset(mk([{ type: 'picker' }, { type: 'toss' }]))).toEqual([]);
+    expect(validateRuleset(mk([{ type: 'picker' }, { type: 'none' }]))).toEqual([]);
   });
 
   it('reports issues in block order', () => {
@@ -340,6 +341,11 @@ describe('previewRuleset', () => {
     expect(p.setSources.map((s) => s.kind)).toEqual(['pick', 'pick', 'pick', 'lastKiller']);
     // That ruleset is valid except for the last banner (only a random ban precedes the last killer).
     expect(codes(validateRuleset(r))).toEqual(['last_banner_missing']);
+  });
+
+  it('adds no side item for sets whose side is not drafted', () => {
+    const r = base({ setCount: 2, sides: [{ type: 'none' }, { type: 'toss' }], blocks: [{ type: 'phase', id: 'p', first: { type: 'toss' }, steps: [pick(), pick('second')] }] });
+    expect(previewRuleset(r).items.filter((i) => i.blockId === null).map((i) => [i.kind, i.setIndex])).toEqual([['sideToss', 1]]);
   });
 
   it('never throws on schema-valid nonsense', () => {

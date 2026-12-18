@@ -86,7 +86,10 @@ export function expectConsistent(r: Ruleset, s: DraftState, reserved: readonly s
   if (s.status === 'complete') {
     expect(s.pending).toBeNull();
     expect(s.sets.length).toBe(r.setCount);
-    for (const set of s.sets) expect(set.killerFirst).not.toBeNull();
+    for (const set of s.sets) {
+      if (r.sides[set.index]?.type === 'none' && !set.overridden) expect(set.killerFirst).toBeNull();
+      else expect(set.killerFirst).not.toBeNull();
+    }
   } else {
     expect(s.pending).not.toBeNull();
   }

@@ -321,6 +321,10 @@ export class DraftMachine {
     const i = this.cur.side;
     const set = this.state.sets[i]!;
     const rule = this.r.sides[i] ?? { type: 'picker' as const };
+    if (rule.type === 'none') {
+      this.cur.side++;
+      return true;
+    }
     const fallback: TeamSlot = 'team1'; // only for sets without a credited team (invalid rulesets)
     let killerFirst: TeamSlot;
     switch (rule.type) {

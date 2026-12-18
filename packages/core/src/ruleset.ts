@@ -4,7 +4,7 @@
 // privately request one of two rights. A `phase` block has a First and a Second team (decided by
 // `first`) and an ordered list of steps that refer to those roles. Picks (and `lastKiller`) fill sets
 // 1..setCount in order. After every block has run, each set's starting side is resolved from
-// `sides[setIndex]`. Each killer may have one map (`killerMaps`); picking the killer settles the map.
+// `sides[setIndex]` (or left open when that rule is `none`). Each killer may have one map (`killerMaps`); picking the killer settles the map.
 import { z } from 'zod';
 
 export const RULESET_SCHEMA_VERSION = 1 as const;
@@ -135,6 +135,7 @@ export type Block = z.infer<typeof BlockSchema>;
  * - opponent: the other team.
  * - toss: a coin toss; the winner starts on killer.
  * - choice: `chooser` chooses which team starts on killer.
+ * - none: not decided in the draft; the set has no starting side (staff may still set one).
  */
 export const SideRuleSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('picker') }),
@@ -144,6 +145,7 @@ export const SideRuleSchema = z.discriminatedUnion('type', [
     type: z.literal('choice'),
     chooser: z.union([z.enum(['picker', 'opponent']), TeamSlotSchema]),
   }),
+  z.object({ type: z.literal('none') }),
 ]);
 export type SideRule = z.infer<typeof SideRuleSchema>;
 

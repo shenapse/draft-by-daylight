@@ -92,6 +92,8 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
             : { type: 'team', team: rule.chooser },
         );
         break;
+      case 'none':
+        break;
     }
   });
 

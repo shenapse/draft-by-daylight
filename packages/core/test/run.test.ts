@@ -142,6 +142,41 @@ describe('replay basics', () => {
     expectConsistent(r, d.state);
   });
 
+  it('sides set to none are not decided in the draft', () => {
+    const r: Ruleset = {
+      schemaVersion: 1,
+      name: 'no sides',
+      pool: POOL,
+      killerMaps: {},
+      setCount: 2,
+      sides: [{ type: 'none' }, { type: 'choice', chooser: 'team2' }],
+      timer: { defaultSec: null },
+      blocks: [{ type: 'phase', id: 'a', first: { type: 'team', team: 'team1' }, steps: [{ type: 'pick', actor: 'first' }, { type: 'pick', actor: 'second' }] }],
+    };
+    expect(validateRuleset(r)).toEqual([]);
+    const d = new Draft(r);
+    d.select('k-a');
+    d.select('k-b');
+    // set 1 is skipped: straight to set 2's choice
+    expect(d.state.pending).toEqual({ type: 'chooseSide', team: 'team2', setIndex: 1 });
+    d.act({ kind: 'chooseSide', team: 'team1' });
+    expect(d.state.status).toBe('complete');
+    expect(d.state.sets.map((s) => s.killerFirst)).toEqual([null, 'team1']);
+    expect(d.state.history.filter((e) => e.type === 'side').map((e) => e.type === 'side' && e.setIndex)).toEqual([1]);
+    expectConsistent(r, d.state);
+
+    // every set off: the draft completes on the last pick, and staff can still set a side
+    const off = new Draft({ ...r, sides: [{ type: 'none' }, { type: 'none' }] });
+    off.select('k-a');
+    off.select('k-b');
+    expect(off.state.status).toBe('complete');
+    expect(off.state.sets.map((s) => s.killerFirst)).toEqual([null, null]);
+    expect(off.state.history.some((e) => e.type === 'side' || e.type === 'toss')).toBe(false);
+    off.act({ kind: 'override', setIndex: 0, killerFirst: 'team2' }, null, true);
+    expect(off.state.sets[0]).toMatchObject({ killerFirst: 'team2', overridden: true });
+    expectConsistent(off.r, off.state);
+  });
+
   it('team, toss and samePhase first sources; timestamps', () => {
     const r: Ruleset = {
       schemaVersion: 1,
