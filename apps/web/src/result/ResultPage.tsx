@@ -5,7 +5,7 @@ import { LangSwitch } from '../components/LangSwitch';
 import { useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
 import { fmtDateTime, publicHistory, resultAsText, describeDraftEntry, killerName, type DescribeCtx } from '../room/describe';
-import { HistoryList, RulesView } from '../room/Header';
+import { HistoryDownload, HistoryList, RulesView } from '../room/Header';
 import { Notice } from '../room/RoomPage';
 import { SetsRow } from '../room/SetsPanel';
 import { CopyButton, TeamName } from '../room/ui';
@@ -142,6 +142,9 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
         <h2 className="mb-2 font-semibold">{t('result.history')}</h2>
         <div className="text-sm">
           <HistoryList d={d} history={history} />
+        </div>
+        <div className="mt-3 border-t border-border pt-3">
+          <HistoryDownload d={d} history={history} room={doc.roomTitle} resultUrl={url} />
         </div>
       </section>
 

@@ -6,6 +6,7 @@ import { rulesetFileJson } from '../editor/storage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, type DescribeCtx } from './describe';
+import { historyCsv, historyJson } from './historyExport';
 import { Button, Drawer, Portrait, TeamName } from './ui';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
@@ -66,7 +67,14 @@ export function RoomHeader() {
         <LangSwitch />
       </div>
       <Drawer open={panel === 'history'} onClose={() => setPanel(null)} title={t('room.history')}>
-        <HistoryList d={m.d} history={view.history} />
+        <div className="space-y-4">
+          <HistoryList d={m.d} history={view.history} />
+          {view.history.length > 0 && (
+            <div className="border-t border-border pt-3">
+              <HistoryDownload d={m.d} history={view.history} room={view.config.title} />
+            </div>
+          )}
+        </div>
       </Drawer>
       <Drawer open={panel === 'rules'} onClose={() => setPanel(null)} title={t('room.rules')}>
         <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} title={view.config.title} />
@@ -87,6 +95,39 @@ export function HistoryList({ d, history }: { d: DescribeCtx; history: readonly 
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Buttons to save the history as JSON or CSV, named after the room. */
+export function HistoryDownload({
+  d,
+  history,
+  room,
+  resultUrl,
+}: {
+  d: DescribeCtx;
+  history: readonly RoomHistoryEntry[];
+  room: string;
+  resultUrl?: string;
+}) {
+  const t = d.t;
+  if (!history.length) return null;
+  const base = `${fileSlug(room, 'draft')}.history`;
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => downloadText(`${base}.json`, historyJson(d, history, { room, resultUrl }))}>
+          <IconDownload className="size-3.5" />
+          {t('room.history.downloadJson')}
+        </Button>
+        {/* The byte order mark lets spreadsheet apps read Japanese names as UTF-8. */}
+        <Button size="sm" onClick={() => downloadText(`${base}.csv`, `\uFEFF${historyCsv(d, history)}`, 'text/csv;charset=utf-8')}>
+          <IconDownload className="size-3.5" />
+          {t('room.history.downloadCsv')}
+        </Button>
+      </div>
+      <p className="mt-1 text-xs text-faint">{t('room.history.downloadHint')}</p>
+    </div>
   );
 }
 
