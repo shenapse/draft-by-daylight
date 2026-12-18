@@ -8,7 +8,7 @@
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "preview": "vite preview",
-    "deploy": "npm run build && rm -f dist/pick_ban_dbd/.dev.vars && wrangler deploy --config dist/pick_ban_dbd/wrangler.json"
+    "deploy": "npm run build && rm -f dist/draft_by_daylight/.dev.vars && wrangler deploy --config dist/draft_by_daylight/wrangler.json"
   },
   "dependencies": {
     "@pb/core": "*",
