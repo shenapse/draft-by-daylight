@@ -72,9 +72,9 @@ Use neutral branding and a dark theme only. Give organizers a restrained, inform
 
 ## Results and retention
 
-Generate a separate, unguessable read-only link with search indexing disabled. Show the room and team names, completion time, ordered sets with killer, map and starting side, chronological public action history, coin toss results, ruleset summary and expiration date. Include a copy-as-text action.
+Generate a separate, unguessable read-only link with search indexing disabled. Show the room and team names, completion time, ordered sets with killer, map and starting side, chronological public action history, coin toss results, ruleset summary and expiration date. Include a copy-as-text action, and let viewers download the action history as structured data: JSON for tools and CSV for spreadsheets, with each action's time, team, killer, set and phase alongside its description. The live room's history panel offers the same downloads.
 
-Omit participant display names, invitation and management links, tentative choices and unrevealed preferences from shared results and copied text. Keep the result readable independently after the live room expires.
+Omit participant display names, invitation and management links, tentative choices and unrevealed preferences from shared results, copied text and downloaded history. Keep the result readable independently after the live room expires.
 
 | Resource | Fixed lifetime |
 | --- | --- |
