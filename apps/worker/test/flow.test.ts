@@ -225,6 +225,119 @@ describe('staffed room', () => {
   });
 });
 
+describe('abandon', () => {
+  it('self-service: one captain asks, the other declines or agrees; an abandoned room keeps nothing open', async () => {
+    const t = await setupTeams();
+    // Not before the start.
+    expect(await t.a.cmd({ type: 'requestAbandon' }, { rev: null })).toMatchObject({ ok: false, error: 'wrong_status' });
+    await readyBoth(t);
+    await t.a.ok({ type: 'act', action: { kind: 'select', killer: 'the-nurse' } });
+
+    // Only captains ask, staff powers don't exist here, and nobody answers an absent request.
+    const a2 = await enter(t.room.roomId, t.room.tokens.team1!, 'A2');
+    t.all.push(a2);
+    expect(await a2.cmd({ type: 'requestAbandon' }, { rev: null })).toMatchObject({ ok: false, error: 'not_captain' });
+    expect(await t.a.cmd({ type: 'abandon' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await t.b.cmd({ type: 'respondAbandon', accept: true }, { rev: null })).toMatchObject({ ok: false, error: 'no_abandon_request' });
+
+    // Ask, then decline.
+    await t.a.ok({ type: 'requestAbandon' }, { rev: null });
+    await syncAll(t.all, t.a.view.revision);
+    expect(t.b.view.abandonRequest).toMatchObject({ team: 'team1' });
+    expect(await t.a.cmd({ type: 'requestAbandon' }, { rev: null })).toMatchObject({ ok: false, error: 'abandon_pending' });
+    expect(await t.a.cmd({ type: 'respondAbandon', accept: true }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await t.b.cmd({ type: 'cancelAbandon' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+    await t.b.ok({ type: 'respondAbandon', accept: false }, { rev: null });
+    await syncAll(t.all, t.b.view.revision);
+    expect(t.a.view.abandonRequest).toBeNull();
+    expect(t.a.view.status).toBe('drafting');
+
+    // Ask, cancel: nothing recorded for the cancel, as with undo.
+    await t.b.ok({ type: 'requestAbandon' }, { rev: null });
+    await t.b.ok({ type: 'cancelAbandon' }, { rev: null });
+    await syncAll(t.all, t.b.view.revision);
+    expect(t.a.view.abandonRequest).toBeNull();
+
+    // The draft goes on meanwhile; a pending request survives actions and undo requests.
+    await t.b.ok({ type: 'requestAbandon' }, { rev: null });
+    await syncAll(t.all, t.b.view.revision);
+    await t.b.ok({ type: 'act', action: { kind: 'select', killer: 'the-oni' } });
+    await t.a.ok({ type: 'requestUndo' });
+    await syncAll(t.all, t.a.view.revision);
+    expect(t.a.view.abandonRequest).toMatchObject({ team: 'team2' });
+
+    await t.a.ok({ type: 'respondAbandon', accept: true }, { rev: null });
+    await syncAll(t.all, t.a.view.revision);
+    const v = t.b.view;
+    expect(v.status).toBe('abandoned');
+    expect(v.abandonedAt).not.toBeNull();
+    expect(v.abandonRequest).toBeNull();
+    expect(v.undoRequest).toBeNull();
+    expect(v.resultId).toBeNull();
+    expect(v.completedAt).toBeNull();
+    expect(v.expiresAt).toBe(v.abandonedAt! + 3600_000);
+    expect(v.timer).toMatchObject({ paused: false, deadline: null });
+    // The draft as it stood stays visible.
+    expect(v.draft!.history.filter((h) => h.type === 'ban')).toHaveLength(2);
+    expect(v.history.map((h) => h.type).filter((x) => x.startsWith('abandon'))).toEqual([
+      'abandonRequested',
+      'abandonDeclined',
+      'abandonRequested',
+      'abandonRequested',
+      'abandoned',
+    ]);
+    expect(v.history.at(-1)).toMatchObject({ type: 'abandoned', requestedBy: 'team2', approvedBy: 'team1', byStaff: false });
+
+    // Final: no draft, undo, captaincy or finalize commands, and no newcomers.
+    for (const cmd of [
+      { type: 'act', action: { kind: 'select', killer: v.draft!.available[0]! } },
+      { type: 'respondUndo', accept: true },
+      { type: 'requestAbandon' },
+      { type: 'confirmFinalize' },
+      { type: 'claimCaptain' },
+    ] as const) {
+      expect(await t.a.cmd(cmd)).toMatchObject({ ok: false, error: 'wrong_status' });
+    }
+    expect(await a2.cmd({ type: 'claimCaptain' }, { rev: null })).toMatchObject({ ok: false, error: 'wrong_status' });
+    const late = await req(`/api/rooms/${t.room.roomId}/join`, { method: 'POST', json: { token: t.room.tokens.team1, name: 'Late' } });
+    expect(late).toMatchObject({ status: 409, body: { error: 'wrong_status' } });
+    const info = await req(`/api/rooms/${t.room.roomId}/link`, { token: t.room.tokens.team2 });
+    expect(info.body).toMatchObject({ status: 'abandoned' });
+  });
+
+  it('staffed: staff abandon directly; captains cannot ask', async () => {
+    const t = await setupTeams({ mode: 'staffed', startMode: 'auto' });
+    const staff = t.staff!;
+    await readyBoth(t);
+    await staff.ok({ type: 'pause' }, { rev: null });
+    expect(await t.a.cmd({ type: 'requestAbandon' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(await t.a.cmd({ type: 'abandon' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+    await staff.ok({ type: 'abandon' }, { rev: null });
+    await syncAll(t.all, staff.view.revision);
+    expect(t.a.view.status).toBe('abandoned');
+    expect(t.a.view.paused).toBe(false);
+    expect(t.a.view.history.at(-1)).toMatchObject({ type: 'abandoned', requestedBy: null, approvedBy: null, byStaff: true });
+    for (const cmd of [{ type: 'abandon' }, { type: 'restart' }, { type: 'resume' }, { type: 'regenerateInvite', which: 'team1' }] as const) {
+      expect(await staff.cmd(cmd, { rev: null })).toMatchObject({ ok: false, error: 'wrong_status' });
+    }
+    expect(await staff.cmd({ type: 'confirmFinalize' })).toMatchObject({ ok: false, error: 'wrong_status' });
+  });
+
+  it('a complete draft can still be abandoned instead of finalized', async () => {
+    const t = await setupTeams();
+    await readyBoth(t);
+    await playOut(t);
+    await t.a.ok({ type: 'confirmFinalize' });
+    await t.a.ok({ type: 'requestAbandon' }, { rev: null });
+    await syncAll(t.all, t.a.view.revision);
+    await t.b.ok({ type: 'respondAbandon', accept: true }, { rev: null });
+    await syncAll(t.all, t.b.view.revision);
+    expect(t.a.view.status).toBe('abandoned');
+    expect(t.a.view.resultId).toBeNull();
+    expect(t.a.view.finalize.confirmed).toEqual({ team1: false, team2: false, staff: false });
+  });
+});
+
 describe('team member limit', () => {
   const joinRes = (roomId: string, token: string, name: string) => req(`/api/rooms/${roomId}/join`, { method: 'POST', json: { token, name } });
 

@@ -2,8 +2,9 @@
 //
 // Storage (all in this object's SQLite):
 //   meta(key, value)            'room' → RoomData JSON (config, ruleset, roster snapshot, random plan,
-//                               draft log, captains, ready, undo request, finalize confirmations,
-//                               pause and timer bookkeeping, tentative selection, result state)
+//                               draft log, captains, ready, undo and abandon requests, finalize
+//                               confirmations, pause and timer bookkeeping, tentative selection,
+//                               result state)
 //   participants                id, name, role, team, session_hash (SHA-256 of the session secret),
 //                               removed, joined_at
 //   invites                     kind (team1/team2/open/manage), token (kept so staff can re-show
@@ -95,6 +96,8 @@ export interface RoomData {
   startedAt: number | null;
   /** Finalization time. */
   completedAt: number | null;
+  /** When the draft was abandoned (absent in rooms saved before abandoning existed). */
+  abandonedAt?: number | null;
   /** Last saved command (extends in-progress lifetime). */
   lastActivity: number;
   revision: number;
@@ -110,6 +113,8 @@ export interface RoomData {
   ready: Record<TeamSlot, boolean>;
   captainDisconnectedAt: Record<TeamSlot, number | null>;
   undoRequest: { team: TeamSlot; at: number } | null;
+  /** A captain's request to abandon (self-service), waiting for the other captain. */
+  abandonRequest?: { team: TeamSlot; at: number } | null;
   finalize: { team1: boolean; team2: boolean; staff: boolean };
   /** Staff pause. */
   paused: boolean;
@@ -182,16 +187,19 @@ interface Tx {
  */
 const DRAFT_COMMANDS = new Set<Command['type']>(['act', 'requestUndo', 'respondUndo', 'undo', 'confirmFinalize']);
 
-const isOpen = (s: RoomStatus) => s !== 'finalized';
+/** Finalized and abandoned rooms take no more commands or newcomers. */
+const isOpen = (s: RoomStatus) => s !== 'finalized' && s !== 'abandoned';
 
 export function roomStatus(d: RoomData, state: DraftState | null): RoomStatus {
   if (d.completedAt !== null) return 'finalized';
+  if ((d.abandonedAt ?? null) !== null) return 'abandoned';
   if (d.startedAt === null || !state) return 'lobby';
   return state.status === 'complete' ? 'complete' : 'drafting';
 }
 
 export function roomExpiresAt(d: RoomData, status: RoomStatus): number {
   if (status === 'finalized') return d.completedAt! + LIFETIME_MS.completedRoom;
+  if (status === 'abandoned') return d.abandonedAt! + LIFETIME_MS.abandonedRoom;
   if (status === 'lobby') return d.createdAt + LIFETIME_MS.unstarted;
   return d.lastActivity + LIFETIME_MS.inProgress;
 }
@@ -211,6 +219,7 @@ function cloneData(d: RoomData): RoomData {
     ready: { ...d.ready },
     captainDisconnectedAt: { ...d.captainDisconnectedAt },
     undoRequest: d.undoRequest && { ...d.undoRequest },
+    abandonRequest: d.abandonRequest && { ...d.abandonRequest },
     finalize: { ...d.finalize },
     turn: d.turn && { ...d.turn },
     tentative: d.tentative && { ...d.tentative },
@@ -430,6 +439,7 @@ export class DraftRoom extends DurableObject<Env> {
       createdAt: now,
       startedAt: null,
       completedAt: null,
+      abandonedAt: null,
       lastActivity: now,
       revision: 1,
       draftRevision: 0,
@@ -439,6 +449,7 @@ export class DraftRoom extends DurableObject<Env> {
       ready: { team1: false, team2: false },
       captainDisconnectedAt: { team1: null, team2: null },
       undoRequest: null,
+      abandonRequest: null,
       finalize: { team1: false, team2: false, staff: false },
       paused: false,
       turn: null,
@@ -492,7 +503,7 @@ export class DraftRoom extends DurableObject<Env> {
         for (const [k, i] of this.invites()) if (i.hash === hash) kind = k;
         if (!kind) return { ok: false, status: 401, error: 'unauthorized' };
         const d = this.load()!;
-        if (roomStatus(d, this.stateOf(d)) === 'finalized') return { ok: false, status: 409, error: 'wrong_status' };
+        if (!isOpen(roomStatus(d, this.stateOf(d)))) return { ok: false, status: 409, error: 'wrong_status' };
         const role: ParticipantRole = kind === 'manage' ? (d.config.mode === 'staffed' ? 'staff' : 'organizer') : 'member';
         const team: TeamSlot | null = kind === 'team1' || kind === 'team2' ? kind : null;
         const active = [...this.participants().values()].filter((x) => !x.removed);
@@ -1065,6 +1076,41 @@ export class DraftRoom extends DurableObject<Env> {
         this.beginDraft(tx);
         return;
       }
+      case 'requestAbandon': {
+        requireStatus('drafting', 'complete');
+        if (staffed) fail('forbidden'); // staff decide in a staffed room
+        const t = requireCaptain();
+        if (d.abandonRequest) fail('abandon_pending');
+        d.abandonRequest = { team: t, at: tx.now };
+        this.addHistory(tx, { type: 'abandonRequested', team: t });
+        return;
+      }
+      case 'respondAbandon': {
+        requireStatus('drafting', 'complete');
+        const t = requireCaptain();
+        const req = d.abandonRequest ?? fail('no_abandon_request');
+        if (req!.team === t) fail('forbidden');
+        if (cmd.accept) this.abandon(tx, req!.team, t, false);
+        else {
+          d.abandonRequest = null;
+          this.addHistory(tx, { type: 'abandonDeclined', team: t });
+        }
+        return;
+      }
+      case 'cancelAbandon': {
+        requireStatus('drafting', 'complete');
+        const t = requireCaptain();
+        if (!d.abandonRequest) fail('no_abandon_request');
+        if (d.abandonRequest!.team !== t) fail('forbidden');
+        d.abandonRequest = null;
+        return;
+      }
+      case 'abandon': {
+        requireStaff();
+        requireStatus('drafting', 'complete');
+        this.abandon(tx, null, null, true);
+        return;
+      }
       case 'confirmFinalize': {
         requireStatus('complete');
         if (staffed) {
@@ -1157,6 +1203,7 @@ export class DraftRoom extends DurableObject<Env> {
     d.startedAt = tx.now;
     d.log = emptyLog();
     d.undoRequest = null;
+    d.abandonRequest = null;
     d.finalize = { team1: false, team2: false, staff: false };
     d.tentative = null;
     d.turn = null;
@@ -1196,6 +1243,21 @@ export class DraftRoom extends DurableObject<Env> {
     d.result = { pending: true, attempts: 0, retryAt: tx.now };
     d.undoRequest = null;
     this.addHistory(tx, { type: 'finalized' });
+  }
+
+  /**
+   * End the draft for good without a result. The room stays readable for a short while
+   * (LIFETIME_MS.abandonedRoom), then expires like any other.
+   */
+  private abandon(tx: Tx, requestedBy: TeamSlot | null, approvedBy: TeamSlot | null, byStaff: boolean): void {
+    const d = tx.d;
+    d.abandonedAt = tx.now;
+    d.abandonRequest = null;
+    d.undoRequest = null;
+    d.paused = false;
+    d.finalize = { team1: false, team2: false, staff: false };
+    tx.draftChange = true;
+    this.addHistory(tx, { type: 'abandoned', requestedBy, approvedBy, byStaff });
   }
 
   // ------------------------------------------------------------------------------------- views
@@ -1271,6 +1333,8 @@ export class DraftRoom extends DurableObject<Env> {
       draft: state ? draftViewFor(state, team) : null,
       tentative: d.tentative && team === d.tentative.team && status === 'drafting' ? d.tentative.killer : null,
       undoRequest: d.undoRequest,
+      abandonRequest: d.abandonRequest ?? null,
+      abandonedAt: d.abandonedAt ?? null,
       paused: d.paused,
       timer: this.timerView(d, state, status, connected, now),
       finalize: { requires: d.config.mode === 'staffed' ? 'staff' : 'captains', confirmed: { ...d.finalize } },

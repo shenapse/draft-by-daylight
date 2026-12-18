@@ -90,6 +90,26 @@ describe('expiry', () => {
     expect((await req(`/api/results/${resultId}`)).status).toBe(404);
   });
 
+  it('an abandoned room lives 1 h from abandonment and leaves no result', async () => {
+    const t = await setupTeams();
+    await readyBoth(t);
+    await t.a.ok({ type: 'requestAbandon' }, { rev: null });
+    await syncAll(t.all, t.a.view.revision);
+    await t.b.ok({ type: 'respondAbandon', accept: true }, { rev: null });
+    await indexStatus(t.room.roomId, 'abandoned');
+    const row = await indexRow(t.room.roomId);
+    expect(row.expires_at).toBeLessThanOrEqual(Date.now() + 1 * H);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM results WHERE room_id = ?').bind(t.room.roomId).first<{ n: number }>()).toEqual({ n: 0 });
+    await advanceClock(t.room.roomId, 1 * H - 1000);
+    await runDurableObjectAlarm(stub(t.room.roomId));
+    expect((await dump(t.room.roomId)).room).not.toBeNull();
+    await advanceClock(t.room.roomId, 1000);
+    await runDurableObjectAlarm(stub(t.room.roomId));
+    expect((await t.a.closed).code).toBe(4004);
+    expect((await dump(t.room.roomId)).room).toBeNull();
+    expect(await indexRow(t.room.roomId)).toBeNull();
+  });
+
   it('a failed result write is retried by the alarm until it succeeds', async () => {
     const t = await setupTeams();
     await readyBoth(t);
