@@ -1,11 +1,12 @@
 name: CI
 
-# Every push to main and every pull request: install, typecheck, test; browser tests (Playwright).
-# TODO at first deploy: add a deploy job (see dbd-tally-obs ci.yml) gated on these.
+# Every push to main or release and every pull request: install, typecheck, test; browser tests (Playwright).
+# Pushes to release (and manual runs on release): deploy to Cloudflare after the tests pass.
+# main is the integration branch; open a PR from main into release to ship.
 
 on:
   push:
-    branches: [main]
+    branches: [main, release]
   pull_request:
   workflow_dispatch:
 
@@ -14,6 +15,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
+  # Superseded PR runs are cancelled; push runs always finish (deploys must not be cut off).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -51,3 +53,50 @@ jobs:
           name: playwright-traces
           path: test-results/
           retention-days: 7
+
+  deploy:
+    needs: [test, e2e]
+    if: github.ref == 'refs/heads/release' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://pick-ban-dbd.shena47.workers.dev
+    # One deploy at a time, in push order; never cancel a running deploy.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_HIDE_BANNER: 'true'
+      SITE_URL: https://pick-ban-dbd.shena47.workers.dev
+      ADMIN_URL: https://pick-ban-dbd-admin.shena47.workers.dev
+    steps:
+      - name: Check Cloudflare credentials
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set the repo secret CLOUDFLARE_API_TOKEN and the repo variable CLOUDFLARE_ACCOUNT_ID (see README → Deploy)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Apply D1 migrations
+        working-directory: apps/worker
+        run: npx wrangler d1 migrations apply pick-ban-dbd --remote
+      # Builds the SPA + Worker and deploys apps/web/dist/pick_ban_dbd/wrangler.json.
+      # Worker secrets (TURNSTILE_SECRET, IP_HASH_SALT) are kept across deploys.
+      - run: npm run deploy
+      - name: Deploy the admin console
+        working-directory: apps/worker
+        run: npx wrangler deploy -c wrangler.admin.jsonc
+      - name: Smoke check
+        run: |
+          curl -fsS -o /dev/null "$SITE_URL/"
+          curl -fsS "$SITE_URL/api/config" | grep -q '"turnstileSiteKey"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$ADMIN_URL/")
+          case "$code" in 302|401|403) ;; *) echo "::error::admin console answered $code"; exit 1 ;; esac
