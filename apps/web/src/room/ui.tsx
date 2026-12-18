@@ -257,7 +257,10 @@ export function TeamName({ slot, names, className = '' }: { slot: TeamSlot; name
   );
 }
 
-/** Killer portrait, or a neutral placeholder with initials when the roster has no image. */
+/**
+ * Square killer icon (the portrait in room snapshots taken before icons were synced), or a neutral
+ * placeholder with initials when the roster has no image.
+ */
 export function Portrait({
   roster,
   slug,
@@ -271,8 +274,9 @@ export function Portrait({
 }) {
   const k = roster.killer(slug);
   const [failed, setFailed] = useState(false);
-  if (k?.portrait && !failed)
-    return <img src={k.portrait} alt="" loading="lazy" onError={() => setFailed(true)} className={`shrink-0 rounded bg-surface-3 object-cover ${className}`} />;
+  const src = k?.icon || k?.portrait;
+  if (src && !failed)
+    return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`shrink-0 rounded bg-surface-3 object-cover ${className}`} />;
   const name = k ? localName(k, lang) : slug;
   const initials = (k?.name ?? slug).replace(/^The\s+/i, '').slice(0, 2).toUpperCase();
   return (

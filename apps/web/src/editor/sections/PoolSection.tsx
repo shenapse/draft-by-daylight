@@ -132,7 +132,7 @@ export function PoolSection() {
                     on ? 'border-fg/60 bg-surface-2' : 'border-border bg-bg text-muted hover:border-border-strong',
                   )}
                 >
-                  <Portrait src={k.portrait} name={k.name} className="size-12" dimmed={!on} />
+                  <Portrait src={k.icon ?? k.portrait} name={k.name} className="size-12" dimmed={!on} />
                   <span className={cx('line-clamp-2 text-[11px] leading-tight', on ? 'text-fg' : 'text-muted line-through decoration-faint')}>{name}</span>
                   <span
                     aria-hidden="true"
@@ -330,7 +330,7 @@ function MapsPerKiller() {
             <ul className="grid gap-x-4 gap-y-1.5 md:grid-cols-2">
               {killers.map((k) => (
                 <li key={k.id} className="flex items-center gap-2">
-                  <Portrait src={k.portrait} name={k.name} className="size-7" />
+                  <Portrait src={k.icon ?? k.portrait} name={k.name} className="size-7" />
                   <label htmlFor={`map-${k.id}`} className="w-28 shrink-0 truncate text-sm" title={localName(k, lang)}>
                     {localName(k, lang)}
                   </label>
