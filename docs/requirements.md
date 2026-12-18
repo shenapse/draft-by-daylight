@@ -67,12 +67,13 @@ Keep the current phase, acting team, next actions, team members, captain and con
 
 Use neutral branding and a dark theme only. Give organizers a restrained, information-dense editor and participants a competitive live view with clear team colors. Keep status readable through text or icons as well as color.
 
-- Use a symmetrical desktop layout with a team on each side, the killer pool in the center and an action sequence showing past, current and upcoming turns.
+- Use a symmetrical desktop layout with a team on each side and the killer pool in the center. An optional action sequence above the pool shows past, current and upcoming turns.
 - Target a live view without page scrolling at 1366×768 and 1920×1080. Keep all actions usable on mobile, including confirmation and staff controls.
 - Show portraits and localized names together. Support localized alphabetical sorting and search by name or alias. Keep unavailable killers in place, dimmed and marked as picked or banned. Show which team committed each action.
 - Use subtle confirmation transitions, a brief coin toss reveal, optional notification sounds, turn and timer warnings, a turn indicator in the tab title and reduced-motion support.
 
 - The coin toss reveal shows a coin in both team colors that lands on the winner's face, then the winner and what they won. Everyone in the room sees it, including for a toss made the moment the draft starts. It never blocks the room and is not replayed after a reload. With reduced motion, the result shows without the flip.
+- The action sequence is hidden by default and chosen per browser from the room header: hidden, team lanes (one row per team plus a neutral row for random bans, rights and turns whose team is not known yet, divided by phase) or a strip where banned and picked killers show as portraits, banned ones grayed out.
 - Notification sounds are off by default and switched per browser from the room header. They cover the viewer's turn, the timer at 10 seconds and at zero, confirmed actions, coin tosses and the completed draft.
 
 ## Results and retention
@@ -150,6 +151,7 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Admin host | A separate Worker on its own `workers.dev` address behind Cloudflare Access. English, server-rendered |
 | Admin close and delete | Close ends the room and keeps its result. Delete also removes the result |
 | Sounds | Off by default, switched per browser |
+| Action sequence | Hidden by default. Team lanes or a portrait strip, chosen per browser |
 
 Defaults filled in where the decisions left a gap:
 
