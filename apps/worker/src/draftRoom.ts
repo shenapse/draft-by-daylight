@@ -25,6 +25,7 @@ import {
   actingTeams,
   applyAction,
   applySubmission,
+  applyTossConfirm,
   drawRandomPlan,
   draftViewFor,
   hasErrors,
@@ -181,8 +182,8 @@ interface Tx {
 
 /**
  * Commands that act on what the sender saw of the draft: they need expectedRevision and are stale
- * when the draft changed after it. submitRight needs no check: the engine already refuses a request
- * for a round that isn't pending or a team that already submitted, and both teams submit at once.
+ * when the draft changed after it. submitRight and confirmToss need no check: they name the round or
+ * toss they answer, the engine refuses one that isn't pending, and both teams answer at once.
  * Other commands ignore expectedRevision.
  */
 const DRAFT_COMMANDS = new Set<Command['type']>(['act', 'requestUndo', 'respondUndo', 'undo', 'confirmFinalize']);
@@ -244,7 +245,7 @@ function close(ws: WebSocket, code: number, reason: string): void {
   }
 }
 
-const emptyLog = (): DraftLog => ({ actions: [], submissions: {} });
+const emptyLog = (): DraftLog => ({ actions: [], submissions: {}, tossConfirms: {} });
 
 export class DraftRoom extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -395,17 +396,20 @@ export class DraftRoom extends DurableObject<Env> {
     return null;
   }
 
-  /** Delete the room. False if it must wait (its result could not be written yet). */
-  private async expire(): Promise<boolean> {
+  /**
+   * Delete the room. False if it must wait (its result could not be written yet). `closed`: the
+   * service administrator ended it; `dropResult`: a result not yet written is discarded.
+   */
+  private async expire(why: 'expired' | 'closed' = 'expired', dropResult = false): Promise<boolean> {
     const d = this.load();
     if (!d) return true;
-    if (d.result.pending) {
+    if (d.result.pending && !dropResult) {
       await this.writeResult();
       if (this.load()?.result.pending) return false;
     }
     for (const ws of this.ctx.getWebSockets()) {
-      send(ws, { type: 'error', error: 'expired' });
-      close(ws, WS_CLOSE.expired, 'expired');
+      send(ws, { type: 'error', error: why });
+      close(ws, WS_CLOSE[why], why);
     }
     try {
       await deleteRoomIndex(this.env.DB, d.roomId);
@@ -1024,6 +1028,20 @@ export class DraftRoom extends DurableObject<Env> {
         else this.draftChanged(tx, state!, res.log, res.state);
         return;
       }
+      case 'confirmToss': {
+        requireStatus('drafting');
+        const pending = state!.pending;
+        if (!pending || pending.type !== 'confirmToss' || pending.key !== cmd.key) fail('action_wrong_pending');
+        const { team, byStaff } = actingTeam(cmd.onBehalfOf);
+        if (pending!.type === 'confirmToss' && pending!.confirmed[team]) {
+          tx.changed = false; // a repeated click
+          return;
+        }
+        const res = applyTossConfirm(d.ruleset, d.plan!, d.log, d.startedAt!, team, { byStaff, at: tx.now });
+        if (!res.ok) fail(`action_${res.error}`);
+        else this.draftChanged(tx, state!, res.log, res.state);
+        return;
+      }
       case 'requestUndo': {
         requireStatus('drafting', 'complete');
         const t = requireCaptain();
@@ -1459,6 +1477,37 @@ export class DraftRoom extends DurableObject<Env> {
     const before = this.load();
     this.syncPresence();
     return before !== this.load();
+  }
+
+  // ------------------------------------------------------------------------------------- service administration
+
+  /**
+   * End the room now, as if it expired: connected participants are told the service closed it, and
+   * its state is deleted. A finalized room's result is written first, unless `dropResult` (the
+   * administrator deletes the result as well). 503 if the result could not be written yet (the room
+   * stays; try again later).
+   */
+  async adminClose(dropResult = false): Promise<RpcResult<{ closed: true }>> {
+    if (!this.load()) return { ok: false, status: 404, error: 'not_found' };
+    if (!(await this.expire('closed', dropResult))) return { ok: false, status: 503, error: 'wrong_status' };
+    return { ok: true, value: { closed: true } };
+  }
+
+  /** What the administrator's room list shows (no secrets, no participant names). */
+  adminInfo(): { title: string; teamNames: [string, string]; mode: RoomConfig['mode']; status: RoomStatus; members: number; connected: number; resultId: string | null } | null {
+    const d = this.load();
+    if (!d) return null;
+    const connected = this.connected();
+    const people = [...this.participants().values()].filter((p) => !p.removed);
+    return {
+      title: d.config.title,
+      teamNames: d.config.teamNames,
+      mode: d.config.mode,
+      status: roomStatus(d, this.stateOf(d)),
+      members: people.filter((p) => p.role === 'member').length,
+      connected: people.filter((p) => connected.has(p.id)).length,
+      resultId: d.resultId,
+    };
   }
 
   // ------------------------------------------------------------------------------------- test helpers

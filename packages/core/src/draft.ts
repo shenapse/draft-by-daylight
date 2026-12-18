@@ -56,6 +56,12 @@ export interface Submission {
   at: number;
 }
 
+/** One team's acknowledgement of a coin toss result. */
+export interface TossConfirm {
+  byStaff: boolean;
+  at: number;
+}
+
 export interface DraftLog {
   actions: DraftActionRecord[];
   /**
@@ -69,6 +75,13 @@ export interface DraftLog {
    * earlier in the draft, so undo can never change a revealed random result.
    */
   randomBans?: Record<string, string>;
+  /**
+   * Each team's confirmation of a coin toss result, keyed by the toss key (see RandomPlan). The draft
+   * waits after every toss until both teams have confirmed it. Never undone: a toss is drawn once, so
+   * undo then redo reaches the same, already confirmed result. Absent in drafts started before
+   * confirmations existed: their tosses need none.
+   */
+  tossConfirms?: Record<string, Partial<Record<TeamSlot, TossConfirm>>>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -94,6 +107,14 @@ export type PendingItem =
       round: 1 | 2;
       /** Which teams have submitted (values hidden). */
       submitted: Record<TeamSlot, boolean>;
+    }
+  | {
+      /** A coin toss result waits for both teams to confirm it (no timer runs meanwhile). */
+      type: 'confirmToss';
+      key: string;
+      purpose: TossPurpose;
+      winner: TeamSlot;
+      confirmed: Record<TeamSlot, boolean>;
     };
 
 export interface DraftSet {
@@ -128,9 +149,11 @@ export interface RightsResult {
   tossWinner?: TeamSlot;
 }
 
+export type TossPurpose = 'phaseFirst' | 'phaseChooser' | 'rightsClash' | 'side';
+
 /** Public, chronological draft history. Only revealed information. */
 export type DraftHistoryEntry = { at: number; byStaff: boolean } & (
-  | { type: 'toss'; purpose: 'phaseFirst' | 'phaseChooser' | 'rightsClash' | 'side'; key: string; winner: TeamSlot }
+  | { type: 'toss'; purpose: TossPurpose; key: string; winner: TeamSlot }
   | { type: 'first'; phaseId: string; team: TeamSlot; via: 'team' | 'toss' | 'choice' | 'right' | 'phase'; chooser?: TeamSlot }
   | { type: 'rightsRevealed'; blockId: string; round: 1 | 2; requests: Record<TeamSlot, 0 | 1> }
   | { type: 'rightsResolved'; blockId: string; holders: [TeamSlot, TeamSlot]; resolvedBy: RightsResult['resolvedBy'] }
@@ -175,10 +198,11 @@ export type ActionError =
   | 'already_submitted'
   | 'bad_choice';
 
-/** The team (if any) whose captain acts next; both teams for rights. */
+/** The team (if any) whose captain acts next; both teams for rights and toss confirmations. */
 export function actingTeams(p: PendingItem | null): TeamSlot[] {
   if (!p) return [];
   if (p.type === 'rights') return (['team1', 'team2'] as const).filter((t) => !p.submitted[t]);
+  if (p.type === 'confirmToss') return (['team1', 'team2'] as const).filter((t) => !p.confirmed[t]);
   return [p.team];
 }
 
@@ -194,6 +218,8 @@ export function pendingKey(p: PendingItem | null): string {
       return `side:${p.setIndex}`;
     case 'rights':
       return `rights:${p.blockId}:${p.round}`;
+    case 'confirmToss':
+      return `toss:${p.key}`;
   }
 }
 

@@ -2,6 +2,7 @@
 // "Copy as text", so every place says the same thing the same way.
 import {
   localName,
+  otherTeam,
   type Block,
   type DraftHistoryEntry,
   type DraftSet,
@@ -19,6 +20,7 @@ import {
   type SideRule,
   type Step,
   type TeamSlot,
+  type TossPurpose,
 } from '@pb/core';
 import type { MessageKey, TFn } from '../i18n';
 
@@ -262,6 +264,37 @@ export function describePending(c: DescribeCtx, p: PendingItem): PendingText {
         action: p.round === 2 ? t('room.pending.rights2') : t('room.pending.rights'),
         tone: 'neutral',
       };
+    case 'confirmToss':
+      return { phase: t('room.toss.title'), action: t('room.pending.confirmToss'), tone: 'neutral' };
+  }
+}
+
+/** What each team gets from a coin toss ("Ban first in Phase 1" / "Ban second in Phase 1"). */
+export function tossOutcomes(
+  c: DescribeCtx,
+  toss: { key: string; purpose: TossPurpose; winner: TeamSlot },
+  history: readonly DraftHistoryEntry[],
+): Record<TeamSlot, string> {
+  const t = c.t;
+  const parts = toss.key.split(':');
+  const id = parts[1] ?? '';
+  const loser = otherTeam(toss.winner);
+  const out = (won: string, lost: string) => ({ [toss.winner]: won, [loser]: lost }) as Record<TeamSlot, string>;
+  switch (toss.purpose) {
+    case 'phaseFirst':
+      return out(describeRight(c, { kind: 'goFirst', phaseId: id }), describeRight(c, { kind: 'goSecond', phaseId: id }));
+    case 'phaseChooser':
+      return out(describeRight(c, { kind: 'chooseFirst', phaseId: id }), t('room.toss.outcome.otherChooses', { phase: blockLabel(c, id) }));
+    case 'rightsClash': {
+      // Both teams requested the same right: the winner gets it, the other team the other right.
+      const revealed = [...history].reverse().find((e) => e.type === 'rightsRevealed' && e.blockId === id);
+      const choice = revealed?.type === 'rightsRevealed' ? revealed.requests.team1 : 0;
+      return out(rightAt(c, id, choice), rightAt(c, id, choice === 0 ? 1 : 0));
+    }
+    case 'side': {
+      const set = setNo(Number(id));
+      return out(t('room.toss.outcome.killerFirst', { set }), t('room.toss.outcome.survivorFirst', { set }));
+    }
   }
 }
 

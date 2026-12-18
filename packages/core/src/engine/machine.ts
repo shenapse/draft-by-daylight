@@ -10,6 +10,7 @@ import {
   type RandomPlan,
   type RightsResult,
   type Submission,
+  type TossPurpose,
 } from '../draft';
 import { banOrderKey, findRightFor, own, phaseChooserKey, phaseFirstKey, rightsClashKey, sideKey, submissionKey } from './util';
 
@@ -92,6 +93,25 @@ export class DraftMachine {
     return isTeam(w) ? w : 'team1';
   }
 
+  /**
+   * Make the toss for `key` public and return its winner once both teams have confirmed it. Until
+   * then the confirmation is pending and this returns null (the caller waits). A machine never runs
+   * past a waiting toss, so each toss is announced once.
+   */
+  private tossConfirmed(key: string, purpose: TossPurpose): TeamSlot | null {
+    const winner = this.toss(key);
+    this.hist({ type: 'toss', purpose, key, winner });
+    const all = this.log.tossConfirms;
+    if (!all) return winner; // a draft started before confirmations existed
+    const c = own(all, key) ?? {};
+    if (!c.team1 || !c.team2) {
+      this.state.pending = { type: 'confirmToss', key, purpose, winner, confirmed: { team1: !!c.team1, team2: !!c.team2 } };
+      return null;
+    }
+    this.now = Math.max(this.now, c.team1.at, c.team2.at);
+    return winner;
+  }
+
   private availableList(): string[] {
     return this.r.pool.filter((k) => !this.used.has(k));
   }
@@ -138,7 +158,7 @@ export class DraftMachine {
     }
   }
 
-  /** Returns false when waiting for submissions. */
+  /** Returns false when waiting for submissions or a toss confirmation. */
   private runRights(b: RightsBlock): boolean {
     const c = this.cur;
     const s = this.state;
@@ -176,11 +196,11 @@ export class DraftMachine {
         winner = b.clash.team;
         resolvedBy = 'priority';
       } else {
-        const key = rightsClashKey(b.id);
-        winner = this.toss(key);
+        const w = this.tossConfirmed(rightsClashKey(b.id), 'rightsClash');
+        if (!w) return false;
+        winner = w;
         tossWinner = winner;
         resolvedBy = 'toss';
-        this.hist({ type: 'toss', purpose: 'rightsClash', key, winner });
       }
       holders = choice === 0 ? [winner, otherTeam(winner)] : [otherTeam(winner), winner];
     }
@@ -201,7 +221,7 @@ export class DraftMachine {
     this.cur.entered = true;
   }
 
-  /** Returns false when waiting for a chooser. */
+  /** Returns false when waiting for a chooser or a toss confirmation. */
   private enterPhase(b: PhaseBlock, index: number): boolean {
     const f = b.first;
     switch (f.type) {
@@ -209,9 +229,8 @@ export class DraftMachine {
         this.setFirst(b.id, f.team, 'team');
         return true;
       case 'toss': {
-        const key = phaseFirstKey(b.id);
-        const winner = this.toss(key);
-        this.hist({ type: 'toss', purpose: 'phaseFirst', key, winner });
+        const winner = this.tossConfirmed(phaseFirstKey(b.id), 'phaseFirst');
+        if (!winner) return false;
         this.setFirst(b.id, winner, 'toss');
         return true;
       }
@@ -219,9 +238,9 @@ export class DraftMachine {
         let chooser: TeamSlot;
         if (f.chooser.type === 'team') chooser = f.chooser.team;
         else {
-          const key = phaseChooserKey(b.id);
-          chooser = this.toss(key);
-          this.hist({ type: 'toss', purpose: 'phaseChooser', key, winner: chooser });
+          const w = this.tossConfirmed(phaseChooserKey(b.id), 'phaseChooser');
+          if (!w) return false;
+          chooser = w;
         }
         this.state.pending = { type: 'chooseFirst', team: chooser, phaseId: b.id };
         return false;
@@ -316,7 +335,7 @@ export class DraftMachine {
     }
   }
 
-  /** Returns false when waiting for a side choice. */
+  /** Returns false when waiting for a side choice or a toss confirmation. */
   private runSide(): boolean {
     const i = this.cur.side;
     const set = this.state.sets[i]!;
@@ -335,9 +354,9 @@ export class DraftMachine {
         killerFirst = set.pickedBy ? otherTeam(set.pickedBy) : fallback;
         break;
       case 'toss': {
-        const key = sideKey(i);
-        killerFirst = this.toss(key);
-        this.hist({ type: 'toss', purpose: 'side', key, winner: killerFirst });
+        const w = this.tossConfirmed(sideKey(i), 'side');
+        if (!w) return false;
+        killerFirst = w;
         break;
       }
       case 'choice': {
@@ -382,6 +401,7 @@ export class DraftMachine {
     if (!p) return 'not_in_progress';
     switch (p.type) {
       case 'rights':
+      case 'confirmToss':
         return 'wrong_pending';
       case 'select':
         if (a.kind !== 'select') return 'wrong_pending';

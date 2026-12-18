@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useT } from '../i18n';
 import { AbandonBanner, ActionBar, UndoBanner } from './ActionBar';
 import { useRoomModel } from './context';
-import { describeDraftEntry } from './describe';
 import { RoomHeader } from './Header';
 import { KillerPool } from './Pool';
 import { SequenceStrip } from './Sequence';
@@ -66,7 +65,7 @@ export function DraftScreen() {
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
             <AbandonBanner />
             <UndoBanner />
-            {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && p.type !== 'rights' && p.team !== m.actingFor && (
+            {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && 'team' in p && p.team !== m.actingFor && (
               <p className="text-xs text-muted">
                 {t('room.staff.actForIdle')} <TeamName slot={m.actingFor} names={m.teamNames} />
               </p>
@@ -81,7 +80,6 @@ export function DraftScreen() {
         <TeamPanel slot="team2" className="order-3" />
       </div>
       <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
-      <TossReveal />
     </div>
   );
 }
@@ -99,48 +97,4 @@ function useTabTitle() {
       document.title = prev;
     };
   }, [mine, title, t]);
-}
-
-/** Brief coin toss reveal when a new toss result arrives (not on load). */
-function TossReveal() {
-  const t = useT();
-  const m = useRoomModel();
-  const history = m.view.draft?.history ?? [];
-  const tosses = history.filter((e) => e.type === 'toss');
-  const seen = useRef<number | null>(null);
-  const [shown, setShown] = useState<(typeof tosses)[number] | null>(null);
-  useEffect(() => {
-    if (seen.current === null) {
-      seen.current = tosses.length;
-      return;
-    }
-    if (tosses.length > seen.current) {
-      setShown(tosses[tosses.length - 1]!);
-      const id = setTimeout(() => setShown(null), 2800);
-      seen.current = tosses.length;
-      return () => clearTimeout(id);
-    }
-    seen.current = tosses.length;
-  }, [tosses.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!shown || shown.type !== 'toss') return null;
-  return (
-    <div role="status" className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
-      <style>{`@keyframes pb-flip{0%{transform:rotateY(0)}100%{transform:rotateY(1080deg)}}@keyframes pb-in{0%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:none}}`}</style>
-      <div
-        className="flex flex-col items-center gap-2 rounded-xl border border-border-strong bg-surface/95 px-8 py-5 shadow-2xl"
-        style={{ animation: 'pb-in .25s ease-out' }}
-      >
-        <span
-          aria-hidden
-          className={`flex size-14 items-center justify-center rounded-full text-2xl font-black text-black ${shown.winner === 'team1' ? 'bg-team1' : 'bg-team2'}`}
-          style={{ animation: 'pb-flip .9s ease-out' }}
-        >
-          {shown.winner === 'team1' ? '1' : '2'}
-        </span>
-        <span className="text-xs font-semibold tracking-wide text-muted uppercase">{t('room.toss.title')}</span>
-        <TeamName slot={shown.winner} names={m.teamNames} className="text-lg" />
-        <span className="max-w-xs text-center text-sm text-muted">{describeDraftEntry(m.d, shown)}</span>
-      </div>
-    </div>
-  );
 }

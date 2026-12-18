@@ -1,6 +1,6 @@
 // Running a draft: random plan, replay, actions, undo, per-viewer view, timers.
 import type { Ruleset, TeamSlot } from '../ruleset';
-import type { DraftActionRecord, DraftLog, DraftState, DraftView, RandomPlan, Submission } from '../draft';
+import type { DraftActionRecord, DraftLog, DraftState, DraftView, RandomPlan, Submission, TossConfirm } from '../draft';
 import { DraftMachine, isTeam } from './machine';
 import { banOrderKey, own, phaseChooserKey, phaseFirstKey, rightsClashKey, sideKey, submissionKey } from './util';
 import type { ApplyResult } from './types';
@@ -93,6 +93,29 @@ export function applySubmission(
   return withRevealed(r, plan, next, startedAt);
 }
 
+/** Store one team's confirmation of the pending coin toss result. */
+export function applyTossConfirm(
+  r: Ruleset,
+  plan: RandomPlan,
+  log: DraftLog,
+  startedAt: number,
+  team: TeamSlot,
+  confirm: TossConfirm,
+): ApplyResult {
+  const state = replay(r, plan, log, startedAt);
+  if (state.status === 'complete') return { ok: false, error: 'not_in_progress' };
+  const p = state.pending;
+  if (!p || p.type !== 'confirmToss') return { ok: false, error: 'wrong_pending' };
+  if (!isTeam(team)) return { ok: false, error: 'wrong_team' };
+  if (p.confirmed[team]) return { ok: false, error: 'already_submitted' };
+  const all = log.tossConfirms ?? {};
+  const next: DraftLog = {
+    ...log,
+    tossConfirms: { ...all, [p.key]: { ...(own(all, p.key) ?? {}), [team]: { ...confirm } } },
+  };
+  return withRevealed(r, plan, next, startedAt);
+}
+
 export function undoLast(log: DraftLog): { log: DraftLog; removed: DraftActionRecord } | null {
   const removed = log.actions[log.actions.length - 1];
   if (!removed) return null;
@@ -106,7 +129,7 @@ export function draftViewFor(state: DraftState, viewerTeam: TeamSlot | null): Dr
 
 export function timerFor(r: Ruleset, state: DraftState): number | null {
   const p = state.pending;
-  if (!p) return null;
+  if (!p || p.type === 'confirmToss') return null;
   if (p.type === 'select' || p.type === 'chooseFirst') {
     const phase = r.blocks.find((b) => b.type === 'phase' && b.id === p.phaseId);
     if (phase && phase.type === 'phase' && phase.timerSec !== undefined) return phase.timerSec;

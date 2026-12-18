@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actingTeams,
   applyAction,
   applySubmission,
+  applyTossConfirm,
   communityCupFinals,
   communityCupGroup,
   draftViewFor,
   drawRandomPlan,
+  pendingKey,
   replay,
   seededRng,
   timerFor,
@@ -207,6 +210,104 @@ describe('replay basics', () => {
       { type: 'first', phaseId: 'c', team: 'team1', via: 'phase', at, byStaff: false },
       { type: 'ban', killer: 'k-b', team: null, random: true, phaseId: 'c', stepIndex: 0, at, byStaff: false },
     ]);
+  });
+});
+
+describe('coin toss confirmation', () => {
+  const r: Ruleset = {
+    schemaVersion: 1,
+    name: 'c',
+    pool: POOL,
+    killerMaps: {},
+    setCount: 1,
+    sides: [{ type: 'toss' }],
+    timer: { defaultSec: 30 },
+    blocks: [{ type: 'phase', id: 'p', first: { type: 'toss' }, steps: [{ type: 'ban', actor: 'first' }, { type: 'pick', actor: 'second' }] }],
+  };
+  const tosses = plan({ 'phase:p:first': 'team2', 'side:0': 'team1' });
+
+  it('waits after each toss until both teams confirm, with no timer', () => {
+    const d = new Draft(r, tosses, false);
+    const waiting = { type: 'confirmToss', key: 'phase:p:first', purpose: 'phaseFirst', winner: 'team2' } as const;
+    expect(d.state.pending).toEqual({ ...waiting, confirmed: { team1: false, team2: false } });
+    expect(d.state.history.map((h) => h.type)).toEqual(['toss']);
+    expect(timerFor(r, d.state)).toBeNull();
+    expect(actingTeams(d.state.pending)).toEqual(['team1', 'team2']);
+    expect(pendingKey(d.state.pending)).toBe('toss:phase:p:first');
+    // Nothing else can happen meanwhile.
+    expect(applyAction(r, d.plan, d.log, T0, { action: { kind: 'select', killer: 'k-a' }, team: 'team2', byStaff: false, at: T0 })).toEqual({
+      ok: false,
+      error: 'wrong_pending',
+    });
+
+    d.confirm('team2', true);
+    expect(d.state.pending).toEqual({ ...waiting, confirmed: { team1: false, team2: true } });
+    expect(actingTeams(d.state.pending)).toEqual(['team1']);
+    expect(applyTossConfirm(r, d.plan, d.log, T0, 'team2', { byStaff: false, at: d.tick() })).toEqual({ ok: false, error: 'already_submitted' });
+    expect(applyTossConfirm(r, d.plan, d.log, T0, 'team3' as 'team1', { byStaff: false, at: d.tick() })).toEqual({ ok: false, error: 'wrong_team' });
+
+    d.confirm('team1');
+    const at = d.clock;
+    expect(d.log.tossConfirms).toEqual({ 'phase:p:first': { team2: { byStaff: true, at: T0 + 1000 }, team1: { byStaff: false, at } } });
+    // The phase begins when the result is confirmed.
+    expect(d.state.history.slice(1)).toEqual([{ type: 'first', phaseId: 'p', team: 'team2', via: 'toss', at, byStaff: false }]);
+    d.expectSelect('ban', 'team2');
+    expect(applyTossConfirm(r, d.plan, d.log, T0, 'team1', { byStaff: false, at: d.tick() })).toEqual({ ok: false, error: 'wrong_pending' });
+
+    // The side toss holds completion.
+    d.select('k-a');
+    d.select('k-b');
+    expect(d.state.status).toBe('inProgress');
+    expect(d.state.pending).toMatchObject({ type: 'confirmToss', key: 'side:0', purpose: 'side', winner: 'team1' });
+    expect(d.state.sets[0]!.killerFirst).toBeNull();
+    d.confirm('team1');
+    d.confirm('team2');
+    expect(d.state.status).toBe('complete');
+    expect(d.state.sets[0]!.killerFirst).toBe('team1');
+    expect(applyTossConfirm(r, d.plan, d.log, T0, 'team1', { byStaff: false, at: d.tick() })).toEqual({ ok: false, error: 'not_in_progress' });
+  });
+
+  it('confirmations survive undo: redoing reaches the confirmed result without asking again', () => {
+    const d = new Draft(r, tosses, false);
+    d.confirm('team1');
+    d.confirm('team2');
+    d.select('k-a');
+    d.select('k-b');
+    d.confirm('team1');
+    d.confirm('team2');
+    expect(d.state.status).toBe('complete');
+    d.log = undoLast(d.log)!.log;
+    d.state = replay(r, d.plan, d.log, T0);
+    d.expectSelect('pick', 'team1');
+    d.select('k-c');
+    expect(d.state.status).toBe('complete');
+    expect(d.state.history.filter((h) => h.type === 'toss')).toHaveLength(2);
+  });
+
+  it('a rights clash toss and a chooser toss wait too', () => {
+    const d = new Draft(communityCupGroup, plan({ 'rights:rights:clash': 'team2' }), false);
+    d.submit('team1', 1);
+    d.submit('team2', 1);
+    expect(d.state.pending).toMatchObject({ type: 'confirmToss', key: 'rights:rights:clash', purpose: 'rightsClash', winner: 'team2' });
+    expect(d.state.rights).toEqual({});
+    d.confirm('team1');
+    d.confirm('team2');
+    expect(d.state.rights.rights).toMatchObject({ resolvedBy: 'toss', tossWinner: 'team2' });
+
+    const chooser: Ruleset = {
+      ...r,
+      blocks: [{ type: 'phase', id: 'p', first: { type: 'choice', chooser: { type: 'toss' } }, steps: [{ type: 'ban', actor: 'first' }, { type: 'pick', actor: 'second' }] }],
+    };
+    const c = new Draft(chooser, plan({ 'phase:p:chooser': 'team1', 'side:0': 'team1' }), false);
+    expect(c.state.pending).toMatchObject({ type: 'confirmToss', purpose: 'phaseChooser', winner: 'team1' });
+    c.confirm('team2');
+    c.confirm('team1');
+    expect(c.state.pending).toEqual({ type: 'chooseFirst', team: 'team1', phaseId: 'p' });
+  });
+
+  it('a log without confirmations (a draft started before them) needs none', () => {
+    const s = replay(r, tosses, { actions: [], submissions: {} }, T0);
+    expect(s.pending).toMatchObject({ type: 'select', kind: 'ban', team: 'team2' });
   });
 });
 
@@ -480,11 +581,13 @@ describe('timerFor', () => {
 /** Plays a ruleset with seeded random legal moves; returns the final draft. */
 export function simulate(r: Ruleset, seed: number): Draft {
   const rng = seededRng(seed);
-  const d = new Draft(r, drawRandomPlan(r, seededRng(seed * 7919)));
+  const d = new Draft(r, drawRandomPlan(r, seededRng(seed * 7919)), false);
   const team = () => (rng() < 0.5 ? 'team1' : 'team2');
   for (let guard = 0; guard < 500 && d.state.status !== 'complete'; guard++) {
     const p = d.state.pending!;
-    if (p.type === 'rights') {
+    if (p.type === 'confirmToss') {
+      d.confirm(!p.confirmed.team1 && (p.confirmed.team2 || rng() < 0.5) ? 'team1' : 'team2', rng() < 0.2);
+    } else if (p.type === 'rights') {
       const t = !p.submitted.team1 && (p.submitted.team2 || rng() < 0.5) ? 'team1' : 'team2';
       d.submit(t, rng() < 0.5 ? 0 : 1);
     } else if (p.type === 'select') {

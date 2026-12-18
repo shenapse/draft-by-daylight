@@ -247,7 +247,7 @@ export async function readyBoth(t: Teams) {
 
 /**
  * Play the pending draft to completion: picks/bans take the first available killer, choices pick
- * team1, rights requests are distinct (team1 → 0, team2 → 1). `staff` acts on behalf of both teams
+ * team1, rights requests are distinct (team1 → 0, team2 → 1), coin tosses are confirmed. `staff` acts on behalf of both teams
  * instead of the captains when given.
  */
 export async function playOut(t: Teams, opts: { viaStaff?: boolean; maxSteps?: number; rights?: Record<TeamSlot, 0 | 1> } = {}) {
@@ -264,6 +264,10 @@ export async function playOut(t: Teams, opts: { viaStaff?: boolean; maxSteps?: n
       const team = (['team1', 'team2'] as const).find((x) => !p.submitted[x])!;
       c = actor(team);
       await c.ok({ type: 'submitRight', blockId: p.blockId, round: p.round, choice: rights[team], ...onBehalfOf(team) }, { rev: v.revision });
+    } else if (p.type === 'confirmToss') {
+      const team = (['team1', 'team2'] as const).find((x) => !p.confirmed[x])!;
+      c = actor(team);
+      await c.ok({ type: 'confirmToss', key: p.key, ...onBehalfOf(team) }, { rev: v.revision });
     } else if (p.type === 'select') {
       c = actor(p.team);
       await c.ok({ type: 'act', action: { kind: 'select', killer: d.available[0]! }, ...onBehalfOf(p.team) }, { rev: v.revision });

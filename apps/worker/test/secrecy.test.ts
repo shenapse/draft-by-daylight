@@ -75,6 +75,12 @@ describe('secrecy', () => {
     // Play to the first select; then the tentative selection.
     while (t.a.view.draft!.pending!.type !== 'select') {
       const p = t.a.view.draft!.pending!;
+      if (p.type === 'confirmToss') {
+        const c = p.confirmed.team1 ? t.b : t.a;
+        await c.ok({ type: 'confirmToss', key: p.key });
+        await syncAll(t.all, c.view.revision);
+        continue;
+      }
       const c = p.type === 'chooseFirst' && p.team === 'team1' ? t.a : t.b;
       await c.ok({ type: 'act', action: { kind: 'chooseFirst', team: p.type === 'chooseFirst' ? p.team : 'team1' } });
       await syncAll(t.all, c.view.revision);

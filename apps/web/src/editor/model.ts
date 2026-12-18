@@ -30,6 +30,8 @@ export interface EditorState {
   seq: SeqMode;
   simple: SimpleSettings;
   ruleset: Ruleset;
+  /** The saved entry (this browser's list) the ruleset was opened from: saving can update it. */
+  source?: string;
 }
 
 // ----------------------------------------------------------------------------- engine access

@@ -3,10 +3,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { CreateRoomResponse, RoomConfig, Ruleset } from '@pb/core';
 import { Button, CopyField, IconExternal, Notice } from '../components/ui';
 import { RoomEditor } from '../editor/RoomEditor';
-import { NEW_ROOM_DRAFT_KEY, loadDraft, saveDraft, stateFromRuleset } from '../editor/model';
-import { getRuleset } from '../editor/storage';
-import { useI18n } from '../i18n';
-import { api } from '../lib/api';
+import { NEW_ROOM_DRAFT_KEY, defaultState, loadDraft, saveDraft, stateFromRuleset } from '../editor/model';
+import { getPool, getRuleset, rememberServerDoc, type SavedPool, type SavedRuleset } from '../editor/storage';
+import { translateError, useI18n } from '../i18n';
+import { ApiError, api } from '../lib/api';
 import { PageShell } from './PageShell';
 
 interface Created {
@@ -24,33 +24,75 @@ function fromRoomOf(state: unknown): FromRoomState['fromRoom'] | null {
   return f && typeof f === 'object' && f.config && f.ruleset ? f : null;
 }
 
+type Start = { status: 'none' | 'loaded' | 'missing' | 'loading' } | { status: 'fallback'; reason: string };
+
+function applySavedRuleset(entry: SavedRuleset): void {
+  const prev = loadDraft(NEW_ROOM_DRAFT_KEY);
+  saveDraft(NEW_ROOM_DRAFT_KEY, { ...stateFromRuleset(entry.ruleset, prev?.config, entry.editor), source: entry.id });
+}
+
+function applySavedPool(entry: SavedPool): void {
+  const prev = loadDraft(NEW_ROOM_DRAFT_KEY) ?? defaultState();
+  const p = entry.pool;
+  saveDraft(NEW_ROOM_DRAFT_KEY, { ...prev, ruleset: { ...prev.ruleset, pool: [...new Set(p.killers)], killerMaps: p.killerMaps ? { ...p.killerMaps } : prev.ruleset.killerMaps } });
+}
+
 /**
- * Load ?ruleset=<saved id>, or the rules of the room this page was opened from, into the editor
- * draft once, so a reload keeps later edits.
+ * Load ?ruleset=<saved id> or ?pool=<saved id> (an entry of this browser's list), or the rules of the
+ * room this page was opened from, into the editor draft once, so a reload keeps later edits. A
+ * server-saved entry is fetched fresh first; if that fails, the copy kept in this browser is used.
  */
-function useStartFromSaved(): 'none' | 'loaded' | 'missing' {
+function useStartFromSaved(): Start {
+  const { lang } = useI18n();
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const id = params.get('ruleset');
+  const rulesetId = params.get('ruleset');
+  const poolId = params.get('pool');
   const fromRoom = fromRoomOf(location.state);
-  const [result] = useState<'none' | 'loaded' | 'missing'>(() => {
+  const [entry] = useState(() => (rulesetId ? getRuleset(rulesetId) : poolId ? getPool(poolId) : undefined));
+  const [start, setStart] = useState<Start>(() => {
     if (fromRoom) {
       saveDraft(NEW_ROOM_DRAFT_KEY, stateFromRuleset(fromRoom.ruleset, fromRoom.config));
-      return 'loaded';
+      return { status: 'loaded' };
     }
-    if (!id) return 'none';
-    const saved = getRuleset(id);
-    if (!saved) return 'missing';
-    const prev = loadDraft(NEW_ROOM_DRAFT_KEY);
-    saveDraft(NEW_ROOM_DRAFT_KEY, stateFromRuleset(saved.ruleset, prev?.config, saved.editor));
-    return 'loaded';
+    if (!rulesetId && !poolId) return { status: 'none' };
+    if (!entry) return { status: 'missing' };
+    if (entry.server) return { status: 'loading' };
+    if ('ruleset' in entry) applySavedRuleset(entry);
+    else applySavedPool(entry);
+    return { status: 'loaded' };
   });
+
+  useEffect(() => {
+    if (start.status !== 'loading' || !entry?.server) return;
+    let live = true;
+    const server = entry.server;
+    api.getSaved(server.id, server.token).then(
+      (doc) => {
+        if (!live) return;
+        const fresh = rememberServerDoc(doc, server.token) ?? entry;
+        if ('ruleset' in fresh) applySavedRuleset(fresh);
+        else applySavedPool(fresh);
+        setStart({ status: 'loaded' });
+      },
+      (e: unknown) => {
+        if (!live) return;
+        if ('ruleset' in entry) applySavedRuleset(entry);
+        else applySavedPool(entry);
+        setStart({ status: 'fallback', reason: translateError(lang, e instanceof ApiError ? e.code : 'unknown') });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [start.status, entry, lang]);
+
   useEffect(() => {
     // Drop the query or state, so a reload doesn't load it again over later edits.
-    if (id || fromRoom) navigate('/new', { replace: true, state: null });
-  }, [id, fromRoom, navigate]);
-  return result;
+    if ((rulesetId || poolId || fromRoom) && start.status !== 'loading') navigate('/new', { replace: true, state: null });
+  }, [rulesetId, poolId, fromRoom, navigate, start.status]);
+  return start;
 }
 
 export function NewRoomPage() {
@@ -84,23 +126,34 @@ export function NewRoomPage() {
         <h1 className="text-xl font-bold">{t('home.newRoom')}</h1>
         <p className="text-sm text-muted">{t('home.new.intro')}</p>
       </div>
-      {start === 'missing' && (
+      {start.status === 'missing' && (
         <Notice tone="warn" className="mb-4">
           {t('home.new.savedMissing')}
         </Notice>
       )}
-      <RoomEditor
-        key={editorKey}
-        mode="create"
-        draftKey={NEW_ROOM_DRAFT_KEY}
-        submitLabel={t('home.new.create')}
-        onCancel={() => navigate('/')}
-        onSubmit={async (config, ruleset, turnstileToken) => {
-          const response = await api.createRoom({ config, ruleset, turnstileToken });
-          setCreated({ response, config });
-          window.scrollTo({ top: 0 });
-        }}
-      />
+      {start.status === 'fallback' && (
+        <Notice tone="warn" className="mb-4">
+          {t('saved.serverFallback', { reason: start.reason })}
+        </Notice>
+      )}
+      {start.status === 'loading' ? (
+        <p className="py-10 text-center text-sm text-muted" role="status">
+          {t('saved.loading')}
+        </p>
+      ) : (
+        <RoomEditor
+          key={editorKey}
+          mode="create"
+          draftKey={NEW_ROOM_DRAFT_KEY}
+          submitLabel={t('home.new.create')}
+          onCancel={() => navigate('/')}
+          onSubmit={async (config, ruleset, turnstileToken) => {
+            const response = await api.createRoom({ config, ruleset, turnstileToken });
+            setCreated({ response, config });
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
     </PageShell>
   );
 }

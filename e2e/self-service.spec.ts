@@ -11,6 +11,7 @@ import {
   claimCaptain,
   closeAll,
   confirmFinalize,
+  confirmToss,
   expectNoRawKeys,
   expectStatus,
   L,
@@ -112,6 +113,12 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await expect(drawer.getByText(Lre('en', 'history.toss.rightsClash', { team: TEAMS.map((t) => t).join('|') }))).toBeVisible();
     await expectNoRawKeys(a.page);
     await drawer.getByRole('button', { name: L('en', 'btn.close') }).click();
+    // The rights are given once both captains have confirmed the toss.
+    for (const p of [a, b]) await expect(p.page.getByTestId('toss-reveal')).toBeVisible();
+    await expect(a.page.getByText(L('en', 'room.rightsHeld'))).toHaveCount(0);
+    await confirmToss(a);
+    await confirmToss(b);
+    for (const p of [a, b]) await expect(p.page.getByTestId('toss-reveal')).toHaveCount(0);
     // Each team now holds one of the two rights.
     for (const p of [a, b]) await expect(p.page.getByText(L('en', 'room.rightsHeld'))).toHaveCount(2);
 

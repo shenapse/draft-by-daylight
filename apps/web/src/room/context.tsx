@@ -55,9 +55,10 @@ export function RoomProvider({
     const p = view.draft?.pending ?? null;
     let actorTeam: TeamSlot | null = null;
     if (view.status === 'drafting' && p && !view.paused) {
-      if (p.type === 'rights') {
-        if (me.isCaptain && me.team && !p.submitted[me.team]) actorTeam = me.team;
-        else if (isStaff && actingFor && !p.submitted[actingFor]) actorTeam = actingFor;
+      if (p.type === 'rights' || p.type === 'confirmToss') {
+        const done = p.type === 'rights' ? p.submitted : p.confirmed;
+        if (me.isCaptain && me.team && !done[me.team]) actorTeam = me.team;
+        else if (isStaff && actingFor && !done[actingFor]) actorTeam = actingFor;
       } else if (me.isCaptain && me.team === p.team) actorTeam = me.team;
       else if (isStaff && actingFor === p.team) actorTeam = actingFor;
     }

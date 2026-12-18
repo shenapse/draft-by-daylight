@@ -152,6 +152,16 @@ async function runRoom(i) {
     const view = captains.team1.view;
     if (view.status === 'complete' || view.status === 'finalized') break;
     const p = view.draft?.pending;
+    if (p?.type === 'confirmToss') {
+      // Both captains confirm the coin toss result before the draft goes on.
+      for (const team of ['team1', 'team2']) {
+        if (p.confirmed[team]) continue;
+        const ack = await captains[team].send({ type: 'confirmToss', key: p.key });
+        if (!ack.ok) stats.errors.push(`room ${i}: ${ack.error}`);
+      }
+      while (captains.team1.view.draft?.pending?.type === 'confirmToss') await sleep(20);
+      continue;
+    }
     if (!p || p.type !== 'select') {
       await sleep(100);
       continue;

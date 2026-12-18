@@ -12,6 +12,15 @@ declare namespace Cloudflare {
     JOIN_RATE_LIMITER?: RateLimit;
     AUTH_FAIL_RATE_LIMITER?: RateLimit;
     WS_RATE_LIMITER?: RateLimit;
+    SAVE_RATE_LIMITER?: RateLimit;
+    /**
+     * Admin Worker only (wrangler.admin.jsonc). Cloudflare Access team domain, e.g.
+     * `https://<team>.cloudflareaccess.com`, and the Access application's audience tag.
+     */
+    ACCESS_TEAM_DOMAIN?: string;
+    ACCESS_AUD?: string;
+    /** Admin Worker, local development only (.dev.vars): skip Access on localhost. */
+    ADMIN_DEV_NO_ACCESS?: string;
   }
 }
 interface Env extends Cloudflare.Env {}

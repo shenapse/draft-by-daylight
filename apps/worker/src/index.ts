@@ -1,5 +1,5 @@
 // Cloudflare Worker for DBD Pick & Ban: HTTP API (Hono) → DraftRoom Durable Objects, D1 results.
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import {
   CreateRoomRequestSchema,
   ID_RE,
@@ -8,53 +8,25 @@ import {
   hasErrors,
   validateRuleset,
   type CreateRoomResponse,
-  type ErrorCode,
 } from '@pb/core';
 import { hmacHex, linkToken, newId } from './auth';
-import { insertRoomIndex, isCreatorBlocked, purgeExpired, readResult } from './db';
+import { countUsage, insertRoomIndex, isCreatorBlocked, purgeExpired, readResult } from './db';
 import { FULL_ROSTER, type RpcResult } from './draftRoom';
-import { Blocklist, allow, clientIp, type Limiter } from './rateLimit';
+import { RATE_LIMIT_RETRY_S, clock, err, jsonBody, rateLimited, type C } from './http';
+import { Blocklist, allow, clientIp, rateLimiters } from './rateLimit';
+import { DEV_BASE, adminApp } from './admin/app';
+import { savedApi } from './saved';
 import { verifyTurnstile } from './turnstile';
 
 export { DraftRoom } from './draftRoom';
-
-/** Worker clock (ms). Tests may replace `now` to move past an expiry. */
-export const clock = { now: (): number => Date.now() };
+export { clock } from './http';
+export { rateLimiters } from './rateLimit';
 
 export const CREATE_MAX_BODY = 64 * 1024;
 const JOIN_MAX_BODY = 4 * 1024;
-/** Seconds a client should wait after a 429 from a per-minute limiter. */
-const RATE_LIMIT_RETRY_S = 60;
 
-/**
- * Per-IP limiters (Workers Rate Limiting API). Tests may substitute fakes here; otherwise the
- * `ratelimits` bindings from wrangler.jsonc are used, and a missing binding means no limit.
- */
-export const rateLimiters: { create?: Limiter; join?: Limiter; authFail?: Limiter; ws?: Limiter } = {};
 /** IPs that exceeded the failed-auth limit recently (per isolate): refused before any work. */
 export const authFailBlocklist = new Blocklist();
-
-type C = Context<{ Bindings: Env }>;
-
-const err = (c: C, error: ErrorCode, status: number, extra?: Record<string, unknown>) =>
-  c.json({ error, ...extra }, status as 400);
-
-const rateLimited = (c: C, retryAfterS = RATE_LIMIT_RETRY_S) => {
-  c.header('Retry-After', String(retryAfterS));
-  return err(c, 'rate_limited', 429);
-};
-
-/** Read a JSON body of at most `maxBytes`: the parsed value, or the error response to send. */
-async function jsonBody(c: C, maxBytes: number): Promise<{ value: unknown } | { res: Response }> {
-  if (Number(c.req.header('Content-Length') ?? 0) > maxBytes) return { res: err(c, 'bad_request', 413) };
-  const buf = await c.req.arrayBuffer();
-  if (buf.byteLength > maxBytes) return { res: err(c, 'bad_request', 413) };
-  try {
-    return { value: JSON.parse(new TextDecoder().decode(buf)) };
-  } catch {
-    return { res: err(c, 'bad_request', 400) };
-  }
-}
 
 const roomFor = (env: Env, roomId: string) => env.DRAFT_ROOM.get(env.DRAFT_ROOM.idFromName(roomId));
 
@@ -119,13 +91,14 @@ app.post('/api/rooms', async (c) => {
     expiresAt: now + LIFETIME_MS.unstarted,
     creatorIpHash: ipHash,
   });
+  await countUsage(c.env.DB, 'rooms', now);
   return c.json({ roomId, links: r.value.links } satisfies CreateRoomResponse, 201);
 });
 
-// Failed invitation auth (401) and unknown rooms (404, i.e. id probing) are counted per IP; past the
-// limit, that IP's *failing* requests get 429 for a while. Requests with a valid token are never
-// refused (teams often share one IP).
-app.use('/api/rooms/:id/*', async (c, next) => {
+// Failed link auth (401) and unknown ids (404, i.e. id probing) are counted per IP; past the limit,
+// that IP's *failing* requests get 429 for a while. Requests with a valid secret are never refused
+// (teams often share one IP).
+const countAuthFailures = async (c: C, next: () => Promise<void>) => {
   const ip = clientIp(c.req.raw);
   await next();
   if (c.res.status !== 401 && c.res.status !== 404) return;
@@ -138,7 +111,10 @@ app.use('/api/rooms/:id/*', async (c, next) => {
     authFailBlocklist.block(ip, Date.now() + RATE_LIMIT_RETRY_S * 1000);
     c.res = rateLimited(c);
   }
-});
+};
+app.use('/api/rooms/:id/*', countAuthFailures);
+app.use('/api/saved/:id', countAuthFailures);
+app.use('/api/saved/:id/*', countAuthFailures);
 
 app.use('/api/rooms/:id/*', async (c, next) => {
   if (!ID_RE.test(c.req.param('id'))) return err(c, 'not_found', 404);
@@ -182,6 +158,19 @@ app.get('/api/results/:id', async (c) => {
   });
 });
 
+app.route('/api/saved', savedApi);
+
+// Local development only: the admin console (normally its own Worker behind Cloudflare Access) on
+// localhost, sharing this dev session's rooms and D1. Anywhere else it does not exist.
+const devAdminOnly = async (c: C, next: () => Promise<void>) => {
+  const host = new URL(c.req.url).hostname;
+  if (c.env.ADMIN_DEV_NO_ACCESS !== '1' || (host !== 'localhost' && host !== '127.0.0.1')) return err(c, 'not_found', 404);
+  await next();
+};
+app.use(DEV_BASE, devAdminOnly);
+app.use(`${DEV_BASE}/*`, devAdminOnly);
+app.route(DEV_BASE, adminApp);
+
 app.all('/api/*', (c) => err(c, 'not_found', 404));
 
 // Non-API paths normally never reach the worker (assets + SPA fallback); handle them if they do.
@@ -195,7 +184,7 @@ app.all('*', async (c) => {
 
 const scheduled: ExportedHandlerScheduledHandler<Env> = async (controller, env) => {
   const n = await purgeExpired(env.DB, controller.scheduledTime);
-  if (n.results || n.rooms || n.blocks) console.log('purged', n);
+  if (n.results || n.rooms || n.blocks || n.saved) console.log('purged', n);
 };
 
 export default { fetch: app.fetch, scheduled } satisfies ExportedHandler<Env>;

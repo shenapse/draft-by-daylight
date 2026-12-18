@@ -24,7 +24,7 @@ export function TopBar() {
       <>
         <span className="hidden max-w-[12rem] truncate text-xs text-muted sm:inline">{txt.phase}</span>
         <span className="inline-flex min-w-0 items-center gap-2">
-          {p.type === 'rights' ? (
+          {p.type === 'rights' || p.type === 'confirmToss' ? (
             <span className="font-semibold">{t('room.bothTeams')}</span>
           ) : (
             <TeamName slot={p.team} names={m.teamNames} />

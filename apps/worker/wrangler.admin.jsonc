@@ -1,0 +1,39 @@
+// Admin Worker for DBD Pick & Ban: the service administrator console (usage overview, closing or
+// deleting rooms, blocking creators). It runs on its own workers.dev address so that Cloudflare
+// Access can protect all of it without affecting participants. Deploy the main Worker first: the
+// DraftRoom binding below points at its class.
+//
+// At first deploy:
+//   1. `wrangler deploy -c wrangler.admin.jsonc`
+//   2. Dashboard → Workers → pick-ban-dbd-admin → Settings → Domains & Routes → workers.dev and
+//      Preview URLs → Enable Cloudflare Access, and restrict the policy to the administrators.
+//   3. Copy the Access application's audience (AUD) tag and the team domain into `vars` below, and
+//      deploy again. Until both are set, the console refuses every request.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "pick-ban-dbd-admin",
+  "main": "src/admin/worker.ts",
+  "compatibility_date": "2026-08-01",
+  "observability": { "enabled": true },
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "DRAFT_ROOM", "class_name": "DraftRoom", "script_name": "pick-ban-dbd" }]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pick-ban-dbd",
+      // Same database as wrangler.jsonc (placeholder until the first deploy).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // e.g. "https://<team>.cloudflareaccess.com"
+    "ACCESS_TEAM_DOMAIN": "",
+    // The Access application's audience tag.
+    "ACCESS_AUD": ""
+  }
+  // Local development only (.dev.vars, never deployed): ADMIN_DEV_NO_ACCESS=1 skips Access for
+  // requests to localhost. Run both Workers together: npm -w @pb/worker run dev:admin
+}

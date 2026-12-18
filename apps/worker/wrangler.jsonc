@@ -1,5 +1,5 @@
 // Cloudflare Worker for DBD Pick & Ban: HTTP API (Hono) + one DraftRoom Durable Object per room
-// + D1 (shared results and a small room index). The SPA (apps/web) is served from the same Worker
+// + D1 (shared results, a small room index, server-saved configurations). The SPA (apps/web) is served from the same Worker
 // through the `assets` binding; `directory` points at the web client build (build apps/web first).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -38,9 +38,12 @@
     // Failed bearer/invitation auth (401) on /api/rooms/*.
     { "name": "AUTH_FAIL_RATE_LIMITER", "namespace_id": "42003", "simple": { "limit": 30, "period": 60 } },
     // WebSocket upgrades per IP (reconnect loops). Generous: a venue may share one address.
-    { "name": "WS_RATE_LIMITER", "namespace_id": "42004", "simple": { "limit": 120, "period": 60 } }
+    { "name": "WS_RATE_LIMITER", "namespace_id": "42004", "simple": { "limit": 120, "period": 60 } },
+    // POST /api/saved, PUT /api/saved/:id, POST /api/saved/:id/copy-link.
+    { "name": "SAVE_RATE_LIMITER", "namespace_id": "42005", "simple": { "limit": 20, "period": 60 } }
   ],
-  // Hourly: purge expired results, stale room index rows and lapsed creator blocks.
+  // Hourly: purge expired results, stale room index rows, lapsed creator blocks and saved
+  // configurations unused for 7 days.
   "triggers": { "crons": ["23 * * * *"] },
   "vars": {
     // Cloudflare's always-pass Turnstile test site key. Replace with the real key at first deploy.

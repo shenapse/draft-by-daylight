@@ -1,11 +1,28 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { hasErrors, type Ruleset } from '@pb/core';
-import { Button, Dialog, FileButton, IconDownload, IconPlus, IconTrash, IconUpload, Notice, downloadText, fileSlug } from '../components/ui';
+import {
+  Button,
+  Dialog,
+  Field,
+  FileButton,
+  IconDownload,
+  IconExternal,
+  IconLink,
+  IconPlus,
+  IconTrash,
+  IconUpload,
+  Notice,
+  TextInput,
+  downloadText,
+  fileSlug,
+} from '../components/ui';
+import { SavedBadge } from '../editor/SavedBadge';
 import { NEW_ROOM_DRAFT_KEY, clearDraft, detectSimple, loadDraft, safeValidate } from '../editor/model';
 import {
   deletePool,
   deleteRuleset,
+  forgetServerItem,
   listPools,
   listRulesets,
   parseImport,
@@ -13,6 +30,9 @@ import {
   rulesetFileJson,
   savePool,
   saveRuleset,
+  serverLinkUrl,
+  type SavedPool,
+  type SavedRuleset,
 } from '../editor/storage';
 import { useSavedPools, useSavedRulesets } from '../editor/useSaved';
 import { useI18n } from '../i18n';
@@ -32,7 +52,8 @@ export function HomePage() {
   const pools = useSavedPools();
   const [hasDraft, setHasDraft] = useState(() => loadDraft(NEW_ROOM_DRAFT_KEY) !== null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: 'ruleset' | 'pool'; id: string; name: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: 'ruleset' | 'pool'; id: string; name: string; server?: string } | null>(null);
+  const [openLink, setOpenLink] = useState(false);
   const date = (ms: number) => new Date(ms).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
   const summary = (r: Ruleset) => {
@@ -107,12 +128,18 @@ export function HomePage() {
             <h2 id="saved-h" className="text-lg font-semibold">
               {t('home.savedTitle')}
             </h2>
-            <p className="text-xs text-muted">{t('home.savedDesc')}</p>
+            <p className="max-w-2xl text-xs text-muted">{t('home.savedDesc')}</p>
           </div>
-          <FileButton onText={onImport}>
-            <IconUpload />
-            {t('home.import')}
-          </FileButton>
+          <div className="flex flex-wrap gap-1.5">
+            <Button onClick={() => setOpenLink(true)}>
+              <IconLink />
+              {t('saved.openLink')}
+            </Button>
+            <FileButton onText={onImport}>
+              <IconUpload />
+              {t('home.import')}
+            </FileButton>
+          </div>
         </div>
         {notice && (
           <Notice tone={notice.tone} className="mb-3">
@@ -126,30 +153,16 @@ export function HomePage() {
         ) : (
           <ul className="grid gap-1.5">
             {rulesets.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{r.name}</p>
-                  <p className="text-xs text-muted">
-                    {summary(r.ruleset)} · {t('home.savedAt', { date: date(r.savedAt) })}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Link
-                    to={`/new?ruleset=${encodeURIComponent(r.id)}`}
-                    className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface-2 px-2 text-xs font-medium hover:bg-surface-3"
-                  >
-                    {t('home.openInEditor')}
-                  </Link>
-                  <Button size="sm" onClick={() => downloadText(`${fileSlug(r.name, 'ruleset')}.ruleset.json`, rulesetFileJson(r.ruleset))}>
-                    <IconDownload className="size-3.5" />
-                    {t('editor.export')}
-                  </Button>
-                  <Button size="sm" variant="danger" onClick={() => setConfirm({ kind: 'ruleset', id: r.id, name: r.name })}>
-                    <IconTrash className="size-3.5" />
-                    {t('editor.delete')}
-                  </Button>
-                </div>
-              </li>
+              <SavedRow
+                key={r.id}
+                entry={r}
+                summary={summary(r.ruleset)}
+                date={date}
+                useLabel={t('home.openInEditor')}
+                useTo={`/new?ruleset=${encodeURIComponent(r.id)}`}
+                onExport={() => downloadText(`${fileSlug(r.name, 'ruleset')}.ruleset.json`, rulesetFileJson(r.ruleset))}
+                onRemove={() => setConfirm({ kind: 'ruleset', id: r.id, name: r.name, server: r.server?.id })}
+              />
             ))}
           </ul>
         )}
@@ -160,25 +173,16 @@ export function HomePage() {
         ) : (
           <ul className="grid gap-1.5">
             {pools.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{p.name}</p>
-                  <p className="text-xs text-muted">
-                    {t('home.poolSummary', { n: p.pool.killers.length, maps: Object.keys(p.pool.killerMaps ?? {}).length })} ·{' '}
-                    {t('home.savedAt', { date: date(p.savedAt) })}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" onClick={() => downloadText(`${fileSlug(p.name, 'killer-pool')}.pool.json`, poolFileJson(p.pool))}>
-                    <IconDownload className="size-3.5" />
-                    {t('editor.export')}
-                  </Button>
-                  <Button size="sm" variant="danger" onClick={() => setConfirm({ kind: 'pool', id: p.id, name: p.name })}>
-                    <IconTrash className="size-3.5" />
-                    {t('editor.delete')}
-                  </Button>
-                </div>
-              </li>
+              <SavedRow
+                key={p.id}
+                entry={p}
+                summary={t('home.poolSummary', { n: p.pool.killers.length, maps: Object.keys(p.pool.killerMaps ?? {}).length })}
+                date={date}
+                useLabel={t('saved.usePool')}
+                useTo={`/new?pool=${encodeURIComponent(p.id)}`}
+                onExport={() => downloadText(`${fileSlug(p.name, 'killer-pool')}.pool.json`, poolFileJson(p.pool))}
+                onRemove={() => setConfirm({ kind: 'pool', id: p.id, name: p.name, server: p.server?.id })}
+              />
             ))}
           </ul>
         )}
@@ -188,7 +192,7 @@ export function HomePage() {
       <Dialog
         open={confirm !== null}
         onClose={() => setConfirm(null)}
-        title={t('home.deleteTitle')}
+        title={t(confirm?.server ? 'saved.forgetTitle' : 'home.deleteTitle')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirm(null)}>
@@ -197,18 +201,138 @@ export function HomePage() {
             <Button
               variant="danger"
               onClick={() => {
-                if (confirm?.kind === 'ruleset') deleteRuleset(confirm.id);
-                if (confirm?.kind === 'pool') deletePool(confirm.id);
+                if (confirm?.server) forgetServerItem(confirm.server);
+                else if (confirm?.kind === 'ruleset') deleteRuleset(confirm.id);
+                else if (confirm?.kind === 'pool') deletePool(confirm.id);
                 setConfirm(null);
               }}
             >
-              {t('editor.delete')}
+              {t(confirm?.server ? 'saved.forget' : 'editor.delete')}
             </Button>
           </>
         }
       >
-        {confirm && t('home.deleteBody', { name: confirm.name })}
+        {confirm && t(confirm.server ? 'saved.forgetBody' : 'home.deleteBody', { name: confirm.name })}
       </Dialog>
+
+      <OpenLinkDialog open={openLink} onClose={() => setOpenLink(false)} />
     </PageShell>
+  );
+}
+
+/** One saved ruleset or killer pool: where it lives, a summary and its actions. */
+function SavedRow({
+  entry,
+  summary,
+  date,
+  useLabel,
+  useTo,
+  onExport,
+  onRemove,
+}: {
+  entry: SavedRuleset | SavedPool;
+  summary: string;
+  date: (ms: number) => string;
+  useLabel: string;
+  useTo: string;
+  onExport: () => void;
+  onRemove: () => void;
+}) {
+  const { t } = useI18n();
+  const server = entry.server;
+  const linkPage = server ? `/saved/${server.id}#t=${server.token}` : null;
+  return (
+    <li className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium">{entry.name || '—'}</span>
+          <SavedBadge entry={entry} />
+        </p>
+        <p className="text-xs text-muted">
+          {summary} · {t('home.savedAt', { date: date(entry.savedAt) })}
+          {server && <> · {t('saved.keptUntilShort', { date: date(server.expiresAt) })}</>}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <Link
+          to={useTo}
+          className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface-2 px-2 text-xs font-medium hover:bg-surface-3"
+        >
+          {useLabel}
+        </Link>
+        {linkPage && (
+          <Link
+            to={linkPage}
+            title={serverLinkUrl(server!)}
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-border-strong bg-surface-2 px-2 text-xs font-medium hover:bg-surface-3"
+          >
+            <IconExternal className="size-3.5" />
+            {t(server!.access === 'manage' ? 'saved.manageLinks' : 'saved.viewLink')}
+          </Link>
+        )}
+        <Button size="sm" onClick={onExport}>
+          <IconDownload className="size-3.5" />
+          {t('editor.export')}
+        </Button>
+        <Button size="sm" variant="danger" onClick={onRemove}>
+          <IconTrash className="size-3.5" />
+          {t(server ? 'saved.forget' : 'editor.delete')}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+const SAVED_LINK_RE = /\/saved\/([A-Za-z0-9_-]{22})#t=([0-9a-f]{64})/;
+
+/** Paste a management or copy link to open a server-saved ruleset or killer pool. */
+function OpenLinkDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const [value, setValue] = useState('');
+  const m = SAVED_LINK_RE.exec(value.trim());
+  const go = () => {
+    if (!m) return;
+    onClose();
+    setValue('');
+    navigate(`/saved/${m[1]}#t=${m[2]}`);
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('saved.openLinkTitle')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('btn.cancel')}
+          </Button>
+          <Button variant="primary" disabled={!m} onClick={go}>
+            {t('saved.open')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          go();
+        }}
+      >
+        <Field label={t('saved.linkLabel')} hint={value.trim() && !m ? t('saved.linkInvalid') : t('saved.linkHint')}>
+          {({ id, describedBy }) => (
+            <TextInput
+              id={id}
+              aria-describedby={describedBy}
+              autoFocus
+              value={value}
+              invalid={!!value.trim() && !m}
+              placeholder="https://…/saved/…#t=…"
+              onChange={(e) => setValue(e.target.value)}
+            />
+          )}
+        </Field>
+      </form>
+    </Dialog>
   );
 }
