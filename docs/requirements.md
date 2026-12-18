@@ -50,6 +50,7 @@ Keep the current phase, acting team, next actions, team members, captain and con
 2. A separate button confirms the action. Show the action and target clearly before confirmation.
 3. Validate the action on the server, save it, reveal the public result and advance to the next step. When a team acts twice in a row, require a fresh selection for the second action.
 4. A countdown may warn participants. Reaching zero leaves the action pending. Never skip the turn or choose on the team's behalf because time elapsed.
+5. After every coin toss the draft waits until both teams have confirmed the result: each captain confirms for their own team, and staff can confirm for either team. No timer runs while it waits. Confirmations survive undo, so redoing the steps before a toss reaches the same, already confirmed result.
 
 ### Recovery and intervention
 
@@ -70,9 +71,9 @@ Use neutral branding and a dark theme only. Give organizers a restrained, inform
 - Use a symmetrical desktop layout with a team on each side and the killer pool in the center. An optional action sequence above the pool shows past, current and upcoming turns.
 - Target a live view without page scrolling at 1366×768 and 1920×1080. Keep all actions usable on mobile, including confirmation and staff controls.
 - Show portraits and localized names together. Support localized alphabetical sorting and search by name or alias. Keep unavailable killers in place, dimmed and marked as picked or banned. Show which team committed each action.
-- Use subtle confirmation transitions, a brief coin toss reveal, optional notification sounds, turn and timer warnings, a turn indicator in the tab title and reduced-motion support.
+- Use subtle confirmation transitions, a coin toss reveal, optional notification sounds, turn and timer warnings, a turn indicator in the tab title and reduced-motion support.
 
-- The coin toss reveal shows a coin in both team colors that lands on the winner's face, then the winner and what they won. Everyone in the room sees it, including for a toss made the moment the draft starts. It never blocks the room and is not replayed after a reload. With reduced motion, the result shows without the flip.
+- The coin toss reveal shows a coin whose two faces are the team colors, without names, that lands on the winner's face. Then it shows the winner, what each team gets and whether each team has confirmed, with a confirm button for whoever may confirm for a team. Everyone in the room sees it, including for a toss made the moment the draft starts. It stays until both teams have confirmed and never blocks the rest of the room. After a reload it shows the waiting result without the flip. With reduced motion, the result shows without the flip.
 - The action sequence is hidden by default and chosen per browser from the room header: hidden, team lanes (one row per team plus a neutral row for random bans, rights and turns whose team is not known yet, divided by phase) or a strip where banned and picked killers show as portraits, banned ones grayed out.
 - Notification sounds are off by default and switched per browser from the room header. They cover the viewer's turn, the timer at 10 seconds and at zero, confirmed actions, coin tosses and the completed draft.
 
