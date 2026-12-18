@@ -56,6 +56,7 @@ Keep the current phase, acting team, next actions, team members, captain and con
 - Either captain can request an undo. The opposing captain must approve. Staff can undo directly. Undo reverses one team action at a time and can pass over random steps, whose results are kept. Revealed rights requests also survive undo, so teams cannot resubmit after seeing the other's request. Undo resets finalization confirmations, and a pending undo request is cancelled when a new action is confirmed. Ordinary undo cannot erase information already revealed.
 - Staff can start, pause, resume, act on behalf of a team, override a provisional result, restart before finalization, remove participants, transfer captaincy, regenerate invitations or simply observe. Record interventions in the history.
 - Require explicit confirmation before finalization. In a staffed room, staff confirm. In a self-service room, both captains confirm. Completed results are immutable, including for staff.
+- A draft can be abandoned once it has started and before finalization, when the teams decide not to finish it. In a self-service room one captain asks and the other captain agrees, as with undo. The requester can cancel until the other captain answers, and the draft goes on meanwhile. In a staffed room staff abandon directly, after typing a confirmation word, and captains cannot ask. Abandoning is final: no result is created, the room accepts no further commands or participants, and it closes 1 hour later. The history records who asked and who agreed. The abandoned room offers a new room with the same settings and rules, which can be edited before creating it. There is no partial result.
 - Staff see the same public state as everyone else, but never a captain's tentative selection or a rights request before both teams have submitted.
 - After all steps are done, staff can override a set's killer or starting side before finalization. The map follows the killer. An override still cannot repeat a killer.
 - In a self-service room, the creator chooses at creation whether the private creator link keeps any power. After the start it has none.
@@ -80,6 +81,7 @@ Omit participant display names, invitation and management links, tentative choic
 | Unstarted room | 24 hours from creation |
 | In-progress room | 24 hours since last activity (a saved command, not an open connection) |
 | Completed room | 7 days from completion |
+| Abandoned room | 1 hour from abandonment |
 | Shared result | 30 days from completion |
 | Server-side ruleset or killer pool | 180 days since last use |
 | Browser-local configuration | Until deleted or browser data is cleared |
@@ -123,6 +125,7 @@ Synchronize canonical slugs, localized names, aliases, portraits and map assets 
 | Finalize | Staffed rooms: staff confirm. Self-service rooms: both captains confirm |
 | Creator | Chooses staffed or self-service. In self-service, the private link has no power after the start |
 | Undo | One team action at a time. Can pass random steps, whose results are kept |
+| Abandon | After the start and before finalization. Self-service: one captain asks, the other agrees. Staffed: staff alone. No result; the room closes after 1 hour |
 | Captain loss | Claimable after 60 seconds, adjustable from 15 seconds to 5 minutes |
 | Room limit | 16 team members plus up to 4 staff |
 | Team size | Optional limit per team, 1 to 16. A team limited to one member makes that member captain, and a newcomer can replace that member after the grace period |
