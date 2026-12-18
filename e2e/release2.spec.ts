@@ -1,4 +1,4 @@
-// Release 2 in the live room: the coin toss reveal and notification sounds, and the service
+// Release 2 in the live room: the coin toss reveal and its confirmation, notification sounds, and the service
 // administrator closing a room (through the console's local-development mount, which needs
 // ADMIN_DEV_NO_ACCESS=1 in apps/worker/.dev.vars as in .dev.vars.example).
 import { expect, test, type Page } from '@playwright/test';
@@ -53,7 +53,7 @@ async function fakeAudio(p: Person) {
 }
 const notes = (page: Page) => page.evaluate(() => (window as unknown as { __notes: number }).__notes);
 
-test('opening coin toss is revealed to everyone; sounds play only where switched on', async ({ browser, request }) => {
+test('opening coin toss: everyone sees who gets what, both captains confirm; sounds play only where switched on', async ({ browser, request }) => {
   const room = await createRoom(request, { title: 'E2E toss room' }, tossFirst);
   const people: Person[] = [];
   try {
@@ -83,23 +83,44 @@ test('opening coin toss is revealed to everyone; sounds play only where switched
     const revealB = b.page.getByTestId('toss-reveal');
     await expect(revealA).toBeVisible();
     await expect(revealB).toBeVisible();
-    const winner = await revealA.getAttribute('data-winner');
-    await expect(revealB).toHaveAttribute('data-winner', winner!);
+    const winner = (await revealA.getAttribute('data-winner')) as 'team1' | 'team2';
+    const loser = winner === 'team1' ? 'team2' : 'team1';
+    await expect(revealB).toHaveAttribute('data-winner', winner);
     await expect(revealA.getByText(winner === 'team1' ? 'Alpha' : 'Bravo').first()).toBeVisible();
     await expect(revealB.getByText(L('ja', 'room.toss.wins'))).toBeVisible();
+    // What each team gets: the winner bans first, the other team second.
+    const phase = { phase: L('en', 'room.phaseN', { n: 1 }) };
+    await expect(revealA.getByTestId(`toss-outcome-${winner}`)).toContainText(L('en', 'room.right.goFirst.ban', phase));
+    await expect(revealA.getByTestId(`toss-outcome-${loser}`)).toContainText(L('en', 'room.right.goSecond.ban', phase));
     await expectNoRawKeys(b.page);
 
     // A's browser played the toss (and turn) sounds; B never switched sounds on.
     await expect.poll(() => notes(a.page)).toBeGreaterThan(before);
     expect(await notes(b.page)).toBe(0);
-    // The reveal goes away by itself and never blocks the room.
-    await expect(revealA).toHaveCount(0, { timeout: 6_000 });
 
-    // The preference survives a reload; a reload does not replay the toss.
+    // Each captain confirms only for their own team; the draft waits for both.
+    await expect(revealA.getByRole('button')).toHaveCount(1);
+    await expect(revealA.getByTestId('confirm-toss-team1')).toBeVisible();
+    await expect(revealB.getByTestId('confirm-toss-team2')).toBeVisible();
+    await expect(a.page.getByTestId('confirm-select')).toHaveCount(0);
+    await expect(b.page.getByTestId('confirm-select')).toHaveCount(0);
+    await revealA.getByTestId('confirm-toss-team1').click();
+    await expect(revealB.getByTestId('toss-outcome-team1')).toHaveAttribute('data-confirmed', 'true');
+    await expect(revealB).toBeVisible();
+
+    // The preference survives a reload; the waiting toss is shown again, landed, still confirmed by A.
     await a.page.reload();
     await expect(screen(a)).toBeVisible();
     await expect(a.page.getByTestId('sound-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(revealA).toBeVisible();
+    await expect(revealA.getByTestId('toss-outcome-team1')).toHaveAttribute('data-confirmed', 'true');
+    await expect(revealA.getByRole('button')).toHaveCount(0);
+
+    await revealB.getByTestId('confirm-toss-team2').click();
     await expect(revealA).toHaveCount(0);
+    await expect(revealB).toHaveCount(0);
+    const first = winner === 'team1' ? a : b;
+    await expect(first.page.getByTestId('confirm-select')).toBeVisible();
   } finally {
     await closeAll(people);
   }
