@@ -52,6 +52,16 @@ export const IconLink = (p: P) => (
     <path d="M6.8 9.2a2.6 2.6 0 003.7 0l2.2-2.2a2.6 2.6 0 00-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 00-3.7 0L3.3 9a2.6 2.6 0 003.7 3.7l.9-.9" />
   </Svg>
 );
+export const IconSound = (p: P) => (
+  <Svg {...p}>
+    <path d="M2.5 6v4h2.5l3.5 3V3L5 6H2.5zM11 5.5a3.5 3.5 0 010 5M12.8 3.6a6 6 0 010 8.8" />
+  </Svg>
+);
+export const IconMuted = (p: P) => (
+  <Svg {...p}>
+    <path d="M2.5 6v4h2.5l3.5 3V3L5 6H2.5zM11 6l3.5 4M14.5 6L11 10" />
+  </Svg>
+);
 export const IconMenu = (p: P) => <Svg {...p}><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></Svg>;
 export const IconCoin = (p: P) => (
   <Svg {...p}>

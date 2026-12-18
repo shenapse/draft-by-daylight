@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
-import { IconDownload, downloadText, fileSlug } from '../components/ui';
+import { IconDownload, IconMuted, IconSound, downloadText, fileSlug } from '../components/ui';
 import { rulesetFileJson } from '../editor/storage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
 import { Button, Drawer, Portrait, TeamName } from './ui';
+import { useSoundPref } from './sounds';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
 import { sortByLocalName } from '@pb/core';
@@ -25,6 +26,26 @@ export function ConnPill({ status }: { status: ConnStatus }) {
       <span aria-hidden className={`size-2 rounded-full ${ok ? 'bg-pick' : 'animate-pulse bg-warn'}`} />
       {t(ok ? 'room.conn.open' : status === 'connecting' ? 'room.conn.connecting' : 'room.conn.reconnecting')}
     </span>
+  );
+}
+
+/** Notification sounds on or off (this browser). */
+function SoundToggle() {
+  const t = useT();
+  const [on, setOn] = useSoundPref();
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-pressed={on}
+      title={t(on ? 'room.sound.onHelp' : 'room.sound.offHelp')}
+      onClick={() => setOn(!on)}
+      data-testid="sound-toggle"
+    >
+      {on ? <IconSound /> : <IconMuted />}
+      <span className="hidden sm:inline">{t(on ? 'room.sound.on' : 'room.sound.off')}</span>
+      <span className="sr-only sm:hidden">{t('room.sound.label')}</span>
+    </Button>
   );
 }
 
@@ -58,6 +79,7 @@ export function RoomHeader() {
             </>
           )}
         </span>
+        <SoundToggle />
         <Button size="sm" variant="ghost" onClick={() => setPanel('history')}>
           {t('room.history')}
         </Button>

@@ -1,4 +1,5 @@
-// Strings for server-saved rulesets and killer pools. Keys are prefixed 'saved.'.
+// Strings for server-saved rulesets and killer pools, notification sounds, the coin toss reveal and
+// rooms closed by the service. Keys are prefixed 'saved.' or 'room.'.
 export const savedEn = {
   // ---- what and where
   'saved.kind.ruleset': 'Ruleset',
@@ -84,6 +85,15 @@ export const savedEn = {
   'saved.linkInvalid': 'That is not a complete saved-configuration link.',
   'saved.open': 'Open',
 
+  // ---- live room
+  'room.sound.label': 'Sounds',
+  'room.sound.on': 'Sounds on',
+  'room.sound.off': 'Sounds off',
+  'room.sound.onHelp': 'Turn, timer, action and coin toss sounds are on in this browser. Click to turn them off.',
+  'room.sound.offHelp': 'Click to play a sound for your turn, timer warnings, confirmed actions and coin tosses (this browser).',
+  'room.toss.wins': 'Winner',
+  'room.closed.title': 'This room was closed',
+  'room.closed.body': 'The service administrator closed this room. Any shared result that was already created still works.',
 };
 
 export const savedJa: Record<keyof typeof savedEn, string> = {
@@ -164,4 +174,13 @@ export const savedJa: Record<keyof typeof savedEn, string> = {
   'saved.linkHint': '「/saved/」を含むリンクを貼り付けてください。',
   'saved.linkInvalid': '保存データのリンクとして不完全です。',
   'saved.open': '開く',
+
+  'room.sound.label': '効果音',
+  'room.sound.on': '効果音オン',
+  'room.sound.off': '効果音オフ',
+  'room.sound.onHelp': '手番・タイマー・確定・コイントスの効果音がこのブラウザでオンになっています。クリックでオフにします。',
+  'room.sound.offHelp': 'クリックすると、自分の手番・タイマーの警告・確定した操作・コイントスで効果音が鳴ります（このブラウザのみ）。',
+  'room.toss.wins': '勝者',
+  'room.closed.title': 'このルームは終了しました',
+  'room.closed.body': 'サービス管理者がこのルームを終了しました。作成済みの結果共有リンクは引き続き使えます。',
 };

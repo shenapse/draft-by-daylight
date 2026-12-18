@@ -45,4 +45,54 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  /* Content revealed after an animation shows at once. */
+  .pb-after-anim {
+    animation-delay: 0s !important;
+  }
+}
+
+/* Coin toss reveal (room/TossReveal.tsx). The coin arcs up while spinning and lands on the winner's
+   face: --pb-coin-end is a whole number of turns, plus half a turn when team 2 wins. */
+@keyframes pb-coin-flip {
+  0% {
+    transform: translateY(0) rotateY(0deg);
+  }
+  50% {
+    transform: translateY(-56px) rotateY(calc(var(--pb-coin-end) * 0.6));
+  }
+  88% {
+    transform: translateY(0) rotateY(var(--pb-coin-end)) scale(1.06);
+  }
+  100% {
+    transform: translateY(0) rotateY(var(--pb-coin-end)) scale(1);
+  }
+}
+@keyframes pb-coin-shadow {
+  0%,
+  88%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleX(0.5);
+    opacity: 0.2;
+  }
+}
+@keyframes pb-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes pb-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pb-fade-out {
+  to {
+    opacity: 0;
+  }
 }

@@ -8,6 +8,8 @@ import { DraftScreen } from './DraftScreen';
 import { ConnPill } from './Header';
 import { Lobby } from './Lobby';
 import { ToastProvider } from './toast';
+import { TossReveal } from './TossReveal';
+import { useRoomSounds } from './useRoomSounds';
 import { useRoom, type ConnStatus, type SendFn } from './useRoom';
 
 /** /r/:roomId — the live room for the session stored on this device. */
@@ -27,6 +29,7 @@ function LiveRoom({ roomId }: { roomId: string }) {
   if (status === 'unauthorized') return <Notice title={t('room.unauthorized.title')} body={t('room.unauthorized.body')} />;
   if (status === 'removed') return <Notice title={t('room.removed.title')} body={t('room.removed.body')} />;
   if (status === 'expired') return <Notice title={t('room.expired.title')} body={t('room.expired.body')} />;
+  if (status === 'closed') return <Notice title={t('room.closed.title')} body={t('room.closed.body')} />;
   if (!view)
     return (
       <Notice title={t('room.loading')}>
@@ -41,8 +44,18 @@ export function RoomScreen({ view, send, status, clockOffset }: { view: RoomView
   return (
     <RoomProvider view={view} send={send} status={status} clockOffset={clockOffset}>
       {view.status === 'lobby' ? <Lobby /> : <DraftScreen />}
+      <RoomEffects />
     </RoomProvider>
   );
+}
+
+/**
+ * Coin toss reveal and notification sounds. Mounted across lobby and draft, so a toss made the moment
+ * the draft starts (an opening coin toss) is seen as new and revealed.
+ */
+function RoomEffects() {
+  useRoomSounds();
+  return <TossReveal />;
 }
 
 export function Notice({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {

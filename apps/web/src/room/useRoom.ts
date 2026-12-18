@@ -26,7 +26,11 @@ export type ConnStatus =
   | 'unauthorized'
   /** Removed by staff. Session cleared. */
   | 'removed'
-  | 'expired';
+  | 'expired'
+  /** The service administrator closed the room. */
+  | 'closed';
+
+type Terminal = 'unauthorized' | 'removed' | 'expired' | 'closed';
 
 export type CmdResult = { ok: true; data?: { links?: RoomLinks } } | { ok: false; error: ErrorCode | 'network' };
 
@@ -78,8 +82,8 @@ export function useRoom(roomId: string): RoomConn {
   const [clockOffset, setClockOffset] = useState(0);
   const offsetRef = useRef<number | null>(null);
   const pendingRef = useRef(new Map<string, PendingCmd>());
-  /** Set once the room ended for this client (unauthorized, removed, expired). */
-  const terminalRef = useRef<'unauthorized' | 'removed' | 'expired' | null>(null);
+  /** Set once the room ended for this client (unauthorized, removed, expired, closed). */
+  const terminalRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const authedRef = useRef(false);
 
@@ -115,11 +119,12 @@ export function useRoom(roomId: string): RoomConn {
     const finish = (s: ConnStatus, clear: boolean) => {
       if (stopped) return;
       stopped = true;
-      terminalRef.current = s === 'expired' ? 'expired' : s === 'removed' ? 'removed' : 'unauthorized';
+      const terminal: Terminal = s === 'expired' || s === 'removed' || s === 'closed' ? s : 'unauthorized';
+      terminalRef.current = terminal;
       clearTimeout(retryTimer);
       if (clear) clearSession(roomId);
       setStatus(s);
-      failAll(s === 'expired' ? 'expired' : s === 'removed' ? 'removed' : 'unauthorized');
+      failAll(terminal);
       wsRef.current?.close();
       wsRef.current = null;
     };
@@ -191,6 +196,7 @@ export function useRoom(roomId: string): RoomConn {
             if (msg.error === 'unauthorized') finish('unauthorized', true);
             else if (msg.error === 'removed') finish('removed', true);
             else if (msg.error === 'expired') finish('expired', false);
+            else if (msg.error === 'closed') finish('closed', true);
             else if (msg.error === 'rate_limited') {
               notBefore = Date.now() + RATE_LIMIT_WAIT_MS;
               showError(msg.error);
@@ -207,6 +213,7 @@ export function useRoom(roomId: string): RoomConn {
         if (ev.code === WS_CLOSE.unauthorized) return finish('unauthorized', true);
         if (ev.code === WS_CLOSE.removed) return finish('removed', true);
         if (ev.code === WS_CLOSE.expired) return finish('expired', false);
+        if (ev.code === WS_CLOSE.closed) return finish('closed', true);
         if (ev.code === WS_CLOSE.rateLimited || ev.code === 1013) notBefore = Date.now() + RATE_LIMIT_WAIT_MS;
         for (const p of pending.values()) p.sentAt = null;
         setStatus('reconnecting');
