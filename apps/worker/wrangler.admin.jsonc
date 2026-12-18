@@ -5,19 +5,19 @@
 //
 // At first deploy:
 //   1. `wrangler deploy -c wrangler.admin.jsonc`
-//   2. Dashboard → Workers → pick-ban-dbd-admin → Settings → Domains & Routes → workers.dev and
+//   2. Dashboard → Workers → draft-by-daylight-admin → Settings → Domains & Routes → workers.dev and
 //      Preview URLs → Enable Cloudflare Access, and restrict the policy to the administrators.
 //   3. Copy the Access application's audience (AUD) tag and the team domain into `vars` below, and
 //      deploy again. Until both are set, the console refuses every request.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "pick-ban-dbd-admin",
+  "name": "draft-by-daylight-admin",
   "main": "src/admin/worker.ts",
   "compatibility_date": "2026-08-01",
   "observability": { "enabled": true },
   "preview_urls": false,
   "durable_objects": {
-    "bindings": [{ "name": "DRAFT_ROOM", "class_name": "DraftRoom", "script_name": "pick-ban-dbd" }]
+    "bindings": [{ "name": "DRAFT_ROOM", "class_name": "DraftRoom", "script_name": "draft-by-daylight" }]
   },
   "d1_databases": [
     {

@@ -61,7 +61,7 @@ jobs:
     timeout-minutes: 15
     environment:
       name: production
-      url: https://pick-ban-dbd.shena47.workers.dev
+      url: https://draft-by-daylight.shena47.workers.dev
     # One deploy at a time, in push order; never cancel a running deploy.
     concurrency:
       group: deploy-production
@@ -70,8 +70,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_HIDE_BANNER: 'true'
-      SITE_URL: https://pick-ban-dbd.shena47.workers.dev
-      ADMIN_URL: https://pick-ban-dbd-admin.shena47.workers.dev
+      SITE_URL: https://draft-by-daylight.shena47.workers.dev
+      ADMIN_URL: https://draft-by-daylight-admin.shena47.workers.dev
     steps:
       - name: Check Cloudflare credentials
         run: |
@@ -88,7 +88,7 @@ jobs:
       - name: Apply D1 migrations
         working-directory: apps/worker
         run: npx wrangler d1 migrations apply pick-ban-dbd --remote
-      # Builds the SPA + Worker and deploys apps/web/dist/pick_ban_dbd/wrangler.json.
+      # Builds the SPA + Worker and deploys apps/web/dist/draft_by_daylight/wrangler.json.
       # Worker secrets (TURNSTILE_SECRET, IP_HASH_SALT) are kept across deploys.
       - run: npm run deploy
       - name: Deploy the admin console

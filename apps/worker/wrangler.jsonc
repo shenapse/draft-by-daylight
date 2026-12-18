@@ -3,7 +3,7 @@
 // through the `assets` binding; `directory` points at the web client build (build apps/web first).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "pick-ban-dbd",
+  "name": "draft-by-daylight",
   "main": "src/index.ts",
   // Keep ≤ the workerd bundled with @cloudflare/vitest-pool-workers (miniflare 5.20260815).
   "compatibility_date": "2026-08-01",
@@ -46,7 +46,7 @@
   // configurations unused for 7 days.
   "triggers": { "crons": ["23 * * * *"] },
   "vars": {
-    // Production Turnstile widget "Draft by Daylight" (domain pick-ban-dbd.shena47.workers.dev).
+    // Production Turnstile widget "Draft by Daylight" (domain draft-by-daylight.shena47.workers.dev).
     // Local dev, e2e and tests override it with Cloudflare's always-pass test key
     // (.dev.vars.example, vitest.config.ts).
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG2Xw1Wvz01dZ3Xn"
