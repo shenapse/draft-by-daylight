@@ -1,10 +1,29 @@
-// Browser-local saved rulesets and killer pools (localStorage), plus JSON import/export.
-// A room always gets a copy of the ruleset, so changing a saved one never affects existing rooms.
-import { KillerPoolSchema, RulesetFileSchema, RulesetSchema, type KillerPool, type Ruleset, type RulesetFile } from '@pb/core';
+// Saved rulesets and killer pools in this browser's list (localStorage), plus JSON import/export.
+// An entry is either saved only here, or a server-saved item (reached through a secret link) whose
+// link and last-known content are kept here. A room always gets a copy of the ruleset, so changing a
+// saved one never affects existing rooms.
+import {
+  KillerPoolSchema,
+  RulesetFileSchema,
+  RulesetSchema,
+  type KillerPool,
+  type Ruleset,
+  type RulesetFile,
+  type SavedAccess,
+  type SavedDoc,
+} from '@pb/core';
 import type { SeqMode, SimpleSettings } from './model';
 
 const RULESETS_KEY = 'pb.savedRulesets';
 const POOLS_KEY = 'pb.savedPools';
+
+/** A server-saved item: its id, the secret this browser holds and what that secret allows. */
+export interface ServerLink {
+  id: string;
+  token: string;
+  access: SavedAccess;
+  expiresAt: number;
+}
 
 export interface SavedRuleset {
   id: string;
@@ -13,6 +32,8 @@ export interface SavedRuleset {
   ruleset: Ruleset;
   /** How the editor showed it (Simple settings are restored when reopened). */
   editor?: { seq: SeqMode; simple: SimpleSettings };
+  /** Set for a server-saved ruleset; `ruleset` is then the last-known server content. */
+  server?: ServerLink;
 }
 
 export interface SavedPool {
@@ -20,7 +41,10 @@ export interface SavedPool {
   name: string;
   savedAt: number;
   pool: KillerPool;
+  server?: ServerLink;
 }
+
+export const serverLinkUrl = (l: ServerLink) => `${location.origin}/saved/${l.id}#t=${l.token}`;
 
 type Parse<T> = (x: unknown) => T | null;
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
@@ -33,18 +57,26 @@ function parseEditorHint(x: unknown): SavedRuleset['editor'] {
   return { seq: x.seq, simple: { bansPerTeam: s.bansPerTeam as number, setCount: s.setCount as number, order: s.order } };
 }
 
+function parseServerLink(x: unknown): ServerLink | undefined {
+  if (!isObj(x) || typeof x.id !== 'string' || typeof x.token !== 'string' || typeof x.expiresAt !== 'number') return undefined;
+  if (x.access !== 'manage' && x.access !== 'copy') return undefined;
+  return { id: x.id, token: x.token, access: x.access, expiresAt: x.expiresAt };
+}
+
 const parseSavedRuleset: Parse<SavedRuleset> = (x) => {
   if (!isObj(x) || typeof x.id !== 'string' || typeof x.name !== 'string' || typeof x.savedAt !== 'number') return null;
   const r = RulesetSchema.safeParse(x.ruleset);
   if (!r.success) return null;
   const editor = parseEditorHint(x.editor);
-  return { id: x.id, name: x.name, savedAt: x.savedAt, ruleset: r.data, ...(editor ? { editor } : {}) };
+  const server = parseServerLink(x.server);
+  return { id: x.id, name: x.name, savedAt: x.savedAt, ruleset: r.data, ...(editor ? { editor } : {}), ...(server ? { server } : {}) };
 };
 
 const parseSavedPool: Parse<SavedPool> = (x) => {
   if (!isObj(x) || typeof x.id !== 'string' || typeof x.name !== 'string' || typeof x.savedAt !== 'number') return null;
   const p = KillerPoolSchema.safeParse(x.pool);
-  return p.success ? { id: x.id, name: x.name, savedAt: x.savedAt, pool: p.data } : null;
+  const server = parseServerLink(x.server);
+  return p.success ? { id: x.id, name: x.name, savedAt: x.savedAt, pool: p.data, ...(server ? { server } : {}) } : null;
 };
 
 function readList<T>(key: string, parse: Parse<T>): T[] {
@@ -81,10 +113,10 @@ const byNewest = <T extends { savedAt: number }>(xs: T[]) => [...xs].sort((a, b)
 export const listRulesets = (): SavedRuleset[] => byNewest(readList(RULESETS_KEY, parseSavedRuleset));
 export const getRuleset = (id: string): SavedRuleset | undefined => listRulesets().find((x) => x.id === id);
 
-/** Save under `name`, replacing a saved ruleset with the same name. Returns the entry, or null if storage failed. */
+/** Save under `name`, replacing a ruleset saved only here with the same name. Returns the entry, or null if storage failed. */
 export function saveRuleset(name: string, ruleset: Ruleset, editor?: SavedRuleset['editor']): SavedRuleset | null {
   const list = listRulesets();
-  const existing = list.find((x) => x.name === name);
+  const existing = list.find((x) => x.name === name && !x.server);
   const entry: SavedRuleset = {
     id: existing?.id ?? newId(),
     name,
@@ -95,7 +127,7 @@ export function saveRuleset(name: string, ruleset: Ruleset, editor?: SavedRulese
   return writeList(RULESETS_KEY, [entry, ...list.filter((x) => x.id !== entry.id)]) ? entry : null;
 }
 
-export const rulesetNameExists = (name: string) => listRulesets().some((x) => x.name === name);
+export const rulesetNameExists = (name: string) => listRulesets().some((x) => x.name === name && !x.server);
 
 export function deleteRuleset(id: string): void {
   writeList(
@@ -110,18 +142,56 @@ export const listPools = (): SavedPool[] => byNewest(readList(POOLS_KEY, parseSa
 
 export function savePool(pool: KillerPool): SavedPool | null {
   const list = listPools();
-  const existing = list.find((x) => x.name === pool.name);
+  const existing = list.find((x) => x.name === pool.name && !x.server);
   const entry: SavedPool = { id: existing?.id ?? newId(), name: pool.name, savedAt: Date.now(), pool: structuredClone(pool) };
   return writeList(POOLS_KEY, [entry, ...list.filter((x) => x.id !== entry.id)]) ? entry : null;
 }
 
-export const poolNameExists = (name: string) => listPools().some((x) => x.name === name);
+export const poolNameExists = (name: string) => listPools().some((x) => x.name === name && !x.server);
+export const getPool = (id: string): SavedPool | undefined => listPools().find((x) => x.id === id);
 
 export function deletePool(id: string): void {
   writeList(
     POOLS_KEY,
     listPools().filter((x) => x.id !== id),
   );
+}
+
+// ----------------------------------------------------------------------------- server-saved items
+
+const serverEntryId = (serverId: string) => `s-${serverId}`;
+
+/**
+ * Keep a server-saved item (just opened, created or updated) in this browser's list, with the
+ * secret used. A management secret already held is never replaced by a copy secret.
+ */
+export function rememberServerDoc(doc: SavedDoc, token: string): SavedRuleset | SavedPool | null {
+  const id = serverEntryId(doc.id);
+  const c = doc.content;
+  const prev = c.kind === 'ruleset' ? getRuleset(id)?.server : getPool(id)?.server;
+  const keep = prev && prev.access === 'manage' && doc.access === 'copy';
+  const server: ServerLink = keep ? { ...prev, expiresAt: doc.expiresAt } : { id: doc.id, token, access: doc.access, expiresAt: doc.expiresAt };
+  if (c.kind === 'ruleset') {
+    const entry: SavedRuleset = { id, name: c.ruleset.name, savedAt: doc.updatedAt, ruleset: c.ruleset, ...(c.editor ? { editor: c.editor } : {}), server };
+    const list = listRulesets();
+    return writeList(RULESETS_KEY, [entry, ...list.filter((x) => x.id !== id)]) ? entry : null;
+  }
+  const entry: SavedPool = { id, name: c.pool.name, savedAt: doc.updatedAt, pool: c.pool, server };
+  const list = listPools();
+  return writeList(POOLS_KEY, [entry, ...list.filter((x) => x.id !== id)]) ? entry : null;
+}
+
+/** The entry of a server-saved item in this browser's list, if any. */
+export function findServerEntry(serverId: string): SavedRuleset | SavedPool | undefined {
+  const id = serverEntryId(serverId);
+  return getRuleset(id) ?? getPool(id);
+}
+
+/** Forget a server-saved item in this browser (or after it was deleted on the server). */
+export function forgetServerItem(serverId: string): void {
+  const id = serverEntryId(serverId);
+  if (getRuleset(id)) deleteRuleset(id);
+  if (getPool(id)) deletePool(id);
 }
 
 // ----------------------------------------------------------------------------- JSON files

@@ -47,6 +47,11 @@ export const IconLock = (p: P) => (
   </Svg>
 );
 export const IconExternal = (p: P) => <Svg {...p}><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M11.5 9.5v4h-9v-9h4" /></Svg>;
+export const IconLink = (p: P) => (
+  <Svg {...p}>
+    <path d="M6.8 9.2a2.6 2.6 0 003.7 0l2.2-2.2a2.6 2.6 0 00-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 00-3.7 0L3.3 9a2.6 2.6 0 003.7 3.7l.9-.9" />
+  </Svg>
+);
 export const IconMenu = (p: P) => <Svg {...p}><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></Svg>;
 export const IconCoin = (p: P) => (
   <Svg {...p}>

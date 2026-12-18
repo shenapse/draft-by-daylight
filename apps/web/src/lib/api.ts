@@ -1,4 +1,16 @@
-import type { CreateRoomRequest, CreateRoomResponse, ErrorCode, JoinRequest, JoinResponse, LinkInfo, ResultDoc } from '@pb/core';
+import type {
+  CreateRoomRequest,
+  CreateRoomResponse,
+  CreateSavedRequest,
+  CreateSavedResponse,
+  ErrorCode,
+  JoinRequest,
+  JoinResponse,
+  LinkInfo,
+  ResultDoc,
+  SavedContent,
+  SavedDoc,
+} from '@pb/core';
 
 /** An API failure with the server's error code ('network' when the request never completed). */
 export class ApiError extends Error {
@@ -38,6 +50,17 @@ export const api = {
     call<JoinResponse>(`/api/rooms/${encodeURIComponent(roomId)}/join`, { method: 'POST', body: JSON.stringify(req) }),
   /** GET /api/results/:id */
   result: (resultId: string) => call<ResultDoc>(`/api/results/${encodeURIComponent(resultId)}`),
+  /** POST /api/saved — keep a ruleset or killer pool on the server. */
+  createSaved: (req: CreateSavedRequest) => call<CreateSavedResponse>('/api/saved', { method: 'POST', body: JSON.stringify(req) }),
+  /** GET /api/saved/:id — with the management or copy secret. */
+  getSaved: (id: string, token: string) => call<SavedDoc>(`/api/saved/${encodeURIComponent(id)}`, { token }),
+  /** PUT /api/saved/:id — management secret. */
+  updateSaved: (id: string, token: string, content: SavedContent) =>
+    call<SavedDoc>(`/api/saved/${encodeURIComponent(id)}`, { method: 'PUT', token, body: JSON.stringify({ content }) }),
+  /** DELETE /api/saved/:id — management secret. */
+  deleteSaved: (id: string, token: string) => call<{ ok: true }>(`/api/saved/${encodeURIComponent(id)}`, { method: 'DELETE', token }),
+  /** POST /api/saved/:id/copy-link — management secret; the old copy link stops working. */
+  newCopyLink: (id: string, token: string) => call<SavedDoc>(`/api/saved/${encodeURIComponent(id)}/copy-link`, { method: 'POST', token }),
   /** GET /api/config — public client config. */
   config: () => call<{ turnstileSiteKey: string }>('/api/config'),
 };

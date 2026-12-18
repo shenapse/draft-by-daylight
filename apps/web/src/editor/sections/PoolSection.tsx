@@ -20,10 +20,12 @@ import {
   downloadText,
   fileSlug,
 } from '../../components/ui';
-import { useI18n } from '../../i18n';
+import { translateError, useI18n } from '../../i18n';
 import { roster, rosterIndex } from '../../lib/roster';
 import { sectionAnchor, useEditor } from '../context';
-import { deletePool, parseImport, poolFileJson, poolNameExists, savePool } from '../storage';
+import { ApiError, api } from '../../lib/api';
+import { SaveDialog } from '../SaveDialog';
+import { deletePool, forgetServerItem, parseImport, poolFileJson, poolNameExists, rememberServerDoc, savePool } from '../storage';
 import { useSavedPools } from '../useSaved';
 
 export function PoolSection() {
@@ -32,7 +34,7 @@ export function PoolSection() {
   const { pool, killerMaps } = state.ruleset;
   const inPool = useMemo(() => new Set(pool), [pool]);
   const [query, setQuery] = useState('');
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string; undo?: { pool: string[]; killerMaps: Record<string, string> } } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error' | 'warn'; text: string; undo?: { pool: string[]; killerMaps: Record<string, string> } } | null>(null);
 
   const sorted = useMemo(() => sortByLocalName(roster.killers, lang), [lang]);
   const shown = useMemo(() => sorted.filter((k) => matchesSearch(k, query)), [sorted, query]);
@@ -171,28 +173,38 @@ function SavedPoolsBar({
   onNotice,
 }: {
   onLoad: (p: KillerPool, label: string) => void;
-  onNotice: (n: { tone: 'ok' | 'error'; text: string } | null) => void;
+  onNotice: (n: { tone: 'ok' | 'error' | 'warn'; text: string } | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { state } = useEditor();
   const saved = useSavedPools();
   const [selected, setSelected] = useState('');
   const [saving, setSaving] = useState(false);
-  const [name, setName] = useState('');
+  const [loading, setLoading] = useState(false);
   const current = saved.find((p) => p.id === selected);
-  const doSave = () => {
-    const n = name.trim();
-    if (!n) return;
-    const entry = savePool(currentPool(n));
-    setSaving(false);
-    if (entry) setSelected(entry.id);
-    onNotice(entry ? { tone: 'ok', text: t('editor.pool.savedOk', { name: n }) } : { tone: 'error', text: t('editor.storageFailed') });
-  };
 
   const currentPool = (n: string): KillerPool => {
     const inPool = new Set(state.ruleset.pool);
     const maps = Object.fromEntries(Object.entries(state.ruleset.killerMaps).filter(([k]) => inPool.has(k)));
     return { kind: 'killerPool', schemaVersion: 1, name: n, killers: [...state.ruleset.pool], ...(Object.keys(maps).length ? { killerMaps: maps } : {}) };
+  };
+
+  /** Server-saved pools are loaded fresh; the copy kept in this browser is the fallback. */
+  const load = async () => {
+    if (!current) return;
+    if (!current.server) return onLoad(current.pool, current.name);
+    setLoading(true);
+    try {
+      const doc = await api.getSaved(current.server.id, current.server.token);
+      rememberServerDoc(doc, current.server.token);
+      if (doc.content.kind === 'pool') onLoad(doc.content.pool, doc.content.pool.name);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : 'unknown';
+      onLoad(current.pool, current.name);
+      onNotice({ tone: 'warn', text: t('saved.serverFallback', { reason: translateError(lang, code) }) });
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -203,36 +215,33 @@ function SavedPoolsBar({
             <option value="">{saved.length ? t('editor.pool.savedPick') : t('editor.pool.savedNone')}</option>
             {saved.map((p) => (
               <option key={p.id} value={p.id}>
-                {t('editor.pool.savedItem', { name: p.name, n: p.pool.killers.length })}
+                {t(p.server ? 'saved.poolOptionServer' : 'editor.pool.savedItem', { name: p.name, n: p.pool.killers.length })}
               </option>
             ))}
           </Select>
         )}
       </Field>
-      <Button disabled={!current} onClick={() => current && onLoad(current.pool, current.name)}>
+      <Button disabled={!current || loading} onClick={() => void load()}>
         {t('editor.pool.load')}
       </Button>
       <Button
         variant="ghost"
         disabled={!current}
-        aria-label={current ? t('editor.pool.deleteNamed', { name: current.name }) : t('editor.delete')}
+        aria-label={current ? t(current.server ? 'saved.forgetNamed' : 'editor.pool.deleteNamed', { name: current.name }) : t('editor.delete')}
+        title={current?.server ? t('saved.forgetHint') : undefined}
         onClick={() => {
           if (!current) return;
-          deletePool(current.id);
+          if (current.server) forgetServerItem(current.server.id);
+          else deletePool(current.id);
           setSelected('');
-          onNotice({ tone: 'ok', text: t('editor.pool.deleted', { name: current.name }) });
+          onNotice({ tone: 'ok', text: t(current.server ? 'saved.forgotten' : 'editor.pool.deleted', { name: current.name }) });
         }}
       >
         <IconTrash />
-        <span className="sr-only sm:not-sr-only">{t('editor.delete')}</span>
+        <span className="sr-only sm:not-sr-only">{t(current?.server ? 'saved.forget' : 'editor.delete')}</span>
       </Button>
       <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
-      <Button
-        onClick={() => {
-          setName(current?.name ?? '');
-          setSaving(true);
-        }}
-      >
+      <Button onClick={() => setSaving(true)}>
         <IconSave />
         {t('editor.pool.save')}
       </Button>
@@ -259,34 +268,20 @@ function SavedPoolsBar({
         {t('editor.import')}
       </FileButton>
 
-      <Dialog
+      <SaveDialog
         open={saving}
         onClose={() => setSaving(false)}
-        title={t('editor.pool.saveTitle')}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setSaving(false)}>
-              {t('btn.cancel')}
-            </Button>
-            <Button variant="primary" disabled={!name.trim()} onClick={doSave}>
-              {t('editor.save')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            doSave();
-          }}
-        >
-          <Field label={t('editor.pool.name')} hint={name.trim() && poolNameExists(name.trim()) ? t('editor.replaceSameName') : t('editor.pool.saveHint')}>
-            {({ id, describedBy }) => (
-              <TextInput id={id} aria-describedby={describedBy} autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-            )}
-          </Field>
-        </form>
-      </Dialog>
+        kind="pool"
+        initialName={current?.name ?? ''}
+        linked={current?.server ? current : undefined}
+        content={(name) => ({ kind: 'pool', pool: currentPool(name) })}
+        saveLocal={(name) => savePool(currentPool(name))}
+        localNameExists={poolNameExists}
+        onSaved={(entry, text) => {
+          setSelected(entry.id);
+          onNotice({ tone: 'ok', text });
+        }}
+      />
     </div>
   );
 }

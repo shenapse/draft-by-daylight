@@ -3,11 +3,12 @@ import type { Lang } from '@pb/core';
 import { commonEn, commonJa } from './common';
 import { editorEn, editorJa } from './editor';
 import { roomEn, roomJa } from './room';
+import { savedEn, savedJa } from './saved';
 
-// One dictionary per area (common / editor / room) so areas can be edited independently.
+// One dictionary per area (common / editor / room / saved) so areas can be edited independently.
 // Each area's Japanese dictionary must have exactly the English keys (checked by the types).
-const en = { ...commonEn, ...editorEn, ...roomEn };
-const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa };
+const en = { ...commonEn, ...editorEn, ...roomEn, ...savedEn };
+const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa, ...savedJa };
 
 export type MessageKey = keyof typeof en;
 export type Vars = Record<string, string | number>;

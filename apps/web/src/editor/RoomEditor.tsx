@@ -45,7 +45,9 @@ import { RoomSection } from './sections/RoomSection';
 import { SequenceSection } from './sections/SequenceSection';
 import { SetsSection } from './sections/SetsSection';
 import { TimerSection } from './sections/TimerSection';
-import { parseImport, rulesetFileJson, rulesetNameExists, saveRuleset } from './storage';
+import { SavedBadge } from './SavedBadge';
+import { SaveDialog } from './SaveDialog';
+import { getRuleset, parseImport, rulesetFileJson, rulesetNameExists, saveRuleset } from './storage';
 
 export interface RoomEditorProps {
   /** Omit to start blank (create mode). */
@@ -334,32 +336,21 @@ function RulesetToolbar() {
   const { t } = useI18n();
   const { state, update, ruleset } = useEditor();
   const [saving, setSaving] = useState(false);
-  const [name, setName] = useState('');
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string; undo?: EditorState } | null>(null);
-
-  const doSave = () => {
-    const n = name.trim();
-    if (!n) return;
-    const entry = saveRuleset(n, ruleset, { seq: state.seq, simple: state.simple });
-    setSaving(false);
-    if (entry) update((s) => ({ ...s, ruleset: { ...s.ruleset, name: n } }));
-    setNotice(entry ? { tone: 'ok', text: t('editor.saved', { name: n }) } : { tone: 'error', text: t('editor.storageFailed') });
-  };
+  const linked = state.source ? getRuleset(state.source) : undefined;
+  const editorHint = { seq: state.seq, simple: state.simple };
 
   return (
     <div className="rounded-lg border border-border bg-surface px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto min-w-0 text-sm">
-          <span className="text-muted">{t('editor.toolbar.ruleset')}: </span>
-          <span className="font-medium">{state.ruleset.name.trim() || t('editor.toolbar.unsaved')}</span>
+        <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
+          <span>
+            <span className="text-muted">{t('editor.toolbar.ruleset')}: </span>
+            <span className="font-medium">{state.ruleset.name.trim() || t('editor.toolbar.unsaved')}</span>
+          </span>
+          {linked && <SavedBadge entry={linked} />}
         </p>
-        <Button
-          size="sm"
-          onClick={() => {
-            setName(state.ruleset.name || state.config.title);
-            setSaving(true);
-          }}
-        >
+        <Button size="sm" onClick={() => setSaving(true)}>
           <IconSave className="size-3.5" />
           {t('editor.toolbar.save')}
         </Button>
@@ -408,34 +399,20 @@ function RulesetToolbar() {
           )}
         </Notice>
       )}
-      <Dialog
+      <SaveDialog
         open={saving}
         onClose={() => setSaving(false)}
-        title={t('editor.saveTitle')}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setSaving(false)}>
-              {t('btn.cancel')}
-            </Button>
-            <Button variant="primary" disabled={!name.trim()} onClick={doSave}>
-              {t('editor.save')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            doSave();
-          }}
-        >
-          <Field label={t('editor.saveName')} hint={name.trim() && rulesetNameExists(name.trim()) ? t('editor.replaceSameName') : t('editor.saveHint')}>
-            {({ id, describedBy }) => (
-              <TextInput id={id} aria-describedby={describedBy} autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-            )}
-          </Field>
-        </form>
-      </Dialog>
+        kind="ruleset"
+        initialName={state.ruleset.name || state.config.title}
+        linked={linked}
+        content={(name) => ({ kind: 'ruleset', ruleset: { ...structuredClone(ruleset), name }, editor: editorHint })}
+        saveLocal={(name) => saveRuleset(name, ruleset, editorHint)}
+        localNameExists={rulesetNameExists}
+        onSaved={(entry, text) => {
+          update((s) => ({ ...s, source: entry.id, ruleset: { ...s.ruleset, name: entry.name } }));
+          setNotice({ tone: 'ok', text });
+        }}
+      />
     </div>
   );
 }
