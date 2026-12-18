@@ -1,6 +1,7 @@
 // Turns draft/room data into localized text. Shared by the live room, the result page and
 // "Copy as text", so every place says the same thing the same way.
 import {
+  finalDraftEntries,
   localName,
   otherTeam,
   type Block,
@@ -430,7 +431,7 @@ export function resultAsText(c: DescribeCtx, doc: ResultDoc, url: string): strin
   out.push('');
   out.push(`__${t('result.sets')}__`);
   for (const s of doc.sets) out.push(describeSet(c, s));
-  const bans = hist.flatMap((h) => (h.type === 'draft' && h.entry.type === 'ban' ? [h.entry] : []));
+  const bans = finalDraftEntries(doc.history).flatMap((e) => (e.type === 'ban' ? [e] : []));
   if (bans.length) {
     out.push('');
     out.push(`__${t('result.bans')}__`);

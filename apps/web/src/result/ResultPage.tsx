@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
-import { indexRoster, type ResultDoc } from '@pb/core';
+import { finalDraftEntries, indexRoster, type ResultDoc } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
 import { useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
@@ -56,7 +56,8 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
   const roster = useMemo(() => indexRoster(doc.roster), [doc.roster]);
   const d: DescribeCtx = { t, lang, ruleset: doc.ruleset, roster, teamNames: doc.teamNames, includeNames: false };
   const history = publicHistory(doc.history);
-  const draftEntries = history.flatMap((h) => (h.type === 'draft' ? [h.entry] : []));
+  // As the draft ended: entries an undo took back are not listed twice.
+  const draftEntries = finalDraftEntries(doc.history);
   const tosses = draftEntries.filter((e) => e.type === 'toss');
   const bans = draftEntries.flatMap((e) => (e.type === 'ban' ? [e] : []));
   const url = `${location.origin}/result/${doc.resultId}`;
