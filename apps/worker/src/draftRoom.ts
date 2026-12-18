@@ -25,6 +25,7 @@ import {
   actingTeams,
   applyAction,
   applySubmission,
+  applyTossConfirm,
   drawRandomPlan,
   draftViewFor,
   hasErrors,
@@ -181,8 +182,8 @@ interface Tx {
 
 /**
  * Commands that act on what the sender saw of the draft: they need expectedRevision and are stale
- * when the draft changed after it. submitRight needs no check: the engine already refuses a request
- * for a round that isn't pending or a team that already submitted, and both teams submit at once.
+ * when the draft changed after it. submitRight and confirmToss need no check: they name the round or
+ * toss they answer, the engine refuses one that isn't pending, and both teams answer at once.
  * Other commands ignore expectedRevision.
  */
 const DRAFT_COMMANDS = new Set<Command['type']>(['act', 'requestUndo', 'respondUndo', 'undo', 'confirmFinalize']);
@@ -244,7 +245,7 @@ function close(ws: WebSocket, code: number, reason: string): void {
   }
 }
 
-const emptyLog = (): DraftLog => ({ actions: [], submissions: {} });
+const emptyLog = (): DraftLog => ({ actions: [], submissions: {}, tossConfirms: {} });
 
 export class DraftRoom extends DurableObject<Env> {
   private readonly sql: SqlStorage;
@@ -1023,6 +1024,20 @@ export class DraftRoom extends DurableObject<Env> {
         }
         const { team, byStaff } = actingTeam(cmd.onBehalfOf);
         const res = applySubmission(d.ruleset, d.plan!, d.log, d.startedAt!, team, { choice: cmd.choice, byStaff, at: tx.now });
+        if (!res.ok) fail(`action_${res.error}`);
+        else this.draftChanged(tx, state!, res.log, res.state);
+        return;
+      }
+      case 'confirmToss': {
+        requireStatus('drafting');
+        const pending = state!.pending;
+        if (!pending || pending.type !== 'confirmToss' || pending.key !== cmd.key) fail('action_wrong_pending');
+        const { team, byStaff } = actingTeam(cmd.onBehalfOf);
+        if (pending!.type === 'confirmToss' && pending!.confirmed[team]) {
+          tx.changed = false; // a repeated click
+          return;
+        }
+        const res = applyTossConfirm(d.ruleset, d.plan!, d.log, d.startedAt!, team, { byStaff, at: tx.now });
         if (!res.ok) fail(`action_${res.error}`);
         else this.draftChanged(tx, state!, res.log, res.state);
         return;

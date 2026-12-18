@@ -127,6 +127,56 @@ describe('self-service room', () => {
     expect(d.history.some((h) => h.type === 'toss' && h.purpose === 'rightsClash')).toBe(true);
     expect(d.history.some((h) => h.type === 'lastKiller')).toBe(true);
   });
+
+  it('a coin toss waits, without a timer, until both captains confirm it', async () => {
+    const t = await setupTeams({}, communityCupFinalsAdvance);
+    const member = await enter(t.room.roomId, t.room.tokens.team1!, 'A2');
+    t.all.push(member);
+    await readyBoth(t);
+    await t.a.ok({ type: 'submitRight', blockId: 'rights', round: 1, choice: 0 });
+    await t.b.ok({ type: 'submitRight', blockId: 'rights', round: 1, choice: 0 });
+    await syncAll(t.all, t.b.view.revision);
+    const p = t.a.view.draft!.pending!;
+    expect(p).toMatchObject({ type: 'confirmToss', key: 'rights:rights:clash', purpose: 'rightsClash', confirmed: { team1: false, team2: false } });
+    expect(t.a.view.timer.durationMs).toBeNull();
+    expect(t.a.view.draft!.rights).toEqual({});
+
+    expect(await t.a.cmd({ type: 'confirmToss', key: 'side:0' })).toMatchObject({ ok: false, error: 'action_wrong_pending' });
+    expect(await member.cmd({ type: 'confirmToss', key: 'rights:rights:clash' })).toMatchObject({ ok: false, error: 'not_captain' });
+    expect(await t.a.cmd({ type: 'confirmToss', key: 'rights:rights:clash', onBehalfOf: 'team2' })).toMatchObject({ ok: false, error: 'forbidden' });
+    // Nothing is undone while waiting: there is nothing before the toss to undo.
+    expect(await t.a.cmd({ type: 'requestUndo' })).toMatchObject({ ok: false, error: 'nothing_to_undo' });
+
+    await t.a.ok({ type: 'confirmToss', key: 'rights:rights:clash' });
+    await syncAll(t.all, t.a.view.revision);
+    expect(t.b.view.draft!.pending).toMatchObject({ type: 'confirmToss', confirmed: { team1: true, team2: false } });
+    // A repeated confirmation changes nothing.
+    const rev = t.a.view.revision;
+    await t.a.ok({ type: 'confirmToss', key: 'rights:rights:clash' });
+    expect(t.a.view.revision).toBe(rev);
+
+    await t.b.ok({ type: 'confirmToss', key: 'rights:rights:clash' });
+    await syncAll(t.all, t.b.view.revision);
+    expect(t.a.view.draft!.rights.rights).toMatchObject({ resolvedBy: 'toss' });
+    expect(t.a.view.draft!.pending!.type).not.toBe('confirmToss');
+  });
+
+  it('staff confirm a coin toss for a team', async () => {
+    const t = await setupTeams({ mode: 'staffed', startMode: 'auto' }, communityCupFinalsAdvance);
+    const staff = t.staff!;
+    await readyBoth(t);
+    await t.a.ok({ type: 'submitRight', blockId: 'rights', round: 1, choice: 1 });
+    await t.b.ok({ type: 'submitRight', blockId: 'rights', round: 1, choice: 1 });
+    await syncAll(t.all, t.b.view.revision);
+    const key = 'rights:rights:clash';
+    expect(await staff.cmd({ type: 'confirmToss', key })).toMatchObject({ ok: false, error: 'bad_request' });
+    await staff.ok({ type: 'confirmToss', key, onBehalfOf: 'team2' });
+    await syncAll(t.all, staff.view.revision);
+    expect(t.a.view.draft!.pending).toMatchObject({ type: 'confirmToss', confirmed: { team1: false, team2: true } });
+    await t.a.ok({ type: 'confirmToss', key });
+    await syncAll(t.all, t.a.view.revision);
+    expect(staff.view.draft!.rights.rights).toMatchObject({ resolvedBy: 'toss' });
+  });
 });
 
 describe('staffed room', () => {
