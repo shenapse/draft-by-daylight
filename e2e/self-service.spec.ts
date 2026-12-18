@@ -179,6 +179,16 @@ test('self-service room: editor → captains → draft → undo → finalize →
     const history = r.locator('section', { has: r.getByRole('heading', { name: L('en', 'result.history') }) });
     expect(await history.getByRole('listitem').count()).toBeGreaterThanOrEqual(13);
     await expectNoRawKeys(r);
+    // Bans as the draft ended: the ban taken back by the undo is not listed again.
+    const bansBox = r.locator('section', { has: r.getByRole('heading', { name: L('en', 'result.bans'), exact: true }) });
+    const banNames = (await bansBox.locator('li > span:last-child').allTextContents())
+      .flatMap((s) => s.split(L('en', 'room.list.sep')))
+      .filter((s) => s !== '—');
+    const banSteps = communityCupGroup.blocks
+      .flatMap((b) => (b.type === 'phase' ? b.steps : []))
+      .filter((s) => s.type === 'ban' || s.type === 'randomBan').length;
+    expect(banNames).toHaveLength(banSteps);
+    expect(new Set(banNames).size).toBe(banNames.length);
     await r.getByRole('button', { name: L('en', 'result.copyText') }).click();
     await expect(r.getByRole('button', { name: L('en', 'btn.copied') })).toBeVisible();
     const text = await r.evaluate(() => navigator.clipboard.readText());
