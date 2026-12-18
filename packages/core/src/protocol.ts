@@ -25,6 +25,8 @@ export const LIFETIME_MS = {
   /** Since last activity (a saved command). */
   inProgress: 24 * 3600_000,
   completedRoom: 7 * 24 * 3600_000,
+  /** From the moment the teams (or staff) abandoned the draft. */
+  abandonedRoom: 3600_000,
   result: 30 * 24 * 3600_000,
 } as const;
 
@@ -106,7 +108,8 @@ export interface JoinResponse {
 
 // ----------------------------------------------------------------------------- live view
 
-export type RoomStatus = 'lobby' | 'drafting' | 'complete' | 'finalized';
+/** finalized and abandoned are final: a finalized draft has a shared result, an abandoned one never does. */
+export type RoomStatus = 'lobby' | 'drafting' | 'complete' | 'finalized' | 'abandoned';
 export type ParticipantRole = 'member' | 'staff' | 'organizer';
 
 export interface ParticipantView {
@@ -152,6 +155,10 @@ export type RoomHistoryEntry = { at: number } & (
   | { type: 'undo'; requestedBy: TeamSlot | null; approvedBy: TeamSlot | null; byStaff: boolean; undone: DraftHistoryEntry[] }
   | { type: 'undoRequested'; team: TeamSlot }
   | { type: 'undoDeclined'; team: TeamSlot }
+  | { type: 'abandonRequested'; team: TeamSlot }
+  | { type: 'abandonDeclined'; team: TeamSlot }
+  /** Staff ended the draft (staffed), or one captain asked and the other agreed (self-service). */
+  | { type: 'abandoned'; requestedBy: TeamSlot | null; approvedBy: TeamSlot | null; byStaff: boolean }
   | { type: 'captain'; team: TeamSlot; participantName: string; via: CaptainVia }
   | { type: 'removed'; participantName: string }
   | { type: 'invitesRegenerated'; which: InviteKind }
@@ -196,6 +203,10 @@ export interface RoomView {
   /** The acting team's tentative selection (killer slug), only for members of that team. */
   tentative: string | null;
   undoRequest: { team: TeamSlot; at: number } | null;
+  /** A captain's request to abandon the draft (self-service rooms), waiting for the other captain. */
+  abandonRequest: { team: TeamSlot; at: number } | null;
+  /** When the draft was abandoned; null otherwise. */
+  abandonedAt: number | null;
   /** Staff pause. */
   paused: boolean;
   timer: TimerView;
@@ -253,6 +264,11 @@ export const CommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pause') }),
   z.object({ type: z.literal('resume') }),
   z.object({ type: z.literal('restart') }),
+  // abandon: captains ask and agree (self-service); staff end it directly (staffed)
+  z.object({ type: z.literal('requestAbandon') }),
+  z.object({ type: z.literal('respondAbandon'), accept: z.boolean() }),
+  z.object({ type: z.literal('cancelAbandon') }),
+  z.object({ type: z.literal('abandon') }),
   z.object({ type: z.literal('confirmFinalize') }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
@@ -299,6 +315,8 @@ export type ErrorCode =
   | 'nothing_to_undo'
   | 'undo_pending'
   | 'no_undo_request'
+  | 'abandon_pending'
+  | 'no_abandon_request'
   | 'paused'
   | 'removed'
   | 'creation_blocked'
