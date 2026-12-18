@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, rightsBlock, teamName } from './describe';
 import { Button, ConfirmDialog, CopyButton, TeamName } from './ui';
+import { ShareImageButton } from '../share/ShareImage';
 
 /**
  * Bottom of the center column: what this viewer can do now. Select-then-confirm for bans/picks,
@@ -498,6 +499,18 @@ export function FinalizePanel() {
               {url}
             </a>
             <CopyButton text={url} label={t('room.finalize.copyLink')} />
+            {view.draft && (
+              <ShareImageButton
+                input={{
+                  d: { ...m.d, includeNames: false },
+                  title: view.config.title,
+                  completedAt: view.completedAt ?? view.serverNow,
+                  sets: view.draft.sets,
+                  history: view.history,
+                  url,
+                }}
+              />
+            )}
           </>
         ) : (
           <span className="text-sm text-muted">{t('room.finalize.saving')}</span>
