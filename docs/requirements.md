@@ -81,6 +81,8 @@ Use neutral branding and a dark theme only. Give organizers a restrained, inform
 
 Generate a separate, unguessable read-only link with search indexing disabled. Show the room and team names, completion time, ordered sets with killer, map and starting side, chronological public action history, coin toss results, ruleset summary and expiration date. Include a copy-as-text action, and let viewers download the action history as structured data: JSON for tools and CSV for spreadsheets, with each action's time, team, killer, set and phase alongside its description. The live room's history panel offers the same downloads.
 
+To post the result on social media or in a community, viewers of the result page and participants in the finalized room can save it as a PNG image in their own language. There are two versions. The result image shows the room and team names, completion time, each set's killer portrait, map, picking team and starting side, both teams' bans and the result link, in 16:9 when it fits. The detailed image adds the draft log below: the draft actions that stand at the end, without undone actions or room events such as pauses. A preview shows the image before it is downloaded. On devices that can share files, such as phones, it can go straight to the share menu.
+
 Omit participant display names, invitation and management links, tentative choices and unrevealed preferences from shared results, copied text and downloaded history. Keep the result readable independently after the live room expires.
 
 | Resource | Fixed lifetime |
