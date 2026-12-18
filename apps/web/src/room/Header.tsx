@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
+import { IconDownload, downloadText, fileSlug } from '../components/ui';
+import { rulesetFileJson } from '../editor/storage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, type DescribeCtx } from './describe';
@@ -67,7 +69,7 @@ export function RoomHeader() {
         <HistoryList d={m.d} history={view.history} />
       </Drawer>
       <Drawer open={panel === 'rules'} onClose={() => setPanel(null)} title={t('room.rules')}>
-        <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} />
+        <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} title={view.config.title} />
       </Drawer>
     </header>
   );
@@ -88,7 +90,13 @@ export function HistoryList({ d, history }: { d: DescribeCtx; history: readonly 
   );
 }
 
-export function RulesView({ d, ruleset, roster }: { d: DescribeCtx; ruleset: Ruleset; roster: RosterIndex }) {
+/** Download the ruleset as the editor's ruleset JSON file, named after the ruleset or else the room. */
+function downloadRuleset(ruleset: Ruleset, title: string) {
+  const name = ruleset.name.trim() || title;
+  downloadText(`${fileSlug(name, 'ruleset')}.ruleset.json`, rulesetFileJson({ ...ruleset, name }));
+}
+
+export function RulesView({ d, ruleset, roster, title }: { d: DescribeCtx; ruleset: Ruleset; roster: RosterIndex; title: string }) {
   const t = d.t;
   const killers = sortByLocalName(
     ruleset.pool.map((slug) => roster.killer(slug) ?? { id: slug, name: slug, aliases: [], portrait: null }),
@@ -120,6 +128,13 @@ export function RulesView({ d, ruleset, roster }: { d: DescribeCtx; ruleset: Rul
             );
           })}
         </ul>
+      </div>
+      <div className="border-t border-border pt-3">
+        <Button size="sm" onClick={() => downloadRuleset(ruleset, title)}>
+          <IconDownload className="size-3.5" />
+          {t('room.rules.download')}
+        </Button>
+        <p className="mt-1 text-xs text-faint">{t('room.rules.downloadHint')}</p>
       </div>
     </div>
   );

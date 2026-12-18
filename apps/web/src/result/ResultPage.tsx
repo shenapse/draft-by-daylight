@@ -148,7 +148,7 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
       <section className="rounded-lg border border-border bg-surface p-3">
         <h2 className="mb-2 font-semibold">{t('result.rules')}</h2>
         <div className="text-sm">
-          <RulesView d={d} ruleset={doc.ruleset} roster={roster} />
+          <RulesView d={d} ruleset={doc.ruleset} roster={roster} title={doc.roomTitle} />
         </div>
       </section>
     </main>

@@ -306,6 +306,8 @@ export const roomEn = {
   'room.rules.timerOff': 'Off',
   'room.rules.timerHere': '(timer {s} s)',
   'room.rules.timerOffHere': '(no timer)',
+  'room.rules.download': 'Download ruleset',
+  'room.rules.downloadHint': 'To reuse these rules, use Import JSON on the home page or in the room editor. Room and team names are not included.',
 
   'history.byStaffSuffix': '(entered by staff)',
   'history.toss.phaseFirst': 'Coin toss: {team} wins and goes first in {phase}.',
@@ -682,6 +684,8 @@ export const roomJa: Record<keyof typeof roomEn, string> = {
   'room.rules.timerOff': 'なし',
   'room.rules.timerHere': '（タイマー{s}秒）',
   'room.rules.timerOffHere': '（タイマーなし）',
+  'room.rules.download': 'ルールセットをダウンロード',
+  'room.rules.downloadHint': 'ホーム画面かルーム作成画面の「JSONを読み込む」で、このルールを再利用できます。ルーム名とチーム名は含まれません。',
 
   'history.byStaffSuffix': '（スタッフによる代理操作）',
   'history.toss.phaseFirst': 'コイントス：{team}が勝ち、{phase}の先攻になりました。',

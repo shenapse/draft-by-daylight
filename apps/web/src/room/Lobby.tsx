@@ -66,7 +66,7 @@ export function Lobby() {
         <details className="rounded-lg border border-border bg-surface p-3">
           <summary className="cursor-pointer text-sm font-semibold">{t('room.rules')}</summary>
           <div className="mt-2 text-sm">
-            <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} />
+            <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} title={view.config.title} />
           </div>
         </details>
       </main>
