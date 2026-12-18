@@ -13,7 +13,7 @@ Each participant chooses English or Japanese independently. A participant can ch
 1. Create a standalone room or start from a reusable ruleset. Choose the Simple preset for alternating bans followed by picks, or Custom for a blank sequence.
 2. Name the room and both teams. Configure the killer pool, set count, maps, draft sequence, start mode and optional timer. Review the preview and resolve validation errors.
 3. Share a dedicated invitation for each team by default. Alternatively, share one participant link and let entrants choose a team. Staff always use a separate private link.
-4. Each entrant supplies a display name. A team can have multiple members and one active captain. Members explicitly claim the captain role. Captains can transfer it and staff can reassign it.
+4. Each entrant supplies a display name. A team can have multiple members and one active captain. Members explicitly claim the captain role. Captains can transfer it and staff can reassign it. The creator can optionally limit how many members a team may have. A full team accepts nobody else, and lowering the limit removes no one. When a team is limited to one member, whoever joins it becomes its captain automatically. If that member stays disconnected past the captain grace period, a newcomer can join in their place. The absent member leaves the room, and the newcomer becomes captain.
 5. Both captains confirm readiness. Start automatically by default or wait for staff to start, according to the room setting. Staff can start before both captains are ready after a warning, and the override is logged. Editing the rules before the start clears both ready indicators. Lock the rules at the start.
 
 Limit each room to 16 team members plus up to 4 staff. Staff do not count toward the 16. Live access is limited to the two teams and staff. There is no public spectator mode, OBS overlay or in-room chat.
@@ -125,6 +125,7 @@ Synchronize canonical slugs, localized names, aliases, portraits and map assets 
 | Undo | One team action at a time. Can pass random steps, whose results are kept |
 | Captain loss | Claimable after 60 seconds, adjustable from 15 seconds to 5 minutes |
 | Room limit | 16 team members plus up to 4 staff |
+| Team size | Optional limit per team, 1 to 16. A team limited to one member makes that member captain, and a newcomer can replace that member after the grace period |
 | Staff view | Staff never see tentative selections or unrevealed requests |
 | Staff start | Needs both captains ready. Staff can override after a warning, and it is logged |
 | Simple preset | Bans per team, number of sets, alternating or snake order, opening coin toss |
