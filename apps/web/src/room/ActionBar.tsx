@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { otherTeam, type DraftHistoryEntry, type PendingItem, type TeamSlot } from '@pb/core';
+import { actingTeams, otherTeam, type DraftHistoryEntry, type PendingItem, type TeamSlot } from '@pb/core';
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
@@ -22,6 +22,7 @@ export function ActionBar({ selected, clearSelection }: { selected: string | nul
   else if (p) {
     if (p.type === 'select') main = <SelectAction p={p} selected={selected} clearSelection={clearSelection} />;
     else if (p.type === 'rights') main = <RightsAction p={p} />;
+    else if (p.type === 'confirmToss') main = <TossAction p={p} />;
     else main = <ChoiceAction p={p} />;
   }
   return (
@@ -108,6 +109,34 @@ function SelectAction({
       >
         {name ? (isBan ? '✕ ' : '✓ ') : ''}
         {label}
+      </Button>
+    </>
+  );
+}
+
+/** The coin toss result waits for both teams (the reveal card shows who gets what). */
+function TossAction({ p }: { p: Extract<PendingItem, { type: 'confirmToss' }> }) {
+  const t = useT();
+  const m = useRoomModel();
+  const [busy, setBusy] = useState(false);
+  const what = t('room.pending.confirmToss');
+  if (!m.actorTeam) return <Waiting teams={actingTeams(p)} what={what} />;
+  return (
+    <>
+      <span className="text-sm text-muted">{what}</span>
+      <Button
+        size="lg"
+        variant="primary"
+        className="ml-auto max-sm:w-full"
+        data-testid="confirm-toss-bar"
+        busy={busy}
+        onClick={async () => {
+          setBusy(true);
+          await m.send({ type: 'confirmToss', key: p.key, onBehalfOf: m.onBehalfOf });
+          setBusy(false);
+        }}
+      >
+        {t('room.toss.confirm')}
       </Button>
     </>
   );

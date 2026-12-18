@@ -269,11 +269,31 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
       return { ...base, kind: 'side', label: label(t, 'side', p.setIndex), team: p.team, detail: d.teamNames[p.team === 'team1' ? 0 : 1] };
     case 'rights':
       return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: t('room.bothTeams'), block: p.blockId };
+    case 'confirmToss': {
+      // A rights clash toss belongs to its rights block; a phase toss to its phase.
+      const id = p.purpose === 'side' ? undefined : p.key.split(':')[1];
+      return { ...base, kind: 'toss', label: label(t, 'toss'), team: p.winner, detail: d.teamNames[p.winner === 'team1' ? 0 : 1], block: id };
+    }
   }
 }
 
-/** Index of the preview item matching the pending item, or -1. */
+/** Index of the preview item matching the pending item (upcoming items follow it), or -1. */
 function matchPreview(items: PreviewItem[], p: PendingItem): number {
+  if (p.type === 'confirmToss') {
+    const id = p.key.split(':')[1];
+    return items.findIndex((x) => {
+      switch (p.purpose) {
+        case 'phaseFirst':
+        case 'phaseChooser':
+          // A chooser toss is followed by the winner's choice, still upcoming.
+          return x.kind === 'firstToss' && x.blockId === id;
+        case 'rightsClash':
+          return x.kind === 'rights' && x.blockId === id;
+        case 'side':
+          return x.kind === 'sideToss' && x.setIndex === Number(id);
+      }
+    });
+  }
   return items.findIndex((x) => {
     switch (p.type) {
       case 'select':

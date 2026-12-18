@@ -65,7 +65,7 @@ export function DraftScreen() {
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
             <AbandonBanner />
             <UndoBanner />
-            {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && p.type !== 'rights' && p.team !== m.actingFor && (
+            {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && 'team' in p && p.team !== m.actingFor && (
               <p className="text-xs text-muted">
                 {t('room.staff.actForIdle')} <TeamName slot={m.actingFor} names={m.teamNames} />
               </p>
