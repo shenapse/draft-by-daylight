@@ -74,6 +74,9 @@ export function ReviewSection({
         <Item label={t('editor.sec.timer')}>
           {ruleset.timer.defaultSec === null ? t('editor.timer.off') : t('editor.review.timerValue', { n: ruleset.timer.defaultSec })}
         </Item>
+        <Item label={t('editor.room.teamSize')}>
+          {c.maxTeamMembers == null ? t('editor.room.teamSizeOff') : t('editor.review.teamSizeValue', { n: c.maxTeamMembers })}
+        </Item>
         <Item label={t('editor.room.grace')}>{t('editor.review.graceValue', { n: c.captainGraceSec })}</Item>
       </dl>
 

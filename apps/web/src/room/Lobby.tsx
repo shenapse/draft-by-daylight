@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import type { TeamSlot } from '@pb/core';
+import { teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
 import { RoomEditor } from '../editor/RoomEditor';
 import { translateError, useI18n } from '../i18n';
-import { useRoomModel } from './context';
+import { serverTime, useRoomModel } from './context';
 import { RoomHeader, RulesView } from './Header';
 import { ClaimCaptain, MemberList } from './Members';
 import { SetsRow } from './SetsPanel';
 import { LinksPanel } from './StaffPanel';
-import { Button, ConfirmDialog, Dialog, TeamName, teamIdx } from './ui';
+import { Button, ConfirmDialog, Dialog, fmtClock, TeamName, teamIdx, useNow } from './ui';
 
 export function Lobby() {
   const { t } = useI18n();
@@ -79,6 +79,7 @@ function MyStatus() {
   const m = useRoomModel();
   const { view } = m;
   const [busy, setBusy] = useState(false);
+  const now = useNow(500);
   const run = async (cmd: Parameters<typeof m.send>[0]) => {
     setBusy(true);
     await m.send(cmd);
@@ -90,11 +91,31 @@ function MyStatus() {
       <section className="rounded-lg border border-warn/50 bg-surface p-3">
         <h3 className="text-sm font-semibold">{t('room.lobby.chooseTeam')}</h3>
         <div className="mt-2 flex flex-wrap gap-2">
-          {(['team1', 'team2'] as const).map((s) => (
-            <Button key={s} size="lg" variant={s} busy={busy} onClick={() => run({ type: 'chooseTeam', team: s })}>
-              {t('room.lobby.join', { team: m.teamNames[teamIdx(s)] })}
-            </Button>
-          ))}
+          {(['team1', 'team2'] as const).map((s) => {
+            const full = isTeamFull(view, s);
+            const team = m.teamNames[teamIdx(s)];
+            // A full one-member team whose member is away: its seat opens after the reconnect time.
+            const opensAt = full && teamMemberLimit(view.config) === 1 ? view.teams[teamIdx(s)].claimableAt : null;
+            const left = opensAt === null ? 0 : opensAt - serverTime(m, now);
+            const label =
+              opensAt !== null
+                ? left > 0
+                  ? t('room.lobby.takeOverIn', { team, time: fmtClock(left) })
+                  : t('room.lobby.takeOver', { team })
+                : `${t('room.lobby.join', { team })}${full ? ` (${t('room.lobby.teamFull')})` : ''}`;
+            return (
+              <Button
+                key={s}
+                size="lg"
+                variant={s}
+                busy={busy}
+                disabled={full && (opensAt === null || left > 0)}
+                onClick={() => run({ type: 'chooseTeam', team: s })}
+              >
+                {label}
+              </Button>
+            );
+          })}
         </div>
       </section>
     );
@@ -125,13 +146,19 @@ function MyStatus() {
   );
 }
 
+function isTeamFull(view: RoomView, slot: TeamSlot): boolean {
+  const limit = teamMemberLimit(view.config);
+  return limit !== null && view.participants.filter((p) => p.role === 'member' && p.team === slot).length >= limit;
+}
+
 function TeamCard({ slot }: { slot: TeamSlot }) {
   const { t } = useI18n();
   const m = useRoomModel();
   const { view } = m;
   const team = view.teams[teamIdx(slot)];
   const members = view.participants.filter((p) => p.role === 'member' && p.team === slot);
-  const canSwitch = view.config.joinMode === 'open' && view.me.role === 'member' && m.myTeam && m.myTeam !== slot;
+  const limit = teamMemberLimit(view.config);
+  const canSwitch = view.config.joinMode === 'open' && view.me.role === 'member' && m.myTeam && m.myTeam !== slot && !isTeamFull(view, slot);
   return (
     <section
       aria-label={team.name}
@@ -145,7 +172,10 @@ function TeamCard({ slot }: { slot: TeamSlot }) {
           {team.ready ? `✓ ${t('room.ready')}` : `… ${t('room.notReady')}`}
         </span>
       </div>
-      <p className="text-xs text-muted">{t('room.lobby.memberCount', { n: members.length })}</p>
+      <p className="text-xs text-muted">
+        {limit === null ? t('room.lobby.memberCount', { n: members.length }) : t('room.lobby.memberCountMax', { n: members.length, max: limit })}
+        {limit !== null && members.length >= limit && <span className="ml-1.5 font-semibold text-warn">{t('room.lobby.teamFull')}</span>}
+      </p>
       <MemberList members={members} captainId={team.captainId} />
       <ClaimCaptain slot={slot} />
       {canSwitch && (

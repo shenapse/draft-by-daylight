@@ -147,7 +147,9 @@ export function JoinPage() {
               writeStorage(metaKey(roomId), trimmed);
               goRoom();
             } catch (err) {
-              setJoinError(translateError(lang, err instanceof ApiError ? err.code : 'unknown'));
+              const code = err instanceof ApiError ? err.code : 'unknown';
+              // A full one-member team whose member is away but still inside the reconnect time.
+              setJoinError(code === 'grace_not_elapsed' ? t('room.join.seatHeld') : translateError(lang, code));
               setBusy(false);
             }
           }}

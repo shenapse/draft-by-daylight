@@ -1,5 +1,5 @@
 import { ROOM_LIMITS, type RoomConfig } from '@pb/core';
-import { Field, IconLock, NumberInput, Notice, RadioCards, Section, TextInput } from '../../components/ui';
+import { Field, IconLock, NumberInput, Notice, RadioCards, Section, Segmented, TextInput } from '../../components/ui';
 import { useT } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
 import { configIssues } from '../model';
@@ -12,6 +12,7 @@ export function RoomSection() {
   const issues = configIssues(c);
   const has = (f: string) => issues.some((i) => i.field === f);
   const required = t('editor.room.required');
+  const limit = c.maxTeamMembers ?? null;
 
   return (
     <Section id={sectionAnchor('room')} title={t('editor.sec.room')} description={t('editor.room.desc')}>
@@ -111,6 +112,37 @@ export function RoomSection() {
             { value: 'open', label: t('editor.room.joinOpen'), description: t('editor.room.joinOpenDesc') },
           ]}
         />
+
+        <div>
+          <p className="mb-1 text-xs font-medium text-muted">{t('editor.room.teamSize')}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Segmented<'off' | 'on'>
+              label={t('editor.room.teamSize')}
+              value={limit === null ? 'off' : 'on'}
+              onChange={(v) => set({ maxTeamMembers: v === 'off' ? null : 1 })}
+              options={[
+                { value: 'off', label: t('editor.room.teamSizeOff') },
+                { value: 'on', label: t('editor.room.teamSizeOn') },
+              ]}
+            />
+            {limit !== null && (
+              <label className="flex items-center gap-2 text-sm">
+                <NumberInput
+                  aria-label={t('editor.room.teamSizeMax')}
+                  className="w-20"
+                  value={limit}
+                  min={1}
+                  max={ROOM_LIMITS.maxMembers}
+                  onValue={(n) => set({ maxTeamMembers: n })}
+                />
+                <span className="text-muted">{t('editor.unit.membersPerTeam')}</span>
+              </label>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {limit === 1 ? t('editor.room.teamSizeSolo') : t('editor.room.teamSizeHint', { max: ROOM_LIMITS.maxMembers })}
+          </p>
+        </div>
 
         <Field
           label={t('editor.room.grace')}
