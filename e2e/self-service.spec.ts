@@ -181,6 +181,44 @@ test('self-service room: editor → captains → draft → undo → finalize →
     for (const name of [NAME_A, NAME_B, ...NAME_A.split(' '), ...NAME_B.split(' ')]) expect(text).not.toContain(name);
     // Names are not on the page either.
     for (const name of [NAME_A, NAME_B]) await expect(r.getByText(name)).toHaveCount(0);
+
+    // ---- the action history downloads as JSON and CSV, one entry per listed action, without names
+    const rows = await history.getByRole('list').first().locator(':scope > li').count();
+    const jsonDownload = r.waitForEvent('download');
+    await history.getByRole('button', { name: L('en', 'room.history.downloadJson') }).click();
+    const jsonFile = await jsonDownload;
+    expect(jsonFile.suggestedFilename()).toMatch(/\.history\.json$/);
+    const jsonText = readFileSync(await jsonFile.path(), 'utf8');
+    const exported = JSON.parse(jsonText) as {
+      kind: string;
+      version: number;
+      room: string;
+      teams: { team1: string; team2: string };
+      result: string;
+      entries: { n: number; at: string; category: string; type: string; text: string; killer?: string; killerName?: string }[];
+    };
+    expect(exported).toMatchObject({ kind: 'history', version: 1, room: TITLE, teams: { team1: TEAMS[0], team2: TEAMS[1] }, result: expect.stringContaining(href.split('/').pop()!) });
+    expect(exported.entries).toHaveLength(rows);
+    expect(exported.entries.map((e) => e.n)).toEqual(exported.entries.map((_, i) => i + 1));
+    for (const e of exported.entries) {
+      expect(Number.isNaN(Date.parse(e.at))).toBe(false);
+      expect(e.text.length).toBeGreaterThan(0);
+    }
+    const picks = exported.entries.filter((e) => e.type === 'pick');
+    expect(picks.length).toBeGreaterThan(0);
+    for (const p of picks) expect(p).toMatchObject({ category: 'draft', killer: expect.any(String), killerName: expect.any(String) });
+    const csvDownload = r.waitForEvent('download');
+    await history.getByRole('button', { name: L('en', 'room.history.downloadCsv') }).click();
+    const csvFile = await csvDownload;
+    expect(csvFile.suggestedFilename()).toMatch(/\.history\.csv$/);
+    const csvText = readFileSync(await csvFile.path(), 'utf8').replace(/^\uFEFF/, '');
+    const lines = csvText.trimEnd().split('\r\n');
+    expect(lines[0]).toBe('n,time,category,type,team,killer,set,phase,by_staff,description');
+    expect(lines).toHaveLength(rows + 1);
+    for (const name of [NAME_A, NAME_B]) {
+      expect(jsonText).not.toContain(name);
+      expect(csvText).not.toContain(name);
+    }
   } finally {
     await closeAll(people);
   }
