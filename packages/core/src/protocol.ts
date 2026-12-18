@@ -259,6 +259,8 @@ export const CommandSchema = z.discriminatedUnion('type', [
     choice: z.union([z.literal(0), z.literal(1)]),
     onBehalfOf: TeamSlotSchema.optional(),
   }),
+  /** Confirm the pending coin toss result (key: the toss's key, as in the pending item). */
+  z.object({ type: z.literal('confirmToss'), key: z.string().max(80), onBehalfOf: TeamSlotSchema.optional() }),
   z.object({ type: z.literal('requestUndo') }),
   z.object({ type: z.literal('respondUndo'), accept: z.boolean() }),
   z.object({ type: z.literal('cancelUndo') }),

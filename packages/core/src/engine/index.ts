@@ -41,11 +41,13 @@ export { previewRuleset } from './preview';
  * - applyAction: validate and append one action (select / chooseFirst / chooseSide / override).
  *   Pure: returns a new log.
  * - applySubmission: validate and store one private rights request for the pending rights round.
- * - undoLast: remove the last action (undo). Submissions are never removed. null if nothing to undo.
+ * - applyTossConfirm: store one team's confirmation of the pending coin toss result. After each toss
+ *   the draft waits (no timer) until both teams have confirmed it, when the log has tossConfirms.
+ * - undoLast: remove the last action (undo). Submissions and toss confirmations are never removed. null if nothing to undo.
  * - draftViewFor: strip hidden information for a viewer (their team, or null for staff/organizer/result).
  * - timerFor: per-action timer (seconds) for the pending item, or null if none.
  */
-export { drawRandomPlan, replay, applyAction, applySubmission, undoLast, draftViewFor, timerFor } from './run';
+export { drawRandomPlan, replay, applyAction, applySubmission, applyTossConfirm, undoLast, draftViewFor, timerFor } from './run';
 
 export type { DraftAction };
 

@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 import {
   applyAction,
   applySubmission,
+  applyTossConfirm,
   drawRandomPlan,
   replay,
   seededRng,
@@ -16,17 +17,38 @@ import {
 
 export const T0 = 1_000_000;
 
-/** A running draft driven like the room does: every change goes through applyAction/applySubmission. */
+/**
+ * A running draft driven like the room does: every change goes through applyAction/applySubmission/
+ * applyTossConfirm. With `autoConfirm` (the default) both teams confirm each coin toss as soon as it
+ * appears, at the time of what caused it, so tests about other things need not.
+ */
 export class Draft {
-  log: DraftLog = { actions: [], submissions: {} };
+  log: DraftLog = { actions: [], submissions: {}, tossConfirms: {} };
   state: DraftState;
   clock = T0;
 
   constructor(
     readonly r: Ruleset,
     readonly plan: RandomPlan = drawRandomPlan(r, seededRng(1)),
+    readonly autoConfirm = true,
   ) {
     this.state = replay(r, plan, this.log, T0);
+    this.settle();
+  }
+
+  private settle(): void {
+    while (this.autoConfirm && this.state.pending?.type === 'confirmToss') {
+      for (const t of ['team1', 'team2'] as const) if (!this.state.pending.confirmed[t]) this.confirm(t, false, this.clock);
+    }
+  }
+
+  /** One team confirms the pending coin toss; throws on error. */
+  confirm(team: TeamSlot, byStaff = false, at = this.tick()): DraftState {
+    const res = applyTossConfirm(this.r, this.plan, this.log, T0, team, { byStaff, at });
+    if (!res.ok) throw new Error(`confirmation failed: ${res.error}`);
+    this.log = res.log;
+    this.state = res.state;
+    return this.state;
   }
 
   tick(): number {
@@ -41,11 +63,12 @@ export class Draft {
   /** Apply; throws on error. */
   act(action: DraftAction, team?: TeamSlot | null, byStaff = false): DraftState {
     const p = this.state.pending;
-    const t = team === undefined ? (p && p.type !== 'rights' ? p.team : null) : team;
+    const t = team === undefined ? (p && p.type !== 'rights' && p.type !== 'confirmToss' ? p.team : null) : team;
     const res = applyAction(this.r, this.plan, this.log, T0, this.record(action, t, byStaff));
     if (!res.ok) throw new Error(`action failed: ${res.error} ${JSON.stringify(action)} pending=${JSON.stringify(p)}`);
     this.log = res.log;
     this.state = res.state;
+    this.settle();
     return this.state;
   }
 
@@ -58,6 +81,7 @@ export class Draft {
     if (!res.ok) throw new Error(`submission failed: ${res.error}`);
     this.log = res.log;
     this.state = res.state;
+    this.settle();
     return this.state;
   }
 

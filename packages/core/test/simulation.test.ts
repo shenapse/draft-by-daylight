@@ -71,7 +71,7 @@ function checkInvariants(r: Ruleset, s: DraftState, log?: DraftLog) {
 /** Play with random legal moves, random undos (validated against a state stack) and final overrides. */
 function play(r: Ruleset, seed: number): DraftState {
   const rng = seededRng(seed);
-  const d = new Draft(r, drawRandomPlan(r, seededRng(seed + 100_000)));
+  const d = new Draft(r, drawRandomPlan(r, seededRng(seed + 100_000)), false);
   const team = (): TeamSlot => (rng() < 0.5 ? 'team1' : 'team2');
   const states: DraftState[] = [d.state]; // state after i actions
   let undos = 0;
@@ -90,6 +90,12 @@ function play(r: Ruleset, seed: number): DraftState {
       continue;
     }
     const p = d.state.pending!;
+    if (p.type === 'confirmToss') {
+      // Like submissions, confirmations are never undone: they update the current state.
+      d.confirm(!p.confirmed.team1 && (p.confirmed.team2 || rng() < 0.5) ? 'team1' : 'team2');
+      states[states.length - 1] = d.state;
+      continue;
+    }
     if (p.type === 'rights') {
       const t: TeamSlot = !p.submitted.team1 && (p.submitted.team2 || rng() < 0.5) ? 'team1' : 'team2';
       d.submit(t, rng() < 0.5 ? 0 : 1);
