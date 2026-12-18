@@ -1,0 +1,94 @@
+// Everything the room UI derives from one RoomView, shared through context.
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { indexRoster, pendingKey, type RosterIndex, type RoomView, type TeamSlot } from '@pb/core';
+import { useI18n } from '../i18n';
+import type { DescribeCtx } from './describe';
+import type { ConnStatus, SendFn } from './useRoom';
+
+export interface RoomModel {
+  view: RoomView;
+  send: SendFn;
+  status: ConnStatus;
+  clockOffset: number;
+  roster: RosterIndex;
+  d: DescribeCtx;
+  teamNames: [string, string];
+  isStaff: boolean;
+  isOrganizer: boolean;
+  /** Staff or organizer with powers right now (organizer only in the lobby). */
+  canManage: boolean;
+  myTeam: TeamSlot | null;
+  isCaptain: boolean;
+  /** Staff: the team they act for (explicit toggle). */
+  actingFor: TeamSlot | null;
+  setActingFor: (t: TeamSlot | null) => void;
+  /** The team this viewer can act for on the pending item right now, or null. */
+  actorTeam: TeamSlot | null;
+  /** onBehalfOf to attach to act/submitRight (staff only). */
+  onBehalfOf: TeamSlot | undefined;
+  pKey: string;
+}
+
+const Ctx = createContext<RoomModel | null>(null);
+
+export function RoomProvider({
+  view,
+  send,
+  status,
+  clockOffset,
+  children,
+}: {
+  view: RoomView;
+  send: SendFn;
+  status: ConnStatus;
+  clockOffset: number;
+  children: ReactNode;
+}) {
+  const { t, lang } = useI18n();
+  const [actingFor, setActingFor] = useState<TeamSlot | null>(null);
+  const roster = useMemo(() => indexRoster(view.roster), [view.roster]);
+  const teamNames = useMemo<[string, string]>(() => [view.teams[0].name, view.teams[1].name], [view.teams]);
+  const model = useMemo<RoomModel>(() => {
+    const me = view.me;
+    const isStaff = me.role === 'staff';
+    const isOrganizer = me.role === 'organizer';
+    const p = view.draft?.pending ?? null;
+    let actorTeam: TeamSlot | null = null;
+    if (view.status === 'drafting' && p && !view.paused) {
+      if (p.type === 'rights') {
+        if (me.isCaptain && me.team && !p.submitted[me.team]) actorTeam = me.team;
+        else if (isStaff && actingFor && !p.submitted[actingFor]) actorTeam = actingFor;
+      } else if (me.isCaptain && me.team === p.team) actorTeam = me.team;
+      else if (isStaff && actingFor === p.team) actorTeam = actingFor;
+    }
+    return {
+      view,
+      send,
+      status,
+      clockOffset,
+      roster,
+      teamNames,
+      d: { t, lang, ruleset: view.ruleset, roster, teamNames, includeNames: true },
+      isStaff,
+      isOrganizer,
+      canManage: isStaff || (isOrganizer && view.status === 'lobby'),
+      myTeam: me.team,
+      isCaptain: me.isCaptain,
+      actingFor: isStaff ? actingFor : null,
+      setActingFor,
+      actorTeam,
+      onBehalfOf: isStaff && actorTeam ? actorTeam : undefined,
+      pKey: pendingKey(p),
+    };
+  }, [view, send, status, clockOffset, roster, teamNames, t, lang, actingFor]);
+  return <Ctx.Provider value={model}>{children}</Ctx.Provider>;
+}
+
+export function useRoomModel(): RoomModel {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('RoomProvider missing');
+  return c;
+}
+
+/** Server time now (re-rendered by the caller's clock). */
+export const serverTime = (m: Pick<RoomModel, 'clockOffset'>, now: number) => now + m.clockOffset;

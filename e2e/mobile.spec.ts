@@ -1,0 +1,116 @@
+// Phone viewport (the `mobile` project): a captain can request, select and confirm, and staff
+// controls are reachable through the drawer.
+import { devices, expect, test } from '@playwright/test';
+import {
+  availableTiles,
+  claimCaptain,
+  closeAll,
+  confirmSelect,
+  createRoom,
+  expectNoHorizontalOverflow,
+  expectNoRawKeys,
+  expectStatus,
+  joinAs,
+  L,
+  remaining,
+  revision,
+  setReady,
+  step,
+  submitRight,
+  sync,
+  turnOf,
+  chooseTeam,
+  type Person,
+} from './helpers';
+
+const phone = devices['Pixel 7'];
+
+test('phone: captain selects and confirms; staff controls reachable', async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  const room = await createRoom(request, { title: 'E2E mobile', mode: 'staffed', startMode: 'auto' });
+  const people: Person[] = [];
+  try {
+    const opts = { context: { ...phone } };
+    const staff = await joinAs(browser, room.links.manage, 'Stella', opts);
+    const a = await joinAs(browser, room.links.team1!, 'Aki', opts);
+    const b = await joinAs(browser, room.links.team2!, 'ベン', { ...opts, lang: 'ja' });
+    people.push(staff, a, b);
+    expect(a.page.viewportSize()!.width).toBeLessThan(500);
+    await claimCaptain(a);
+    await claimCaptain(b);
+    await setReady(a);
+    await setReady(b);
+    const all = [staff, a, b];
+    await expectStatus(all, 'drafting');
+    for (const p of all) {
+      await expectNoHorizontalOverflow(p.page, p.name);
+      await expectNoRawKeys(p.page);
+    }
+
+    // ---- rights through the bottom action bar
+    await submitRight(a, 0);
+    await submitRight(b, 1);
+    await sync(all);
+    // Alpha holds "choose who bans first" and picks itself.
+    await chooseTeam(a, 0);
+    await sync(all);
+    await expect.poll(() => turnOf(a)).toBe('select');
+
+    // ---- select a killer by tapping, then confirm from the fixed action bar
+    const rev = await revision(a);
+    const tile = availableTiles(a).first();
+    await tile.tap();
+    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(confirmSelect(a)).toBeInViewport();
+    await expect(confirmSelect(a)).toBeEnabled();
+    await confirmSelect(a).tap();
+    await expect.poll(() => revision(a)).toBeGreaterThan(rev);
+    for (const p of all) await expect(remaining(p, 14)).toBeVisible();
+    await expectNoHorizontalOverflow(a.page, 'after ban');
+
+    // ---- staff controls in the drawer: pause / resume, act for a team, participants
+    const sp = staff.page;
+    const openDrawer = sp.getByRole('button', { name: `⚙ ${L('en', 'room.staff.open')}` });
+    await expect(openDrawer).toBeInViewport();
+    await openDrawer.tap();
+    const drawer = sp.getByRole('dialog', { name: L('en', 'room.staff.title') });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: `⏸ ${L('en', 'room.staff.pause')}` }).tap();
+    await expect(b.page.getByText(L('ja', 'room.pausedByStaff'))).toBeVisible();
+    await expect(confirmSelect(b)).toHaveCount(0);
+    await drawer.getByRole('button', { name: `▶ ${L('en', 'room.staff.resume')}` }).tap();
+    await expect(b.page.getByText(L('ja', 'room.pausedByStaff'))).toHaveCount(0);
+    await expect(confirmSelect(b)).toBeVisible();
+
+    // Act for Bravo from the drawer, then ban on its behalf.
+    await drawer.getByRole('radiogroup', { name: L('en', 'room.staff.actFor') }).getByRole('radio', { name: 'Bravo' }).tap();
+    await drawer.getByRole('button', { name: L('en', 'btn.close') }).tap();
+    await expect(drawer).toHaveCount(0);
+    await sync(all);
+    await expect.poll(() => turnOf(staff)).toBe('select');
+    await expect(sp.getByRole('status').filter({ hasText: L('en', 'room.actingFor', { team: 'Bravo' }) })).toBeVisible();
+    const srev = await revision(staff);
+    await availableTiles(staff).first().tap();
+    await expect(confirmSelect(staff)).toBeInViewport();
+    await confirmSelect(staff).tap();
+    await expect.poll(() => revision(staff)).toBeGreaterThan(srev);
+    for (const p of all) await expect(remaining(p, 13)).toBeVisible();
+
+    // Participants dialog from the drawer.
+    await openDrawer.tap();
+    await drawer.getByRole('button', { name: L('en', 'room.staff.participants'), exact: true }).tap();
+    const peopleDlg = sp.getByRole('dialog', { name: L('en', 'room.staff.participants') });
+    await expect(peopleDlg.getByText('Aki', { exact: true })).toBeInViewport();
+    await peopleDlg.getByRole('button', { name: L('en', 'btn.close') }).tap();
+    await expect(peopleDlg).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: `⟲ ${L('en', 'room.staff.restart')}` })).toBeVisible();
+    await drawer.getByRole('button', { name: L('en', 'btn.close') }).tap();
+
+    // The captains carry on.
+    await drawer.waitFor({ state: 'detached' });
+    await step([a, b]);
+    for (const p of all) await expect(remaining(p, 12)).toBeVisible();
+  } finally {
+    await closeAll(people);
+  }
+});

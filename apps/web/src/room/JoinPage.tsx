@@ -1,0 +1,190 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { ROOM_LIMITS, type LinkInfo } from '@pb/core';
+import { LangSwitch } from '../components/LangSwitch';
+import { translateError, useI18n } from '../i18n';
+import { api, ApiError } from '../lib/api';
+import { useHashSecret } from '../lib/hashAuth';
+import { loadSession, saveSession } from '../lib/session';
+import { Notice } from './RoomPage';
+import { Button, TeamName } from './ui';
+
+const NAME_KEY = 'pb.displayName';
+const metaKey = (roomId: string) => `pb.sessionMeta.${roomId}`;
+
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writeStorage(key: string, v: string) {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** /r/:roomId/join#t=… — what the link is, a display name, then the room. */
+export function JoinPage() {
+  const { roomId = '' } = useParams();
+  const { t, lang } = useI18n();
+  const navigate = useNavigate();
+  // Follows fragment changes: a new link pasted into this tab differs only after '#'.
+  const token = useHashSecret();
+  const [info, setInfo] = useState<LinkInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState(() => readStorage(NAME_KEY) ?? '');
+  const [busy, setBusy] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const existing = loadSession(roomId);
+  const existingName = readStorage(metaKey(roomId));
+  const [forceNew, setForceNew] = useState(false);
+
+  useEffect(() => {
+    if (!token) return;
+    let off = false;
+    setInfo(null);
+    setError(null);
+    setJoinError(null);
+    api
+      .linkInfo(roomId, token)
+      .then((i) => !off && setInfo(i))
+      .catch((e: unknown) => !off && setError(e instanceof ApiError ? e.code : 'unknown'));
+    return () => {
+      off = true;
+    };
+  }, [roomId, token]);
+
+  useEffect(() => {
+    document.title = `${info?.roomTitle ?? t('room.join.title')} — ${t('app.name')}`;
+  }, [info, t]);
+
+  const goRoom = () => navigate(`/r/${encodeURIComponent(roomId)}`, { replace: true });
+
+  if (!token) {
+    if (existing)
+      return (
+        <Notice title={t('room.join.continueTitle')} body={existingName ? t('room.join.continueAs', { name: existingName }) : undefined}>
+          <Button variant="primary" size="lg" onClick={goRoom}>
+            {t('room.join.continue')}
+          </Button>
+        </Notice>
+      );
+    return <Notice title={t('room.join.noToken.title')} body={t('room.join.noToken.body')} />;
+  }
+  if (error) {
+    const title =
+      error === 'expired' ? t('room.expired.title') : error === 'not_found' ? t('room.join.notFound') : error === 'unauthorized' ? t('room.join.invalid') : t('room.join.failed');
+    const body = error === 'unauthorized' ? t('room.join.invalidBody') : error === 'expired' ? t('room.expired.body') : translateError(lang, error);
+    return <Notice title={title} body={body} />;
+  }
+  if (!info) return <Notice title={t('room.loading')} />;
+
+  const kindText =
+    info.kind === 'team1' || info.kind === 'team2'
+      ? null
+      : info.kind === 'open'
+        ? t('room.join.kind.open')
+        : info.mode === 'staffed'
+          ? t('room.join.kind.staff')
+          : t('room.join.kind.setup');
+  const trimmed = name.trim();
+  // A finalized or abandoned room takes no newcomers: only those who already joined may look in.
+  const closed = info.status === 'finalized' || info.status === 'abandoned';
+
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-muted">{t('app.name')}</span>
+        <LangSwitch />
+      </div>
+      <div className="space-y-1">
+        <p className="text-xs text-muted">{t('room.join.title')}</p>
+        <h1 className="text-2xl font-semibold">{info.roomTitle}</h1>
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <TeamName slot="team1" names={info.teamNames} />
+          <span className="text-muted">vs</span>
+          <TeamName slot="team2" names={info.teamNames} />
+        </p>
+      </div>
+      <div className="rounded-lg border border-border bg-surface p-3 text-sm">
+        {info.kind === 'team1' || info.kind === 'team2' ? (
+          <p className="flex flex-wrap items-center gap-1">
+            {t('room.join.kind.teamPre')} <TeamName slot={info.kind} names={info.teamNames} /> {t('room.join.kind.teamPost')}
+          </p>
+        ) : (
+          <p>{kindText}</p>
+        )}
+        <p className="mt-1 text-muted">{t(info.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}</p>
+        {info.status !== 'lobby' && <p className="mt-1 text-warn">{t(`room.join.status.${info.status}`)}</p>}
+      </div>
+
+      {existing && !forceNew ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
+          <p className="text-sm">{existingName ? t('room.join.continueAs', { name: existingName }) : t('room.join.continueTitle')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="lg" onClick={goRoom}>
+              {t('room.join.continue')}
+            </Button>
+            {!closed && (
+              <Button size="lg" onClick={() => setForceNew(true)}>
+                {t('room.join.asNew')}
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : closed ? (
+        <p className="text-sm text-muted" data-testid="join-closed">
+          {t('room.join.closed')}
+        </p>
+      ) : (
+        <form
+          className="space-y-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!trimmed) return;
+            setBusy(true);
+            setJoinError(null);
+            try {
+              const r = await api.join(roomId, { token, name: trimmed });
+              saveSession(roomId, { participantId: r.participantId, session: r.session });
+              writeStorage(NAME_KEY, trimmed);
+              writeStorage(metaKey(roomId), trimmed);
+              goRoom();
+            } catch (err) {
+              const code = err instanceof ApiError ? err.code : 'unknown';
+              // A full one-member team whose member is away but still inside the reconnect time.
+              setJoinError(code === 'grace_not_elapsed' ? t('room.join.seatHeld') : translateError(lang, code));
+              setBusy(false);
+            }
+          }}
+        >
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">{t('room.join.name')}</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={ROOM_LIMITS.displayNameMax}
+              autoFocus
+              autoComplete="nickname"
+              required
+              className="h-11 w-full rounded-md border border-border-strong bg-bg px-3 text-base"
+            />
+            <span className="block text-xs text-muted">{t('room.join.nameHelp')}</span>
+          </label>
+          {joinError && (
+            <p role="alert" className="text-sm text-ban">
+              {joinError}
+            </p>
+          )}
+          <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy} disabled={!trimmed}>
+            {t('room.join.submit')}
+          </Button>
+        </form>
+      )}
+    </main>
+  );
+}

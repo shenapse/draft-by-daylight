@@ -1,0 +1,182 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { LangSwitch } from '../components/LangSwitch';
+import { IconDownload, downloadText, fileSlug } from '../components/ui';
+import { rulesetFileJson } from '../editor/storage';
+import { useT } from '../i18n';
+import { useRoomModel } from './context';
+import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, type DescribeCtx } from './describe';
+import { historyCsv, historyJson } from './historyExport';
+import { Button, Drawer, Portrait, TeamName } from './ui';
+import type { ConnStatus } from './useRoom';
+import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
+import { sortByLocalName } from '@pb/core';
+
+export function ConnPill({ status }: { status: ConnStatus }) {
+  const t = useT();
+  const ok = status === 'open';
+  return (
+    <span
+      role="status"
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
+        ok ? 'border-pick/40 text-pick' : 'border-warn/50 text-warn'
+      }`}
+    >
+      <span aria-hidden className={`size-2 rounded-full ${ok ? 'bg-pick' : 'animate-pulse bg-warn'}`} />
+      {t(ok ? 'room.conn.open' : status === 'connecting' ? 'room.conn.connecting' : 'room.conn.reconnecting')}
+    </span>
+  );
+}
+
+export function RoomHeader() {
+  const m = useRoomModel();
+  const t = useT();
+  const { view } = m;
+  const [panel, setPanel] = useState<'history' | 'rules' | null>(null);
+  const meRole =
+    m.isStaff ? t('room.role.staff') : m.isOrganizer ? t('room.role.organizer') : m.myTeam ? (m.isCaptain ? t('room.role.captain') : t('room.role.member')) : t('room.role.noTeam');
+  return (
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-1.5">
+      <Link to="/" className="text-xs font-semibold text-muted hover:text-fg">
+        {t('app.name')}
+      </Link>
+      <h1 className="min-w-0 flex-1 truncate text-sm font-semibold sm:flex-none">{view.config.title}</h1>
+      <span
+        className="hidden rounded border border-border px-1.5 py-0.5 text-[11px] text-muted sm:inline"
+        title={t(view.config.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}
+      >
+        {t(view.config.mode === 'staffed' ? 'room.mode.staffed' : 'room.mode.selfService')}
+      </span>
+      <ConnPill status={m.status} />
+      <div className="ml-auto flex items-center gap-2">
+        <span className="hidden max-w-[16rem] truncate text-xs text-muted md:inline">
+          {t('room.me', { name: view.me.name, role: meRole })}
+          {m.myTeam && (
+            <>
+              {' · '}
+              <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" />
+            </>
+          )}
+        </span>
+        <Button size="sm" variant="ghost" onClick={() => setPanel('history')}>
+          {t('room.history')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setPanel('rules')}>
+          {t('room.rules')}
+        </Button>
+        <LangSwitch />
+      </div>
+      <Drawer open={panel === 'history'} onClose={() => setPanel(null)} title={t('room.history')}>
+        <div className="space-y-4">
+          <HistoryList d={m.d} history={view.history} />
+          {view.history.length > 0 && (
+            <div className="border-t border-border pt-3">
+              <HistoryDownload d={m.d} history={view.history} room={view.config.title} />
+            </div>
+          )}
+        </div>
+      </Drawer>
+      <Drawer open={panel === 'rules'} onClose={() => setPanel(null)} title={t('room.rules')}>
+        <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} title={view.config.title} />
+      </Drawer>
+    </header>
+  );
+}
+
+export function HistoryList({ d, history }: { d: DescribeCtx; history: readonly RoomHistoryEntry[] }) {
+  const t = d.t;
+  if (!history.length) return <p className="text-muted">{t('room.history.empty')}</p>;
+  return (
+    <ol className="space-y-1.5">
+      {history.map((h, i) => (
+        <li key={i} className="flex gap-2">
+          <time className="shrink-0 font-mono text-xs leading-5 text-faint">{fmtTime(d.lang, h.at)}</time>
+          <span className={h.type === 'draft' ? '' : 'text-muted italic'}>{describeHistory(d, h)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Buttons to save the history as JSON or CSV, named after the room. */
+export function HistoryDownload({
+  d,
+  history,
+  room,
+  resultUrl,
+}: {
+  d: DescribeCtx;
+  history: readonly RoomHistoryEntry[];
+  room: string;
+  resultUrl?: string;
+}) {
+  const t = d.t;
+  if (!history.length) return null;
+  const base = `${fileSlug(room, 'draft')}.history`;
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => downloadText(`${base}.json`, historyJson(d, history, { room, resultUrl }))}>
+          <IconDownload className="size-3.5" />
+          {t('room.history.downloadJson')}
+        </Button>
+        {/* The byte order mark lets spreadsheet apps read Japanese names as UTF-8. */}
+        <Button size="sm" onClick={() => downloadText(`${base}.csv`, `\uFEFF${historyCsv(d, history)}`, 'text/csv;charset=utf-8')}>
+          <IconDownload className="size-3.5" />
+          {t('room.history.downloadCsv')}
+        </Button>
+      </div>
+      <p className="mt-1 text-xs text-faint">{t('room.history.downloadHint')}</p>
+    </div>
+  );
+}
+
+/** Download the ruleset as the editor's ruleset JSON file, named after the ruleset or else the room. */
+function downloadRuleset(ruleset: Ruleset, title: string) {
+  const name = ruleset.name.trim() || title;
+  downloadText(`${fileSlug(name, 'ruleset')}.ruleset.json`, rulesetFileJson({ ...ruleset, name }));
+}
+
+export function RulesView({ d, ruleset, roster, title }: { d: DescribeCtx; ruleset: Ruleset; roster: RosterIndex; title: string }) {
+  const t = d.t;
+  const killers = sortByLocalName(
+    ruleset.pool.map((slug) => roster.killer(slug) ?? { id: slug, name: slug, aliases: [], portrait: null }),
+    d.lang,
+  );
+  return (
+    <div className="space-y-4">
+      <dl className="space-y-2">
+        {rulesetSummary(d).map((l, i) => (
+          <div key={i}>
+            <dt className="text-xs font-semibold text-muted">{l.title}</dt>
+            <dd>{l.text}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <h3 className="mb-1 text-xs font-semibold text-muted">{t('room.rules.poolList')}</h3>
+        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+          {killers.map((k) => {
+            const map = mapName(d, ruleset.killerMaps[k.id] ?? null);
+            return (
+              <li key={k.id} className="flex items-center gap-2">
+                <Portrait roster={roster} slug={k.id} lang={d.lang} className="size-6" />
+                <span className="min-w-0">
+                  <span className="block truncate">{killerName(d, k.id)}</span>
+                  {map && <span className="block truncate text-xs text-muted">{map}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className="border-t border-border pt-3">
+        <Button size="sm" onClick={() => downloadRuleset(ruleset, title)}>
+          <IconDownload className="size-3.5" />
+          {t('room.rules.download')}
+        </Button>
+        <p className="mt-1 text-xs text-faint">{t('room.rules.downloadHint')}</p>
+      </div>
+    </div>
+  );
+}
