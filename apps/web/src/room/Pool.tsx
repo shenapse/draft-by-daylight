@@ -109,7 +109,7 @@ export function KillerPool({
                 }`}
               >
                 <Portrait roster={m.roster} slug={k.id} lang={d.lang} className={`aspect-square w-full max-w-16 text-base ${unavailable ? 'grayscale' : ''}`} />
-                <span className={`line-clamp-2 min-h-[2lh] text-[11px] leading-tight ${unavailable && st.s === 'banned' ? 'line-through decoration-ban' : ''}`}>
+                <span className="line-clamp-2 min-h-[2lh] text-[11px] leading-tight">
                   {name}
                 </span>
                 {st.s !== 'available' && (

@@ -62,7 +62,7 @@ export function TeamPanel({ slot, className = '' }: { slot: TeamSlot; className?
                 {bans.map((b) => (
                   <li key={b.killer} className="flex min-w-0 items-center gap-1 rounded bg-surface-2 p-0.5 pr-1 text-xs">
                     <Portrait roster={m.roster} slug={b.killer} lang={d.lang} className="size-6 opacity-70 grayscale" />
-                    <span className="truncate text-muted line-through decoration-ban/70">{killerName(d, b.killer)}</span>
+                    <span className="truncate text-muted">{killerName(d, b.killer)}</span>
                   </li>
                 ))}
               </ul>
