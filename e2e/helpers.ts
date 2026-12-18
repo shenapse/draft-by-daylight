@@ -5,6 +5,7 @@ import { expect, type APIRequestContext, type Browser, type BrowserContext, type
 import { commonEn, commonJa } from '../apps/web/src/i18n/common';
 import { editorEn, editorJa } from '../apps/web/src/i18n/editor';
 import { roomEn, roomJa } from '../apps/web/src/i18n/room';
+import { savedEn, savedJa } from '../apps/web/src/i18n/saved';
 import { communityCupGroup } from '../packages/core/src/fixtures';
 
 export { communityCupGroup };
@@ -12,8 +13,8 @@ export { communityCupGroup };
 // ----------------------------------------------------------------------------- i18n
 
 export type Lang = 'en' | 'ja';
-const en = { ...commonEn, ...editorEn, ...roomEn };
-const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa };
+const en = { ...commonEn, ...editorEn, ...roomEn, ...savedEn };
+const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa, ...savedJa };
 const DICTS: Record<Lang, Record<keyof typeof en, string>> = { en, ja };
 export type Key = keyof typeof en;
 
@@ -36,7 +37,7 @@ export function Lre(lang: Lang, key: Key, vars: Record<string, string> = {}, fla
 /** Every key prefix the app uses ("room", "editor", "err", …). */
 const KEY_PREFIXES = [...new Set(Object.keys(en).map((k) => k.split('.')[0]!))];
 /** Visible text that looks like an untranslated key, e.g. "room.claim" or "err.unknown". */
-export const RAW_KEY_RE = new RegExp(`\\b(?:${[...new Set(['room', 'editor', 'history', 'result', 'err', ...KEY_PREFIXES])].join('|')})\\.[a-zA-Z]`);
+export const RAW_KEY_RE = new RegExp(`\\b(?:${[...new Set(['room', 'editor', 'history', 'result', 'err', 'saved', ...KEY_PREFIXES])].join('|')})\\.[a-zA-Z]`);
 
 export async function expectNoRawKeys(page: Page): Promise<void> {
   const text = await page.evaluate(() => document.body.innerText);
