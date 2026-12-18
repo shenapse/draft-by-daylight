@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/shenapse/dbd-assets",
-  "commit": "554aafcbaf21cbfe116fdd8d4b744319b0c111b5",
+  "commit": "2b863eef590d75ab979463cffd94260728cfe738",
   "killers": [
     {
       "id": "the-animatronic",
@@ -11,7 +11,8 @@
         "William",
         "Afton"
       ],
-      "portrait": "/roster/k-the-animatronic.9f0fe2c9.webp"
+      "portrait": "/roster/k-the-animatronic.9f0fe2c9.webp",
+      "icon": "/roster/ki-the-animatronic.daeb5466.webp"
     },
     {
       "id": "the-artist",
@@ -21,7 +22,8 @@
         "Carmina",
         "Caw"
       ],
-      "portrait": "/roster/k-the-artist.e7f5a0fb.webp"
+      "portrait": "/roster/k-the-artist.e7f5a0fb.webp",
+      "icon": "/roster/ki-the-artist.62b6285b.webp"
     },
     {
       "id": "the-blight",
@@ -30,7 +32,8 @@
       "aliases": [
         "Talbot"
       ],
-      "portrait": "/roster/k-the-blight.0c362d68.webp"
+      "portrait": "/roster/k-the-blight.0c362d68.webp",
+      "icon": "/roster/ki-the-blight.c8debf26.webp"
     },
     {
       "id": "the-cannibal",
@@ -39,7 +42,8 @@
       "aliases": [
         "Bubba"
       ],
-      "portrait": "/roster/k-the-cannibal.6f67f7cc.webp"
+      "portrait": "/roster/k-the-cannibal.6f67f7cc.webp",
+      "icon": "/roster/ki-the-cannibal.a86065e7.webp"
     },
     {
       "id": "the-cenobite",
@@ -48,7 +52,8 @@
       "aliases": [
         "Pinhead"
       ],
-      "portrait": "/roster/k-the-cenobite.2d65da39.webp"
+      "portrait": "/roster/k-the-cenobite.2d65da39.webp",
+      "icon": "/roster/ki-the-cenobite.4e110ddc.webp"
     },
     {
       "id": "the-clown",
@@ -58,7 +63,8 @@
         "Kenneth",
         "Jeffrey"
       ],
-      "portrait": "/roster/k-the-clown.4eb95ba8.webp"
+      "portrait": "/roster/k-the-clown.4eb95ba8.webp",
+      "icon": "/roster/ki-the-clown.3c740e28.webp"
     },
     {
       "id": "the-dark-lord",
@@ -67,7 +73,8 @@
       "aliases": [
         "Dracula"
       ],
-      "portrait": "/roster/k-the-dark-lord.2be9c2a8.webp"
+      "portrait": "/roster/k-the-dark-lord.2be9c2a8.webp",
+      "icon": "/roster/ki-the-dark-lord.f901544c.webp"
     },
     {
       "id": "the-deathslinger",
@@ -76,7 +83,8 @@
       "aliases": [
         "Caleb"
       ],
-      "portrait": "/roster/k-the-deathslinger.a9f408e0.webp"
+      "portrait": "/roster/k-the-deathslinger.a9f408e0.webp",
+      "icon": "/roster/ki-the-deathslinger.011ff03d.webp"
     },
     {
       "id": "the-demogorgon",
@@ -85,7 +93,8 @@
       "aliases": [
         "Demo"
       ],
-      "portrait": "/roster/k-the-demogorgon.b6c0bb6a.webp"
+      "portrait": "/roster/k-the-demogorgon.b6c0bb6a.webp",
+      "icon": "/roster/ki-the-demogorgon.d81127d6.webp"
     },
     {
       "id": "the-doctor",
@@ -94,7 +103,8 @@
       "aliases": [
         "Herman"
       ],
-      "portrait": "/roster/k-the-doctor.6494dece.webp"
+      "portrait": "/roster/k-the-doctor.6494dece.webp",
+      "icon": "/roster/ki-the-doctor.83a01796.webp"
     },
     {
       "id": "the-dredge",
@@ -104,7 +114,8 @@
         "Gregory",
         "Greg"
       ],
-      "portrait": "/roster/k-the-dredge.e839cf9e.webp"
+      "portrait": "/roster/k-the-dredge.e839cf9e.webp",
+      "icon": "/roster/ki-the-dredge.3ece4f80.webp"
     },
     {
       "id": "the-executioner",
@@ -113,7 +124,8 @@
       "aliases": [
         "Pyramid Head"
       ],
-      "portrait": "/roster/k-the-executioner.7acc10a9.webp"
+      "portrait": "/roster/k-the-executioner.7acc10a9.webp",
+      "icon": "/roster/ki-the-executioner.32727850.webp"
     },
     {
       "id": "the-first",
@@ -125,7 +137,8 @@
         "001",
         "Mr. Whatsit"
       ],
-      "portrait": "/roster/k-the-first.19f14f4d.webp"
+      "portrait": "/roster/k-the-first.19f14f4d.webp",
+      "icon": "/roster/ki-the-first.2571127e.webp"
     },
     {
       "id": "the-ghost-face",
@@ -135,7 +148,8 @@
         "Danny",
         "GF"
       ],
-      "portrait": "/roster/k-the-ghost-face.ab0a4c2b.webp"
+      "portrait": "/roster/k-the-ghost-face.ab0a4c2b.webp",
+      "icon": "/roster/ki-the-ghost-face.824fb05d.webp"
     },
     {
       "id": "the-ghoul",
@@ -145,7 +159,8 @@
         "Ken",
         "Kaneki"
       ],
-      "portrait": "/roster/k-the-ghoul.ef727a49.webp"
+      "portrait": "/roster/k-the-ghoul.ef727a49.webp",
+      "icon": "/roster/ki-the-ghoul.6aa55497.webp"
     },
     {
       "id": "the-good-guy",
@@ -156,7 +171,8 @@
         "Doll",
         "Charles"
       ],
-      "portrait": "/roster/k-the-good-guy.142278d6.webp"
+      "portrait": "/roster/k-the-good-guy.142278d6.webp",
+      "icon": "/roster/ki-the-good-guy.55e80e3f.webp"
     },
     {
       "id": "the-hag",
@@ -165,7 +181,8 @@
       "aliases": [
         "Lisa"
       ],
-      "portrait": "/roster/k-the-hag.52143ab8.webp"
+      "portrait": "/roster/k-the-hag.52143ab8.webp",
+      "icon": "/roster/ki-the-hag.db32bae1.webp"
     },
     {
       "id": "the-hillbilly",
@@ -174,7 +191,8 @@
       "aliases": [
         "Max"
       ],
-      "portrait": "/roster/k-the-hillbilly.a01d0101.webp"
+      "portrait": "/roster/k-the-hillbilly.a01d0101.webp",
+      "icon": "/roster/ki-the-hillbilly.c516ec1d.webp"
     },
     {
       "id": "the-houndmaster",
@@ -184,7 +202,8 @@
         "HM",
         "Portia"
       ],
-      "portrait": "/roster/k-the-houndmaster.3c897c8a.webp"
+      "portrait": "/roster/k-the-houndmaster.3c897c8a.webp",
+      "icon": "/roster/ki-the-houndmaster.802fbb0a.webp"
     },
     {
       "id": "the-huntress",
@@ -193,14 +212,16 @@
       "aliases": [
         "Anna"
       ],
-      "portrait": "/roster/k-the-huntress.7f16ece7.webp"
+      "portrait": "/roster/k-the-huntress.7f16ece7.webp",
+      "icon": "/roster/ki-the-huntress.398b26fb.webp"
     },
     {
       "id": "the-judgement",
       "name": "The Judgement",
       "ja": "ジャッジメント",
       "aliases": [],
-      "portrait": "/roster/k-the-judgement.3150eeef.webp"
+      "portrait": "/roster/k-the-judgement.3150eeef.webp",
+      "icon": "/roster/ki-the-judgement.0c98a528.webp"
     },
     {
       "id": "the-knight",
@@ -209,7 +230,8 @@
       "aliases": [
         "Tarhos"
       ],
-      "portrait": "/roster/k-the-knight.be3d8774.webp"
+      "portrait": "/roster/k-the-knight.be3d8774.webp",
+      "icon": "/roster/ki-the-knight.e05b6aeb.webp"
     },
     {
       "id": "the-krasue",
@@ -219,7 +241,8 @@
         "Burong",
         "Sukapat"
       ],
-      "portrait": "/roster/k-the-krasue.d3375a1e.webp"
+      "portrait": "/roster/k-the-krasue.d3375a1e.webp",
+      "icon": "/roster/ki-the-krasue.51eebc87.webp"
     },
     {
       "id": "the-legion",
@@ -231,7 +254,8 @@
         "Joey",
         "Susie"
       ],
-      "portrait": "/roster/k-the-legion.f4dc25a9.webp"
+      "portrait": "/roster/k-the-legion.f4dc25a9.webp",
+      "icon": "/roster/ki-the-legion.3b79789c.webp"
     },
     {
       "id": "the-lich",
@@ -240,7 +264,8 @@
       "aliases": [
         "Vecna"
       ],
-      "portrait": "/roster/k-the-lich.498a07f1.webp"
+      "portrait": "/roster/k-the-lich.498a07f1.webp",
+      "icon": "/roster/ki-the-lich.0057c9d3.webp"
     },
     {
       "id": "the-mastermind",
@@ -250,7 +275,8 @@
         "Albert",
         "Wesker"
       ],
-      "portrait": "/roster/k-the-mastermind.0659726f.webp"
+      "portrait": "/roster/k-the-mastermind.0659726f.webp",
+      "icon": "/roster/ki-the-mastermind.8e174d19.webp"
     },
     {
       "id": "the-nemesis",
@@ -259,7 +285,8 @@
       "aliases": [
         "Nemmy"
       ],
-      "portrait": "/roster/k-the-nemesis.5bb75aff.webp"
+      "portrait": "/roster/k-the-nemesis.5bb75aff.webp",
+      "icon": "/roster/ki-the-nemesis.990e32a1.webp"
     },
     {
       "id": "the-nightmare",
@@ -269,7 +296,8 @@
         "Freddy",
         "Krueger"
       ],
-      "portrait": "/roster/k-the-nightmare.7fbe67c8.webp"
+      "portrait": "/roster/k-the-nightmare.7fbe67c8.webp",
+      "icon": "/roster/ki-the-nightmare.a7c85792.webp"
     },
     {
       "id": "the-nurse",
@@ -278,7 +306,8 @@
       "aliases": [
         "Sally"
       ],
-      "portrait": "/roster/k-the-nurse.07224d34.webp"
+      "portrait": "/roster/k-the-nurse.07224d34.webp",
+      "icon": "/roster/ki-the-nurse.245f9fee.webp"
     },
     {
       "id": "the-oni",
@@ -287,7 +316,8 @@
       "aliases": [
         "Kazan"
       ],
-      "portrait": "/roster/k-the-oni.98ea16e8.webp"
+      "portrait": "/roster/k-the-oni.98ea16e8.webp",
+      "icon": "/roster/ki-the-oni.45e638fd.webp"
     },
     {
       "id": "the-onryo",
@@ -296,7 +326,8 @@
       "aliases": [
         "Sadako"
       ],
-      "portrait": "/roster/k-the-onryo.811bd590.webp"
+      "portrait": "/roster/k-the-onryo.811bd590.webp",
+      "icon": "/roster/ki-the-onryo.d01470a5.webp"
     },
     {
       "id": "the-pig",
@@ -305,7 +336,8 @@
       "aliases": [
         "Amanda"
       ],
-      "portrait": "/roster/k-the-pig.19b9cc44.webp"
+      "portrait": "/roster/k-the-pig.19b9cc44.webp",
+      "icon": "/roster/ki-the-pig.5e8bb852.webp"
     },
     {
       "id": "the-plague",
@@ -314,7 +346,8 @@
       "aliases": [
         "Adiris"
       ],
-      "portrait": "/roster/k-the-plague.fa71e33d.webp"
+      "portrait": "/roster/k-the-plague.fa71e33d.webp",
+      "icon": "/roster/ki-the-plague.379ccd4f.webp"
     },
     {
       "id": "the-shape",
@@ -324,7 +357,8 @@
         "Myers",
         "Michael"
       ],
-      "portrait": "/roster/k-the-shape.cfdbe91d.webp"
+      "portrait": "/roster/k-the-shape.cfdbe91d.webp",
+      "icon": "/roster/ki-the-shape.3cd0fdc3.webp"
     },
     {
       "id": "the-singularity",
@@ -333,7 +367,8 @@
       "aliases": [
         "Larry"
       ],
-      "portrait": "/roster/k-the-singularity.6ffe1116.webp"
+      "portrait": "/roster/k-the-singularity.6ffe1116.webp",
+      "icon": "/roster/ki-the-singularity.8b3c601c.webp"
     },
     {
       "id": "the-skull-merchant",
@@ -343,7 +378,8 @@
         "Adriana",
         "SM"
       ],
-      "portrait": "/roster/k-the-skull-merchant.bd7be738.webp"
+      "portrait": "/roster/k-the-skull-merchant.bd7be738.webp",
+      "icon": "/roster/ki-the-skull-merchant.8e8baab9.webp"
     },
     {
       "id": "the-slasher",
@@ -353,7 +389,8 @@
         "Jason",
         "Voorhees"
       ],
-      "portrait": "/roster/k-the-slasher.e6677a6f.webp"
+      "portrait": "/roster/k-the-slasher.e6677a6f.webp",
+      "icon": "/roster/ki-the-slasher.27e3634b.webp"
     },
     {
       "id": "the-spirit",
@@ -362,7 +399,8 @@
       "aliases": [
         "Rin"
       ],
-      "portrait": "/roster/k-the-spirit.e56e20ed.webp"
+      "portrait": "/roster/k-the-spirit.e56e20ed.webp",
+      "icon": "/roster/ki-the-spirit.2e1afd27.webp"
     },
     {
       "id": "the-terrifier",
@@ -372,7 +410,8 @@
         "Art the Clown",
         "Art"
       ],
-      "portrait": "/roster/k-the-terrifier.ab810b5f.webp"
+      "portrait": "/roster/k-the-terrifier.ab810b5f.webp",
+      "icon": "/roster/ki-the-terrifier.d941e54e.webp"
     },
     {
       "id": "the-trapper",
@@ -382,7 +421,8 @@
         "Evan",
         "Strong"
       ],
-      "portrait": "/roster/k-the-trapper.fab7b42b.webp"
+      "portrait": "/roster/k-the-trapper.fab7b42b.webp",
+      "icon": "/roster/ki-the-trapper.4a94392f.webp"
     },
     {
       "id": "the-trickster",
@@ -391,7 +431,8 @@
       "aliases": [
         "Ji-Woon"
       ],
-      "portrait": "/roster/k-the-trickster.fba6358b.webp"
+      "portrait": "/roster/k-the-trickster.fba6358b.webp",
+      "icon": "/roster/ki-the-trickster.4ecfedf1.webp"
     },
     {
       "id": "the-twins",
@@ -402,7 +443,8 @@
         "Victor",
         "Viktor"
       ],
-      "portrait": "/roster/k-the-twins.427187c1.webp"
+      "portrait": "/roster/k-the-twins.427187c1.webp",
+      "icon": "/roster/ki-the-twins.5b813984.webp"
     },
     {
       "id": "the-unknown",
@@ -411,7 +453,8 @@
       "aliases": [
         "Lenny"
       ],
-      "portrait": "/roster/k-the-unknown.dea09131.webp"
+      "portrait": "/roster/k-the-unknown.dea09131.webp",
+      "icon": "/roster/ki-the-unknown.8edb3bdc.webp"
     },
     {
       "id": "the-wraith",
@@ -421,7 +464,8 @@
         "Philip",
         "Ojomo"
       ],
-      "portrait": "/roster/k-the-wraith.9718b84d.webp"
+      "portrait": "/roster/k-the-wraith.9718b84d.webp",
+      "icon": "/roster/ki-the-wraith.94adff2e.webp"
     },
     {
       "id": "the-xenomorph",
@@ -430,7 +474,8 @@
       "aliases": [
         "Alien"
       ],
-      "portrait": "/roster/k-the-xenomorph.6dbb2530.webp"
+      "portrait": "/roster/k-the-xenomorph.6dbb2530.webp",
+      "icon": "/roster/ki-the-xenomorph.6edade9a.webp"
     }
   ],
   "maps": [

@@ -12,6 +12,11 @@ export interface RosterKiller {
   aliases: string[];
   /** Absolute path of the portrait, e.g. /roster/k-the-nurse.3f2a9c1b.webp */
   portrait: string | null;
+  /**
+   * Absolute path of the square icon shown wherever the app displays a killer, e.g. /roster/ki-the-nurse.5c1d0e2a.webp.
+   * Absent in room snapshots taken before icons were synced: fall back to the portrait.
+   */
+  icon?: string | null;
 }
 
 export interface RosterMap {

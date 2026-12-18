@@ -1,6 +1,7 @@
 // Builds the roster (killers, maps, realms) from https://github.com/shenapse/dbd-assets:
 //   packages/core/src/roster.json        names, aliases, realms, image paths
 //   apps/web/public/roster/*.webp        resized images, content-hashed names, never deleted
+//                                        (k-* portraits, ki-* square icons, m-* maps)
 //
 //   npm run sync:roster                  latest main from GitHub
 //   npm run sync:roster -- <ref>         a branch, tag or commit
@@ -17,6 +18,7 @@ const REPO = 'shenapse/dbd-assets';
 const OUT = new URL('../packages/core/src/roster.json', import.meta.url);
 const IMG_DIR = new URL('../apps/web/public/roster/', import.meta.url);
 const PORTRAIT_HEIGHT = 480; // masters are 512x976; a 96-160 px wide card at 2x DPR
+const ICON_SIZE = 160; // masters are 512x512; the largest killer image is 64 px, at 2x DPR
 const MAP_WIDTH = 480; // masters are 3840x2160
 const QUALITY = 80;
 
@@ -100,7 +102,8 @@ async function image(prefix, srcPath, slug, resize) {
 const killers = [];
 for (const k of rawKillers) {
   const portrait = await image('k', `killers/portrait/${k.id}.webp`, k.id, { height: PORTRAIT_HEIGHT, withoutEnlargement: true });
-  killers.push({ id: k.id, name: k.name, ...(k.ja ? { ja: k.ja } : {}), aliases: k.aliases, portrait });
+  const icon = await image('ki', `killers/icon/${k.id}.webp`, k.id, { width: ICON_SIZE, height: ICON_SIZE, withoutEnlargement: true });
+  killers.push({ id: k.id, name: k.name, ...(k.ja ? { ja: k.ja } : {}), aliases: k.aliases, portrait, icon });
 }
 const maps = [];
 for (const m of rawMaps) {
