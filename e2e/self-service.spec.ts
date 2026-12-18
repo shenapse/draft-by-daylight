@@ -2,7 +2,9 @@
 // (Community Cup ruleset imported as JSON, Turnstile test widget), team invitations, captaincy,
 // auto start, a rights clash, bans and picks, an approved undo, reload, finalization by both
 // captains and the result page.
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { RulesetFileSchema } from '../packages/core/src/ruleset';
 import {
   chooseTeam,
   communityCupGroup,
@@ -85,6 +87,19 @@ test('self-service room: editor → captains → draft → undo → finalize →
     // Auto start once both captains are ready.
     await expectStatus([a, b], 'drafting');
     await expectNoRawKeys(a.page);
+
+    // ---- a team member downloads the room's ruleset as an importable file
+    await a.page.getByRole('button', { name: L('en', 'room.rules'), exact: true }).click();
+    const rules = a.page.getByRole('dialog', { name: L('en', 'room.rules') });
+    const download = a.page.waitForEvent('download');
+    await rules.getByRole('button', { name: L('en', 'room.rules.download') }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.ruleset\.json$/);
+    const saved = RulesetFileSchema.parse(JSON.parse(readFileSync(await file.path(), 'utf8')));
+    expect(saved.ruleset.name).toBe(communityCupGroup.name);
+    expect(saved.ruleset.pool).toEqual(communityCupGroup.pool);
+    expect(saved.ruleset.setCount).toBe(communityCupGroup.setCount);
+    await rules.getByRole('button', { name: L('en', 'btn.close') }).click();
 
     // ---- rights: both request the same right → coin toss
     await submitRight(a, 0);
