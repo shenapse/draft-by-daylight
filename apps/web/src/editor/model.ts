@@ -90,7 +90,8 @@ export function defaultState(): EditorState {
       ...base,
       pool: roster.killers.map((k) => k.id),
       setCount: DEFAULT_SIMPLE.setCount,
-      sides: syncSides(base.sides, DEFAULT_SIMPLE.setCount),
+      // Starting sides are left out of the draft until the creator turns them on.
+      sides: Array.from({ length: DEFAULT_SIMPLE.setCount }, () => ({ ...NO_SIDE })),
     },
   };
 }
