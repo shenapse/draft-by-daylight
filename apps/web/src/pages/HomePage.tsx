@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { LIMITS, hasErrors, sideNamesOf, type RoomTemplate, type Ruleset, type SavedKind } from '@pb/core';
 import {
   Button,
+  buttonClass,
   Dialog,
   Field,
   FileButton,
@@ -58,7 +59,7 @@ const noticeOf = (state: unknown): string | null => {
 
 const BUILT_IN_TEXT: Record<string, MessageKey> = { 'builtin-1v1': 'home.tpl.builtin1v1', 'builtin-team': 'home.tpl.builtinTeam' };
 
-const ROW_LINK = 'inline-flex h-7 items-center gap-1 rounded-md border border-border-strong bg-surface-2 px-2 text-xs font-medium hover:bg-surface-3';
+const ROW_LINK = buttonClass('secondary', 'sm');
 
 /** `name`, or `name (2)`, `name (3)`… if taken (shortened if too long). */
 function uniqueName(name: string, taken: string[]): string {
@@ -180,7 +181,7 @@ export function HomePage() {
                   to={forkPath(e.id)}
                   aria-describedby={`tpl-${e.id}`}
                   title={t('home.tpl.forkHint')}
-                  className="inline-flex h-9 items-center rounded-md border border-border-strong bg-surface-2 px-3 text-sm font-medium hover:bg-surface-3"
+                  className={buttonClass()}
                 >
                   {t('home.tpl.fork')}
                 </Link>
@@ -193,7 +194,7 @@ export function HomePage() {
           <span className="text-sm text-muted">{t('home.blankIntro')}</span>
           <Link
             to="/new"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface-2 px-3 text-sm font-medium hover:bg-surface-3"
+            className={buttonClass()}
           >
             <IconPlus />
             {hasDraft ? t('home.continue') : t('home.newRoom')}
@@ -340,7 +341,7 @@ export function HomePage() {
               {t('btn.cancel')}
             </Button>
             <Button
-              variant="danger"
+              variant="dangerSoft"
               onClick={() => {
                 if (confirm?.server) forgetServerItem(confirm.server);
                 else if (confirm?.kind === 'ruleset') deleteRuleset(confirm.id);
@@ -412,7 +413,7 @@ function SavedRow({
           <IconDownload className="size-3.5" />
           {t('editor.export')}
         </Button>
-        <Button size="sm" variant="danger" onClick={onRemove}>
+        <Button size="sm" variant="dangerSoft" onClick={onRemove}>
           <IconTrash className="size-3.5" />
           {t(server ? 'saved.forget' : 'editor.delete')}
         </Button>

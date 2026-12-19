@@ -8,6 +8,7 @@
   --color-surface: #171a21;
   --color-surface-2: #1f232c;
   --color-surface-3: #282d38;
+  --color-surface-4: #343a48;
   --color-border: rgb(255 255 255 / 0.12);
   --color-border-strong: rgb(255 255 255 / 0.24);
   --color-fg: #e8eaee;
@@ -19,7 +20,14 @@
   --color-team2: #ff8a3d;
   --color-team2-soft: rgb(255 138 61 / 0.16);
 
+  /* Main buttons. White text on both shades stays above 4.5:1. */
+  --color-accent: #6d4aff;
+  --color-accent-hover: #7555ff;
+
   --color-ban: #e5484d;
+  /* Under white text. */
+  --color-ban-strong: #c9353b;
+  --color-ban-hover: #d13e44;
   --color-pick: #30a46c;
   --color-warn: #f5d90a;
   --color-focus: #a78bfa;
