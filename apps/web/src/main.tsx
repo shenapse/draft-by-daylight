@@ -6,6 +6,9 @@ import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import './styles.css';
 
+// Its long list of font pieces must not hold up the first paint.
+void import('./fonts-ja.css');
+
 // Each page loads its own code on demand (the editor and live room are the heavy parts).
 const NewRoomPage = lazy(() => import('./pages/NewRoomPage').then((m) => ({ default: m.NewRoomPage })));
 const JoinPage = lazy(() => import('./room/JoinPage').then((m) => ({ default: m.JoinPage })));

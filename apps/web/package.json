@@ -11,6 +11,8 @@
     "deploy": "npm run build && rm -f dist/draft_by_daylight/.dev.vars && wrangler deploy --config dist/draft_by_daylight/wrangler.json"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/zen-kaku-gothic-new": "^5.3.2",
     "@pb/core": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

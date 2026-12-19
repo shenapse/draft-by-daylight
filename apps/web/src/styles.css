@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
 
 /* Dark only. Neutral surfaces; two team colors; separate ban/pick accents.
    Status must never rely on color alone: always pair with text or an icon. */
@@ -24,12 +25,21 @@
   --color-focus: #a78bfa;
 
   --font-sans:
-    'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', 'Meiryo', ui-sans-serif,
-    system-ui, sans-serif;
+    'Plus Jakarta Sans Variable', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',
+    'Yu Gothic', 'Meiryo', ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
   color-scheme: dark;
+}
+
+/* The font's own spaces are narrow at small sizes. Form controls do not inherit this by themselves. */
+body,
+button,
+input,
+select,
+textarea {
+  word-spacing: 0.08em;
 }
 
 :focus-visible {

@@ -15,6 +15,8 @@ const proxy = { '/api': { target: apiTarget, ws: true, changeOrigin: true } };
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), ...(useCf ? [cloudflare({ configPath: '../worker/wrangler.jsonc' })] : [])],
+  // Font pieces stay separate files: each is fetched only when a page uses its characters.
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') || file.endsWith('.woff') ? false : undefined) },
   server: useCf ? {} : { proxy },
   preview: useCf ? {} : { proxy },
 });
