@@ -2,8 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { localName, sortByLocalName, type InviteKind, type RoomLinks, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { inviteLabel, killerName } from './describe';
-import { MemberList } from './Members';
+import { inviteLabel, killerName, sideText } from './describe';
+import { MemberList, SideMembers } from './Members';
 import { Button, ConfirmDialog, CopyButton, Dialog, Drawer, TeamName } from './ui';
 
 /** Staff tools during the draft. Desktop: a collapsible row. Mobile: a button that opens a drawer. */
@@ -138,22 +138,22 @@ export function ParticipantsOverview() {
   const t = useT();
   const m = useRoomModel();
   const ps = m.view.participants;
-  const groups: { title: ReactNode; list: typeof ps; captainId?: string | null }[] = [
-    { title: <TeamName slot="team1" names={m.teamNames} />, list: ps.filter((p) => p.role === 'member' && p.team === 'team1'), captainId: m.view.teams[0].captainId },
-    { title: <TeamName slot="team2" names={m.teamNames} />, list: ps.filter((p) => p.role === 'member' && p.team === 'team2'), captainId: m.view.teams[1].captainId },
-    { title: t('room.noTeamYet'), list: ps.filter((p) => p.role === 'member' && !p.team) },
-    { title: t('room.staffList'), list: ps.filter((p) => p.role !== 'member') },
+  const unassigned = ps.filter((p) => p.role === 'member' && !p.team);
+  const staff = ps.filter((p) => p.role !== 'member');
+  const groups: { title: ReactNode; body: ReactNode }[] = [
+    { title: <TeamName slot="team1" names={m.teamNames} />, body: <SideMembers slot="team1" /> },
+    { title: <TeamName slot="team2" names={m.teamNames} />, body: <SideMembers slot="team2" /> },
   ];
+  if (unassigned.length) groups.push({ title: sideText(m.d, 'room.noTeamYet'), body: <MemberList members={unassigned} /> });
+  if (staff.length) groups.push({ title: t('room.staffList'), body: <MemberList members={staff} /> });
   return (
     <div className="space-y-3">
-      {groups
-        .filter((g) => g.list.length || g.captainId !== undefined)
-        .map((g, i) => (
-          <div key={i}>
-            <h3 className="mb-1 text-xs font-semibold text-muted">{g.title}</h3>
-            <MemberList members={g.list} captainId={g.captainId} />
-          </div>
-        ))}
+      {groups.map((g, i) => (
+        <div key={i}>
+          <h3 className="mb-1 text-xs font-semibold text-muted">{g.title}</h3>
+          {g.body}
+        </div>
+      ))}
     </div>
   );
 }

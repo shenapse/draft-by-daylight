@@ -1,7 +1,8 @@
 // Everything the room UI derives from one RoomView, shared through context.
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import { indexRoster, pendingKey, type RosterIndex, type RoomView, type TeamSlot } from '@pb/core';
+import { indexRoster, pendingKey, sideNamesOf, type RosterIndex, type RoomView, type TeamSlot } from '@pb/core';
 import { useI18n } from '../i18n';
+import { shownTeamNames } from '../lib/sideNames';
 import type { DescribeCtx } from './describe';
 import type { ConnStatus, SendFn } from './useRoom';
 
@@ -12,7 +13,10 @@ export interface RoomModel {
   clockOffset: number;
   roster: RosterIndex;
   d: DescribeCtx;
+  /** As shown: a placeholder stands in for a side without a name. */
   teamNames: [string, string];
+  /** Each side is one player and is called by their name. */
+  playerSides: boolean;
   isStaff: boolean;
   isOrganizer: boolean;
   /** Staff or organizer with powers right now (organizer only in the lobby). */
@@ -47,7 +51,8 @@ export function RoomProvider({
   const { t, lang } = useI18n();
   const [actingFor, setActingFor] = useState<TeamSlot | null>(null);
   const roster = useMemo(() => indexRoster(view.roster), [view.roster]);
-  const teamNames = useMemo<[string, string]>(() => [view.teams[0].name, view.teams[1].name], [view.teams]);
+  const sideNames = sideNamesOf(view.config);
+  const teamNames = useMemo(() => shownTeamNames([view.teams[0].name, view.teams[1].name], sideNames, t), [view.teams, sideNames, t]);
   const model = useMemo<RoomModel>(() => {
     const me = view.me;
     const isStaff = me.role === 'staff';
@@ -69,7 +74,8 @@ export function RoomProvider({
       clockOffset,
       roster,
       teamNames,
-      d: { t, lang, ruleset: view.ruleset, roster, teamNames, includeNames: true },
+      playerSides: sideNames === 'player',
+      d: { t, lang, ruleset: view.ruleset, roster, teamNames, sideNames, includeNames: true },
       isStaff,
       isOrganizer,
       canManage: isStaff || (isOrganizer && view.status === 'lobby'),
@@ -81,7 +87,7 @@ export function RoomProvider({
       onBehalfOf: isStaff && actorTeam ? actorTeam : undefined,
       pKey: pendingKey(p),
     };
-  }, [view, send, status, clockOffset, roster, teamNames, t, lang, actingFor]);
+  }, [view, send, status, clockOffset, roster, teamNames, sideNames, t, lang, actingFor]);
   return <Ctx.Provider value={model}>{children}</Ctx.Provider>;
 }
 

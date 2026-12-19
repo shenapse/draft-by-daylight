@@ -5,7 +5,7 @@ import { IconDownload, IconMuted, IconSound, downloadText, fileSlug } from '../c
 import { rulesetFileJson } from '../editor/storage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, type DescribeCtx } from './describe';
+import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, sideText, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
 import { Button, Drawer, Portrait, TeamName } from './ui';
 import { SEQ_VIEWS, useSeqView, type SeqView } from './seqView';
@@ -79,7 +79,7 @@ export function RoomHeader() {
   const { view } = m;
   const [panel, setPanel] = useState<'history' | 'rules' | null>(null);
   const meRole =
-    m.isStaff ? t('room.role.staff') : m.isOrganizer ? t('room.role.organizer') : m.myTeam ? (m.isCaptain ? t('room.role.captain') : t('room.role.member')) : t('room.role.noTeam');
+    m.isStaff ? t('room.role.staff') : m.isOrganizer ? t('room.role.organizer') : m.myTeam ? (m.isCaptain ? t('room.role.captain') : t('room.role.member')) : sideText(m.d, 'room.role.noTeam');
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-1.5">
       <Link to="/" className="text-xs font-semibold text-muted hover:text-fg">
@@ -88,18 +88,27 @@ export function RoomHeader() {
       <h1 className="min-w-0 flex-1 truncate text-sm font-semibold sm:flex-none">{view.config.title}</h1>
       <span
         className="hidden rounded border border-border px-1.5 py-0.5 text-[11px] text-muted sm:inline"
-        title={t(view.config.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}
+        title={sideText(m.d, view.config.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}
       >
         {t(view.config.mode === 'staffed' ? 'room.mode.staffed' : 'room.mode.selfService')}
       </span>
       <ConnPill status={m.status} />
       <div className="ml-auto flex items-center gap-2">
         <span className="hidden max-w-[16rem] truncate text-xs text-muted md:inline">
-          {t('room.me', { name: view.me.name, role: meRole })}
-          {m.myTeam && (
+          {m.playerSides && m.myTeam && m.isCaptain ? (
+            // The side's name is the viewer's own.
             <>
-              {' · '}
-              <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" />
+              <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" /> {t('room.you')}
+            </>
+          ) : (
+            <>
+              {t('room.me', { name: view.me.name, role: meRole })}
+              {m.myTeam && (
+                <>
+                  {' · '}
+                  <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" />
+                </>
+              )}
             </>
           )}
         </span>

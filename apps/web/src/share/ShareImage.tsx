@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Dialog, IconDownload, Segmented, downloadBlob, fileSlug } from '../components/ui';
 import { useI18n } from '../i18n';
+import { sideText } from '../room/describe';
 import { renderResultImage, type ResultImageInput, type ResultImageMode } from './resultImage';
 
 type Rendered = { mode: ResultImageMode; lang: string; blob: Blob; url: string };
@@ -21,7 +22,7 @@ function canShareFiles(): boolean {
 }
 
 /**
- * `input.d` must not include participant names. The image is drawn when the dialog opens and again
+ * `input.d` must not include participant names (other than as side names). The image is drawn when the dialog opens and again
  * when the mode or the language changes; sharing uses the drawn image, so the share menu opens
  * within the click that asks for it.
  */
@@ -117,7 +118,7 @@ export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInp
             )}
           </div>
           {ready && error && <p className="text-ban">{error}</p>}
-          <p className="text-xs text-faint">{t('result.image.hint')}</p>
+          <p className="text-xs text-faint">{sideText(input.d, 'result.image.hint')}</p>
         </div>
       </Dialog>
     </>

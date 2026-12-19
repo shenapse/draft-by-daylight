@@ -1,6 +1,6 @@
 // Draws a finished draft as a PNG to post on social media: the sets and bans, and optionally the
 // draft log. Canvas 2D only, so it needs no library. Text comes from describe.ts, so the image says
-// what the result page says, in the viewer's language. Participant names never appear.
+// what the result page says, in the viewer's language. Participant names never appear, except as the sides' own names.
 import { finalDraftEntries, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
 import { describeDraftEntry, fmtDateTime, killerName, mapName, teamName, type DescribeCtx } from '../room/describe';
 

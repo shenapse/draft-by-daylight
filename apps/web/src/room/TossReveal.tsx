@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { type PendingItem, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { teamName, tossOutcomes } from './describe';
+import { sideText, teamName, tossOutcomes } from './describe';
 import { Button, TeamName } from './ui';
 
 type Waiting = Extract<PendingItem, { type: 'confirmToss' }>;
@@ -86,7 +86,7 @@ function TossCard({ toss, animate }: { toss: Waiting; animate: boolean }) {
               <OutcomeRow key={s} toss={toss} slot={s} outcome={outcomes[s]} />
             ))}
           </ul>
-          <p className="text-center text-xs text-muted">{t('room.toss.note')}</p>
+          <p className="text-center text-xs text-muted">{sideText(m.d, 'room.toss.note')}</p>
         </div>
       </section>
     </div>

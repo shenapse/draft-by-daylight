@@ -3,6 +3,7 @@ import {
   applyAction,
   applySubmission,
   communityCupFinals,
+  currentTeamNames,
   draftViewFor,
   drawRandomPlan,
   replay,
@@ -140,6 +141,8 @@ function view(o: Opts): RoomView {
   const captains = o.captains ?? ['p1', 'p4'];
   const state = o.state === undefined ? null : o.state;
   const myTeam = meP.team;
+  const captainName = (id: string | null) => ps.find((p) => p.id === id)?.name ?? null;
+  const names = currentTeamNames(config, [captainName(captains[0]), captainName(captains[1])]);
   const status = o.status ?? (state ? (state.status === 'complete' ? 'complete' : 'drafting') : 'lobby');
   return {
     roomId: 'MOCKROOMID000000000000',
@@ -158,13 +161,13 @@ function view(o: Opts): RoomView {
     teams: [
       {
         slot: 'team1',
-        name: config.teamNames[0],
+        name: names[0],
         captainId: captains[0],
         ready: o.ready?.[0] ?? false,
         captainDisconnectedAt: o.team1Away ? NOW - 20_000 : null,
         claimableAt: o.team1Away ? NOW + 40_000 : null,
       },
-      { slot: 'team2', name: config.teamNames[1], captainId: captains[1], ready: o.ready?.[1] ?? false, captainDisconnectedAt: null, claimableAt: null },
+      { slot: 'team2', name: names[1], captainId: captains[1], ready: o.ready?.[1] ?? false, captainDisconnectedAt: null, claimableAt: null },
     ],
     draft: state ? draftViewFor(state, meP.role === 'member' ? myTeam : null) : null,
     tentative: o.tentative ?? null,
@@ -183,6 +186,10 @@ function view(o: Opts): RoomView {
   };
 }
 
+/** A 1v1 room: each side is one player, called by their name. */
+const playerRoom: Partial<RoomConfig> = { sideNames: 'player', maxTeamMembers: 1, joinMode: 'open', mode: 'selfService', startMode: 'auto' };
+const players = [P('p1', 'Aki', 'team1'), P('p4', 'そら', 'team2')];
+
 const tentativeOf = (st: DraftState) => st.available[2] ?? null;
 
 export const MOCK_VIEWS: Record<string, () => RoomView> = {
@@ -194,6 +201,11 @@ export const MOCK_VIEWS: Record<string, () => RoomView> = {
       config: { joinMode: 'open', mode: 'selfService', startMode: 'auto' },
       participants: [...participants.filter((p) => p.role === 'member'), P('p8', 'Newcomer', null), P('p9', 'Lurker', null, false)],
     }),
+  'lobby-unnamed': () => view({ me: 'p1', config: { sideNames: 'captain', teamNames: ['', '黒霧ゲーミング'] } }),
+  'lobby-player': () => view({ me: 'p1', config: playerRoom, participants: players, ready: [false, true] }),
+  'lobby-player-alone': () => view({ me: 'p1', config: playerRoom, participants: players.slice(0, 1), captains: ['p1', null] }),
+  'lobby-player-unassigned': () =>
+    view({ me: 'p8', config: playerRoom, participants: [...players.slice(0, 1), P('p8', 'Newcomer', null)], captains: ['p1', null] }),
   'lobby-organizer': () =>
     view({
       me: 'o1',
@@ -207,6 +219,16 @@ export const MOCK_VIEWS: Record<string, () => RoomView> = {
   'draft-opponent': () => view({ me: 'p4', state: S.midBans, undoRequest: { team: 'team1', at: NOW - 5000 } }),
   'draft-requester': () => view({ me: 'p1', state: S.midBans, undoRequest: { team: 'team1', at: NOW - 5000 } }),
   'draft-staff': () => view({ me: 's1', state: S.midBans, showLinks: true }),
+  'draft-player': () => view({ me: 'p1', state: S.midBans, config: playerRoom, participants: players }),
+  'draft-player-staff': () =>
+    view({
+      me: 's1',
+      state: S.midBans,
+      config: { ...playerRoom, mode: 'staffed' },
+      participants: [...players, P('s1', 'Staff Shena', null, true, 'staff')],
+      team1Away: true,
+      showLinks: true,
+    }),
   'abandon-opponent': () =>
     view({ me: 'p4', state: S.midBans, config: { mode: 'selfService', startMode: 'auto' }, abandonRequest: { team: 'team1', at: NOW - 5000 } }),
   'abandon-requester': () =>
