@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { sideNamesOf, type RoomConfig, type Ruleset } from '@pb/core';
 import { useI18n } from '../i18n';
 import { shownTeamNames } from '../lib/sideNames';
-import { phasesOf, type SeqMode } from './model';
+import { totalSteps, type SeqMode } from './model';
 
 export function RoomSummary({
   title,
@@ -24,7 +24,7 @@ export function RoomSummary({
   const { t } = useI18n();
   const source = sideNamesOf(c);
   const names = shownTeamNames(source === 'player' ? ['', ''] : [c.teamNames[0].trim(), c.teamNames[1].trim()], source, t);
-  const steps = phasesOf(ruleset.blocks).reduce((n, p) => n + p.steps.length, 0);
+  const steps = totalSteps(ruleset.blocks);
   return (
     <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">
       <Item label={titleLabel}>{title}</Item>

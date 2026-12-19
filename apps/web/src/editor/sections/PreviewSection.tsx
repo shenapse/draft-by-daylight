@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react';
-import type { Block, PreviewItem, TeamSlot } from '@pb/core';
+import { stepSource, type Block, type PreviewItem, type TeamSlot } from '@pb/core';
 import { Notice, Section, StatusIcon, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
@@ -90,12 +90,19 @@ export function PreviewSection() {
                 </li>
               ) : null;
             lastBlock = it.blockId;
+            const phase = ruleset.blocks.find((b) => b.id === it.blockId);
+            const at = phase?.type === 'phase' && phase.repeat && phase.repeat.times > 1 && it.stepIndex !== undefined ? stepSource(phase, it.stepIndex) : null;
+            const round =
+              phase?.type === 'phase' && at?.step === 0 ? (
+                <li className="bg-surface-2 px-2 py-0.5 text-xs text-muted">{t('editor.pv.round', { n: at.run + 1, of: phase.repeat!.times })}</li>
+              ) : null;
             const team: TeamSlot | null = actorTeam(it.actor, firstTeamOf);
             const rights =
               it.kind === 'rights' && it.blockId ? ruleset.blocks.find((b) => b.id === it.blockId && b.type === 'rights') : undefined;
             return (
               <Fragment key={i}>
                 {header}
+                {round}
                 <li className={cx('grid grid-cols-[2.5rem_1fr_auto] gap-x-2 gap-y-0.5 border-l-4 bg-surface px-2 py-1.5 sm:grid-cols-[2.5rem_minmax(0,14rem)_1fr_5rem]', kindTone(it.kind))}>
                   <span className="row-span-2 text-xs text-faint tabular-nums sm:row-span-1">{i + 1}</span>
                   <span className="flex min-w-0 items-center gap-1.5 font-medium">

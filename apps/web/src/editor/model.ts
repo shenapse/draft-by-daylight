@@ -12,6 +12,7 @@ import {
   RulesetSchema,
   LIMITS,
   sideNamesOf,
+  stepCount,
   validateRuleset,
   type Block,
   type PhaseBlock,
@@ -219,6 +220,9 @@ export function nextBlockId(blocks: readonly Block[], prefix: 'p' | 'r'): string
 }
 
 export const phasesOf = (blocks: readonly Block[]): PhaseBlock[] => blocks.filter((b): b is PhaseBlock => b.type === 'phase');
+
+/** Steps the draft runs in all phases, counting repeats. */
+export const totalSteps = (blocks: readonly Block[]): number => phasesOf(blocks).reduce((n, p) => n + stepCount(p), 0);
 
 /** Display name of a block: its label, or "Phase n" / "Rights request n" by position. */
 export function blockTitle(
