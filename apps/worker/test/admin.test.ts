@@ -165,6 +165,13 @@ describe('administrator console', () => {
     expect((await req(`/api/rooms/${id}/link`, { token: t.room.tokens.team1 })).status).toBe(404);
   });
 
+  it('shows placeholders for sides without a name', async () => {
+    const captains = await createRoom({ sideNames: 'captain', teamNames: ['', 'Crows'] });
+    expect((await admin(`/rooms/${captains.roomId}`)).text).toContain('Team 1 vs Crows');
+    const players = await createRoom({ sideNames: 'player', teamNames: ['', ''], joinMode: 'open', maxTeamMembers: 1 });
+    expect((await admin(`/rooms/${players.roomId}`)).text).toContain('Player 1 vs Player 2');
+  });
+
   it('closing keeps a shared result; deleting erases it', async () => {
     async function finalizedRoom() {
       const t = await setupTeams();

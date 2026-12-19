@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CreateSavedResponse, KillerPool, SavedDoc } from '@pb/core';
+import { BUILT_IN_TEMPLATES, instantiateTemplate, type CreateRoomResponse, type CreateSavedResponse, type KillerPool, type RoomTemplate, type SavedDoc } from '@pb/core';
 import { hmacHex } from '../src/auth';
 import { purgeExpired } from '../src/db';
 import { authFailBlocklist, clock } from '../src/index';
@@ -8,6 +8,7 @@ import { config, createRoom, req, simpleRuleset } from './helpers';
 
 const D = 24 * 3600_000;
 const pool: KillerPool = { kind: 'killerPool', schemaVersion: 1, name: 'Tier list', killers: ['the-nurse', 'the-blight'] };
+const template: RoomTemplate = BUILT_IN_TEMPLATES[1]!.template;
 const tokenOf = (link: string) => link.split('#t=')[1]!;
 
 async function save(content: unknown, ip = '198.51.100.7') {
@@ -117,6 +118,37 @@ describe('server-saved configurations', () => {
     expect((await req(url, { token: copy })).status).toBe(404);
   });
 
+  it('a template lives 30 days since last use, a ruleset still 7, for its links and for the cron', async () => {
+    const t0 = Date.now();
+    clock.now = () => t0;
+    const t = (await save({ kind: 'template', template })).body;
+    const r = (await save({ kind: 'ruleset', ruleset: simpleRuleset })).body;
+    expect(t.expiresAt).toBe(t0 + 30 * D);
+    expect(r.expiresAt).toBe(t0 + 7 * D);
+    const exists = async (id: string) => (await env.DB.prepare('SELECT 1 FROM saved_configs WHERE id = ?').bind(id).first()) !== null;
+    const open = (s: CreateSavedResponse) => req<SavedDoc>(`/api/saved/${s.id}`, { token: tokenOf(s.links.copy) });
+
+    await purgeExpired(env.DB, t0 + 7 * D - 1);
+    expect(await exists(r.id)).toBe(true);
+    clock.now = () => t0 + 7 * D;
+    expect((await open(r)).body).toEqual({ error: 'expired' });
+    await purgeExpired(env.DB, t0 + 7 * D);
+    expect(await exists(r.id)).toBe(false);
+
+    await purgeExpired(env.DB, t0 + 29 * D);
+    clock.now = () => t0 + 29 * D;
+    const opened = await open(t);
+    expect(opened.status).toBe(200);
+    expect(opened.body.expiresAt).toBe(t0 + 59 * D);
+
+    await purgeExpired(env.DB, t0 + 59 * D - 1);
+    expect(await exists(t.id)).toBe(true);
+    clock.now = () => t0 + 59 * D;
+    expect((await open(t)).body).toEqual({ error: 'expired' });
+    await purgeExpired(env.DB, t0 + 59 * D);
+    expect(await exists(t.id)).toBe(false);
+  });
+
   it('counts created rooms and saved configurations per day', async () => {
     const day = new Date().toISOString().slice(0, 10);
     const before = (await env.DB.prepare('SELECT rooms, saved FROM usage_daily WHERE day = ?').bind(day).first<any>()) ?? { rooms: 0, saved: 0 };
@@ -124,5 +156,55 @@ describe('server-saved configurations', () => {
     await save({ kind: 'pool', pool });
     const after = await env.DB.prepare('SELECT rooms, saved FROM usage_daily WHERE day = ?').bind(day).first<any>();
     expect(after).toEqual({ rooms: before.rooms + 1, saved: before.saved + 1 });
+  });
+});
+
+describe('room templates', () => {
+  it('the copy link opens a template, only the management link changes it', async () => {
+    const created = await save({ kind: 'template', template: { ...template, name: '  Weekly scrim  ' } });
+    expect(created.status).toBe(201);
+    const { id, links } = created.body;
+    const manage = tokenOf(links.manage);
+    const copy = tokenOf(links.copy);
+    const url = `/api/saved/${id}`;
+    const row = await env.DB.prepare('SELECT kind, name FROM saved_configs WHERE id = ?').bind(id).first<any>();
+    expect(row).toEqual({ kind: 'template', name: 'Weekly scrim' });
+    expect((await req<SavedDoc>(url, { token: copy })).body).toMatchObject({
+      access: 'copy',
+      links: null,
+      content: { kind: 'template', template: { ...template, name: 'Weekly scrim' } },
+    });
+
+    const next = { content: { kind: 'template', template: { ...template, name: 'Monthly scrim' } } };
+    expect((await req(url, { method: 'PUT', json: next, token: copy })).status).toBe(403);
+    expect((await req(url, { method: 'DELETE', token: copy })).status).toBe(403);
+    expect((await req(`${url}/copy-link`, { method: 'POST', token: copy })).status).toBe(403);
+    expect((await req(url, { method: 'PUT', json: { content: { kind: 'ruleset', ruleset: template.ruleset } }, token: manage })).status).toBe(400);
+
+    expect((await req(url, { method: 'PUT', json: next, token: manage })).status).toBe(200);
+    expect((await req<SavedDoc>(url, { token: copy })).body.content).toEqual(next.content);
+  });
+
+  it('refuses a template whose rules are not ready to play, before Turnstile is checked', async () => {
+    const invalid = { kind: 'template', template: { ...template, ruleset: { ...template.ruleset, pool: template.ruleset.pool.slice(0, 2) } } };
+    // With a token Turnstile would refuse: the rules are reported, so the token was not used.
+    const r = await req('/api/saved', { method: 'POST', json: { content: invalid, turnstileToken: 'fail' } });
+    expect(r).toMatchObject({ status: 400, body: { error: 'invalid_ruleset' } });
+    expect(r.body.issues.length).toBeGreaterThan(0);
+
+    const { id, links } = (await save({ kind: 'template', template })).body;
+    const put = await req(`/api/saved/${id}`, { method: 'PUT', json: { content: invalid }, token: tokenOf(links.manage) });
+    expect(put).toMatchObject({ status: 400, body: { error: 'invalid_ruleset', issues: r.body.issues } });
+    expect((await req<SavedDoc>(`/api/saved/${id}`, { token: tokenOf(links.copy) })).body.content).toEqual({ kind: 'template', template });
+  });
+
+  it('every built-in template creates a room', async () => {
+    for (const { id, template: t } of BUILT_IN_TEMPLATES) {
+      const r = await req<CreateRoomResponse>('/api/rooms', { method: 'POST', json: { ...instantiateTemplate(t, '2026-12-19'), turnstileToken: 'ok' } });
+      expect(r.status, id).toBe(201);
+      expect(Object.keys(r.body.links).sort(), id).toEqual(t.config.joinMode === 'open' ? ['manage', 'open'] : ['manage', 'team1', 'team2']);
+      const info = await req(`/api/rooms/${r.body.roomId}/link`, { token: tokenOf(r.body.links.manage) });
+      expect(info.body).toMatchObject({ roomTitle: `${t.name} · 2026-12-19`, teamNames: ['', ''], sideNames: t.config.sideNames });
+    }
   });
 });

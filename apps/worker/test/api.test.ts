@@ -81,7 +81,7 @@ describe('HTTP API', () => {
     for (const kind of ['team1', 'team2', 'manage'] as const) {
       const r = await req<LinkInfo>(`/api/rooms/${room.roomId}/link`, { token: room.tokens[kind] });
       expect(r.status).toBe(200);
-      expect(r.body).toEqual({ kind, roomTitle: 'Test Cup', teamNames: ['Alpha', 'Bravo'], mode: 'staffed', status: 'lobby' });
+      expect(r.body).toEqual({ kind, roomTitle: 'Test Cup', teamNames: ['Alpha', 'Bravo'], sideNames: 'fixed', mode: 'staffed', status: 'lobby' });
     }
     expect((await req(`/api/rooms/${room.roomId}/link`, { token: 'a'.repeat(64) })).status).toBe(401);
     expect((await req(`/api/rooms/${room.roomId}/link`)).status).toBe(401);
