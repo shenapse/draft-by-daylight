@@ -17,7 +17,7 @@ import type { Role, Ruleset, TeamSlot } from './ruleset';
  * - tosses[`side:<setIndex>`]          winner starts on killer   (SideRule toss), setIndex 0-based
  * - banOrders[`phase:<phaseId>:step:<stepIndex>`]  a shuffled copy of the whole pool; a random ban
  *   takes the first killer in this order that is still available. Undo then redo of earlier steps
- *   therefore reuses the same outcome whenever possible.
+ *   therefore reuses the same outcome whenever possible. stepIndex counts repeats (see phaseSteps).
  */
 export interface RandomPlan {
   tosses: Record<string, TeamSlot>;

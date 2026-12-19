@@ -88,6 +88,7 @@ export function issueWhere(i: RulesetIssue, c: DescribeCtx): string | null {
   const parts: string[] = [];
   if (i.blockId !== undefined) parts.push(c.blockName(i.blockId));
   if (i.stepIndex !== undefined) parts.push(c.t('editor.where.step', { n: i.stepIndex + 1 }));
+  if (i.run !== undefined) parts.push(c.t('editor.where.round', { n: i.run + 1 }));
   if (i.setIndex !== undefined) parts.push(c.t('editor.where.set', { n: i.setIndex + 1 }));
   return parts.length ? parts.join(' · ') : null;
 }

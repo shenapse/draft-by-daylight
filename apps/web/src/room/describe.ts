@@ -408,7 +408,8 @@ export function rulesetSummary(c: DescribeCtx): RuleLine[] {
     } else {
       const p = b as PhaseBlock;
       const timer = p.timerSec === null ? ` ${t('room.rules.timerOffHere')}` : p.timerSec ? ` ${t('room.rules.timerHere', { s: p.timerSec })}` : '';
-      lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${timer}` });
+      const repeat = p.repeat && p.repeat.times > 1 ? ` ${t(p.repeat.swap ? 'room.rules.repeatSwap' : 'room.rules.repeat', { n: p.repeat.times })}` : '';
+      lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${repeat}${timer}` });
     }
   }
   const sides = r.sides.map((s) => describeSide(c, s));

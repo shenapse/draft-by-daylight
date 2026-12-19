@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import {
   LIMITS,
+  stepCount,
+  stepSource,
   type Block,
   type ClashRule,
   type FirstSource,
   type PhaseBlock,
+  type Repeat,
   type Right,
   type RightsBlock,
   type Role,
@@ -31,7 +34,7 @@ import {
 import { useI18n, type TFn } from '../../i18n';
 import { blockAnchor, stepAnchor, useEditor } from '../context';
 import { issueMessage, type DescribeCtx } from '../describe';
-import { nextBlockId, phasesOf, syncSides } from '../model';
+import { nextBlockId, phasesOf, syncSides, totalSteps } from '../model';
 
 const move = <T,>(xs: readonly T[], i: number, d: -1 | 1): T[] => {
   const j = i + d;
@@ -45,7 +48,6 @@ export function CustomSequence() {
   const { t } = useI18n();
   const { state, updateRuleset } = useEditor();
   const blocks = state.ruleset.blocks;
-  const totalSteps = phasesOf(blocks).reduce((n, p) => n + p.steps.length, 0);
   const full = blocks.length >= LIMITS.maxBlocks;
 
   const add = (type: 'phase' | 'rights') =>
@@ -84,7 +86,7 @@ export function CustomSequence() {
           )}
         </Field>
         <p className="pb-1 text-xs text-muted tabular-nums">
-          {t('editor.seq.totals', { blocks: blocks.length, maxBlocks: LIMITS.maxBlocks, steps: totalSteps, maxSteps: LIMITS.maxTotalSteps })}
+          {t('editor.seq.totals', { blocks: blocks.length, maxBlocks: LIMITS.maxBlocks, steps: totalSteps(blocks), maxSteps: LIMITS.maxTotalSteps })}
         </p>
       </div>
 
@@ -118,13 +120,17 @@ function useDescribeCtx(): DescribeCtx {
 
 function IssueList({ issues }: { issues: RulesetIssue[] }) {
   const c = useDescribeCtx();
+  const { t } = c;
   if (!issues.length) return null;
   return (
     <ul className="mt-1 grid gap-0.5">
       {issues.map((i, k) => (
         <li key={k} className={cx('flex items-start gap-1.5 text-xs', i.severity === 'error' ? 'text-ban' : 'text-warn')}>
           <StatusIcon tone={i.severity === 'error' ? 'error' : 'warn'} className="mt-px size-3.5" />
-          <span>{issueMessage(i, c)}</span>
+          <span>
+            {i.run !== undefined && `${t('editor.where.round', { n: i.run + 1 })}: `}
+            {issueMessage(i, c)}
+          </span>
         </li>
       ))}
     </ul>
@@ -370,8 +376,46 @@ function PhaseBody({ block, index, replace }: { block: PhaseBlock; index: number
         )}
       </Row>
 
+      <RepeatRow block={block} replace={replace} />
       <StepList block={block} replace={replace} />
     </div>
+  );
+}
+
+/** How many times the phase's steps run, and whether First and Second trade places each round. */
+function RepeatRow({ block, replace }: { block: PhaseBlock; replace: (f: (b: PhaseBlock) => PhaseBlock) => void }) {
+  const { t } = useI18n();
+  const { state } = useEditor();
+  const steps = block.steps.length;
+  const times = block.repeat?.times ?? 1;
+  const swap = block.repeat?.swap ?? false;
+  const otherSteps = totalSteps(state.ruleset.blocks) - stepCount(block);
+  const room = Math.min(LIMITS.maxStepsPerPhase, LIMITS.maxTotalSteps - otherSteps);
+  const max = Math.max(times, Math.min(LIMITS.maxRepeat, steps ? Math.floor(room / steps) : LIMITS.maxRepeat));
+  const id = `repeat-${block.id}`;
+  const set = (patch: Partial<Repeat>) =>
+    replace((b) => {
+      const { repeat, ...rest } = b;
+      const next: Repeat = { times: 1, swap: false, ...repeat, ...patch };
+      // Keep the swap choice while the count passes through 1 (typing "12").
+      return next.times === 1 && !next.swap ? rest : { ...rest, repeat: next };
+    });
+  return (
+    <>
+      <Row label={t('editor.repeat.label')} htmlFor={id}>
+        <NumberInput id={id} aria-describedby={`${id}-hint`} className="w-20" value={times} min={1} max={max} onValue={(n) => set({ times: n })} />
+        <span className="text-sm text-muted">{t('editor.repeat.unit')}</span>
+        {times > 1 && (
+          <Select aria-label={t('editor.repeat.order')} value={swap ? 'swap' : 'same'} onChange={(e) => set({ swap: e.target.value === 'swap' })} className="w-auto min-w-56">
+            <option value="same">{t('editor.repeat.same')}</option>
+            <option value="swap">{t('editor.repeat.swap')}</option>
+          </Select>
+        )}
+      </Row>
+      <p id={`${id}-hint`} className="-mt-1 text-xs text-faint sm:pl-[calc(9rem+0.75rem)]">
+        {times > 1 ? t('editor.repeat.hint', { steps, times, total: steps * times }) : t('editor.repeat.hintOnce')}
+      </p>
+    </>
   );
 }
 
@@ -416,20 +460,27 @@ function StepList({ block, replace }: { block: PhaseBlock; replace: (f: (b: Phas
   const { t } = useI18n();
   const { issuesAt, state, preview } = useEditor();
   const steps = block.steps;
-  const phaseFull = steps.length >= LIMITS.maxStepsPerPhase;
-  const totalFull = phasesOf(state.ruleset.blocks).reduce((n, p) => n + p.steps.length, 0) >= LIMITS.maxTotalSteps;
+  // Every step added here runs once per round.
+  const times = block.repeat?.times ?? 1;
+  const maxSteps = Math.floor(LIMITS.maxStepsPerPhase / times);
+  const phaseFull = steps.length >= maxSteps;
+  const totalFull = totalSteps(state.ruleset.blocks) + times > LIMITS.maxTotalSteps;
   const full = phaseFull || totalFull;
   const setSteps = (f: (s: Step[]) => Step[]) => replace((b) => ({ ...b, steps: f(b.steps) }));
-  const add = (s: Step[]) => setSteps((xs) => [...xs, ...s].slice(0, LIMITS.maxStepsPerPhase));
+  const add = (s: Step[]) => setSteps((xs) => [...xs, ...s].slice(0, maxSteps));
 
-  // Which set each pick / last-killer step fills, and killers left after each step (from the preview).
-  const fills = new Map<number, number>();
-  const remaining = new Map<number, number>();
+  // Which sets each pick / last-killer step fills, and killers left after it, per round (from the preview).
+  const fills = new Map<number, number[]>();
+  const remaining = new Map<number, number[]>();
+  const push = (m: Map<number, number[]>, flat: number, v: number) => {
+    const { step } = stepSource(block, flat);
+    m.set(step, [...(m.get(step) ?? []), v]);
+  };
   if (preview.ok) {
     for (const it of preview.value.items) {
       if (it.blockId !== block.id || it.stepIndex === undefined) continue;
-      if ((it.kind === 'pick' || it.kind === 'lastKiller') && it.setIndex !== undefined) fills.set(it.stepIndex, it.setIndex);
-      if (it.kind === 'ban' || it.kind === 'pick' || it.kind === 'randomBan' || it.kind === 'lastKiller') remaining.set(it.stepIndex, it.remainingAfter);
+      if ((it.kind === 'pick' || it.kind === 'lastKiller') && it.setIndex !== undefined) push(fills, it.stepIndex, it.setIndex);
+      if (it.kind === 'ban' || it.kind === 'pick' || it.kind === 'randomBan' || it.kind === 'lastKiller') push(remaining, it.stepIndex, it.remainingAfter);
     }
   }
 
@@ -443,7 +494,7 @@ function StepList({ block, replace }: { block: PhaseBlock; replace: (f: (b: Phas
           {steps.map((s, i) => {
             const issues = issuesAt(block.id, i);
             const err = issues.some((x) => x.severity === 'error');
-            const set = fills.get(i);
+            const sets = fills.get(i);
             const rem = remaining.get(i);
             return (
               <li
@@ -496,8 +547,8 @@ function StepList({ block, replace }: { block: PhaseBlock; replace: (f: (b: Phas
                     </>
                   )}
                   <span className="text-[11px] text-muted tabular-nums">
-                    {set !== undefined && <span className="mr-2 font-medium text-pick">→ {t('editor.where.set', { n: set + 1 })}</span>}
-                    {rem !== undefined && t('editor.steps.left', { n: rem })}
+                    {sets && <span className="mr-2 font-medium text-pick">→ {t('editor.where.set', { n: sets.map((n) => n + 1).join(', ') })}</span>}
+                    {rem && t('editor.steps.left', { n: rem.length > 1 ? `${rem[0]}…${rem[rem.length - 1]}` : rem[0]! })}
                   </span>
                   <div className="ml-auto flex items-center">
                     <IconButton label={t('editor.steps.moveUp', { n: i + 1 })} onClick={() => setSteps((xs) => move(xs, i, -1))} disabled={i === 0}>
