@@ -1,5 +1,5 @@
 // Symbolic preview: who acts when, without running a draft.
-import type { Ruleset } from '../ruleset';
+import { phaseSteps, type Ruleset } from '../ruleset';
 import type { PreviewItem, RulesetPreview } from './types';
 import { findRightFor } from './util';
 
@@ -44,7 +44,7 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
         break;
     }
 
-    b.steps.forEach((s, stepIndex) => {
+    phaseSteps(b).forEach((s, stepIndex) => {
       switch (s.type) {
         case 'ban':
           take();

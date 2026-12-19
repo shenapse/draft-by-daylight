@@ -33,7 +33,10 @@ export interface RulesetIssue {
   severity: 'error' | 'warning';
   /** Where it is, for the editor to highlight. */
   blockId?: string;
+  /** Index in the phase's `steps` as written, not counting repeats. */
   stepIndex?: number;
+  /** In a repeated phase: the first run (from 0) where the step fails. */
+  run?: number;
   setIndex?: number;
   /** Values for the message, e.g. { produced: 2, expected: 3 } or { killer: 'the-nurse' }. */
   params?: Record<string, string | number>;
@@ -55,6 +58,7 @@ export type PreviewActor =
 
 export interface PreviewItem {
   blockId: string | null;
+  /** Index in phaseSteps (repeats written out). */
   stepIndex?: number;
   setIndex?: number;
   kind: 'rights' | 'firstToss' | 'firstChoice' | 'firstFixed' | 'ban' | 'pick' | 'randomBan' | 'lastKiller' | 'sideToss' | 'sideChoice' | 'sideFixed';
