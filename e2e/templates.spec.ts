@@ -141,6 +141,11 @@ test('built-in Team vs Team: captains name their teams in the lobby', async ({ b
     await claimCaptain(b);
     await expect(mate.page.getByTestId('team-name-edit')).toHaveCount(0);
     await setReady(b);
+    // Only the captain who still has to press the button is pointed to it.
+    await expect(a.page.getByText(L('en', 'room.lobby.otherReady'))).toBeVisible();
+    await expect(a.page.locator('.pb-ready-glow')).toHaveText(L('en', 'room.lobby.readyOff'));
+    await expect(b.page.locator('.pb-ready-glow')).toHaveCount(0);
+    await expect(mate.page.locator('.pb-ready-glow')).toHaveCount(0);
     await a.page.getByTestId('team-name-edit').click();
     await a.page.getByTestId('team-name-input').fill('Alpha Wolves');
     await a.page.getByTestId('team-name-save').click();

@@ -29,6 +29,7 @@
   --color-ban-strong: #c9353b;
   --color-ban-hover: #d13e44;
   --color-pick: #30a46c;
+  --color-pick-text: #6fdca6;
   --color-warn: #f5d90a;
   --color-focus: #a78bfa;
 
@@ -66,6 +67,30 @@ textarea {
   /* Content revealed after an animation shows at once. */
   .pb-after-anim {
     animation-delay: 0s !important;
+  }
+}
+
+/* The ready button while the team still has to press it (room/Lobby.tsx). Without motion it keeps
+   the steady glow. */
+.pb-ready-glow {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 0 18px rgb(139 108 255 / 0.45);
+  animation: pb-ready-glow 1.8s ease-in-out infinite;
+}
+@keyframes pb-ready-glow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 0 0 0 rgb(139 108 255 / 0),
+      0 0 14px rgb(139 108 255 / 0.35);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 0 0 4px rgb(139 108 255 / 0.28),
+      0 0 38px rgb(139 108 255 / 0.9);
   }
 }
 
