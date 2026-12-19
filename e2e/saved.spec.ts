@@ -14,6 +14,29 @@ async function importRuleset(page: Page) {
   await expect(page.getByText(L('en', 'editor.import.rulesetOk', { name: communityCupGroup.name }))).toBeVisible();
 }
 
+test('home shows only populated categories and keeps setup actions accessible', async ({ page }) => {
+  await page.goto('/');
+  const saved = page.getByRole('region', { name: L('en', 'home.savedTitle') });
+  const categories = saved.getByRole('heading', { level: 3 });
+  await expect(saved.getByRole('link', { name: L('en', 'home.tpl.new') })).toBeVisible();
+  await expect(categories).toHaveCount(0);
+
+  const chooser = page.waitForEvent('filechooser');
+  await saved.getByRole('button', { name: L('en', 'home.import') }).click();
+  await (await chooser).setFiles({ name: 'cc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(communityCupGroup)) });
+  await expect(categories).toHaveText([L('en', 'home.rulesets')]);
+  await saved.getByRole('link', { name: L('en', 'home.openInEditor') }).click();
+  await expect(page).toHaveURL(/\/new$/);
+  await page.getByRole('link', { name: L('en', 'app.name') }).click();
+  await expect(page.getByRole('link', { name: L('en', 'home.continue') })).toBeVisible();
+  await page.getByRole('button', { name: L('en', 'home.discardDraft'), exact: true }).click();
+  await expect(page.getByRole('link', { name: L('en', 'home.customRoom') })).toBeVisible();
+
+  await saved.getByRole('button', { name: L('en', 'editor.delete') }).click();
+  await page.getByRole('dialog').getByRole('button', { name: L('en', 'editor.delete') }).click();
+  await expect(categories).toHaveCount(0);
+});
+
 test('save a ruleset on the server, share a read-only copy, update, relink and delete', async ({ browser }) => {
   test.setTimeout(120_000);
   const people: Person[] = [];

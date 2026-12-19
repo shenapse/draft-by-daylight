@@ -72,7 +72,6 @@ export const savedEn = {
 
   // ---- lists
   'saved.manageLinks': 'Links',
-  'saved.viewLink': 'Open link',
   'saved.forget': 'Remove from list',
   'saved.forgetNamed': 'Remove “{name}” from this browser’s list',
   'saved.forgetHint': 'Removes it from this browser’s list only. It stays on the server.',
@@ -81,7 +80,7 @@ export const savedEn = {
   'saved.forgotten': 'Removed “{name}” from this browser’s list.',
   'saved.poolOptionServer': '{name} ({n}) · server',
   'saved.serverFallback': 'Could not load the latest version from the server ({reason}). Using the copy kept in this browser.',
-  'saved.openLink': 'Open a saved link',
+  'saved.openLink': 'Open link',
   'saved.openLinkTitle': 'Open a saved template, ruleset or killer pool',
   'saved.linkLabel': 'Management or copy link',
   'saved.linkHint': 'Paste a link that contains /saved/.',
@@ -171,7 +170,6 @@ export const savedJa: Record<keyof typeof savedEn, string> = {
   'saved.deletedBody': 'リンクはもう使えません。作成済みのルームには影響しません。',
 
   'saved.manageLinks': 'リンク',
-  'saved.viewLink': 'リンクを開く',
   'saved.forget': '一覧から外す',
   'saved.forgetNamed': '「{name}」をこのブラウザの一覧から外す',
   'saved.forgetHint': 'このブラウザの一覧から外すだけで、サーバーには残ります。',
@@ -180,7 +178,7 @@ export const savedJa: Record<keyof typeof savedEn, string> = {
   'saved.forgotten': '「{name}」をこのブラウザの一覧から外しました。',
   'saved.poolOptionServer': '{name}（{n}）・サーバー',
   'saved.serverFallback': 'サーバーから最新の内容を読み込めませんでした（{reason}）。このブラウザに保持していたコピーを使います。',
-  'saved.openLink': '保存済みリンクを開く',
+  'saved.openLink': 'リンクを開く',
   'saved.openLinkTitle': '保存済みのテンプレート・ルールセット・キラープールを開く',
   'saved.linkLabel': '管理用リンクまたはコピー用リンク',
   'saved.linkHint': '「/saved/」を含むリンクを貼り付けてください。',
