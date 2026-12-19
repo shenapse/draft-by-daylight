@@ -10,17 +10,45 @@ Each participant chooses English or Japanese independently. A participant can ch
 
 ## Create and share
 
-1. Create a standalone room or start from a reusable ruleset. Choose the Simple preset for alternating bans followed by picks, or Custom for a blank sequence.
-2. Name the room and both teams. Configure the killer pool, set count, maps, draft sequence, start mode and optional timer. Review the preview and resolve validation errors.
-3. Share a dedicated invitation for each team by default. Alternatively, share one participant link and let entrants choose a team. Staff always use a separate private link.
+1. Create a room from a template in one click (see Room templates), or set up a standalone room, optionally from a reusable ruleset. Choose the Simple preset for alternating bans followed by picks, or Custom for a blank sequence.
+2. Name the room and choose where the side names come from. Configure the killer pool, set count, maps, draft sequence, start mode and optional timer. Review the preview and resolve validation errors.
+3. Share a dedicated invitation for each team by default. Alternatively, share one participant link and let entrants choose a team. They can switch teams until the start, while the other team has room. A captain who switches gives up the role and their old team's ready status. Staff always use a separate private link.
 4. Each entrant supplies a display name. A team can have multiple members and one active captain. Members explicitly claim the captain role. Captains can transfer it and staff can reassign it. The creator can optionally limit how many members a team may have. A full team accepts nobody else, and lowering the limit removes no one. When a team is limited to one member, whoever joins it becomes its captain automatically. If that member stays disconnected past the captain grace period, a newcomer can join in their place. The absent member leaves the room, and the newcomer becomes captain.
 5. Both captains confirm readiness. Start automatically by default or wait for staff to start, according to the room setting. Staff can start before both captains are ready after a warning, and the override is logged. Editing the rules before the start clears both ready indicators. Lock the rules at the start.
 
 Limit each room to 16 team members plus up to 4 staff. Staff do not count toward the 16. Live access is limited to the two teams and staff. There is no public spectator mode, OBS overlay or in-room chat.
 
-Save reusable rulesets and killer pools locally in the browser, through server-side secret management links, or as exportable and importable JSON. A room uses a copy of its configuration. Editing a template must leave existing rooms unchanged.
+Save reusable rulesets, killer pools and room templates locally in the browser, through server-side secret management links, or as exportable and importable JSON. A room uses a copy of its configuration. Editing a template must leave existing rooms unchanged.
 
-A ruleset or killer pool saved on the server gets two secret links. The private management link opens, updates and deletes it, and can replace the copy link. The read-only copy link lets another organizer create rooms from it or save their own copy, without changing the original. Replacing the copy link stops the old one at once. Saving on the server needs the Turnstile check, and a blocked creator cannot save. A saved ruleset may be unfinished: it is validated when a room is created from it. The browser keeps every saved item, local or server, in one list on the home page, each marked with where it lives. Opening a server item loads its latest version, and falls back to the copy kept in the browser if the server cannot be reached.
+A ruleset, killer pool or template saved on the server gets two secret links. The private management link opens, updates and deletes it, and can replace the copy link. The read-only copy link lets another organizer create rooms from it or save their own copy, without changing the original. Replacing the copy link stops the old one at once. Saving on the server needs the Turnstile check, and a blocked creator cannot save. A saved ruleset may be unfinished: it is validated when a room is created from it. A template can only be saved when its rules are valid. The browser keeps every saved item, local or server, in one list on the home page, each marked with where it lives. Opening a server item loads its latest version, and falls back to the copy kept in the browser if the server cannot be reached.
+
+### Side names
+
+The creator chooses where the names of the two sides come from:
+
+- **Fixed:** typed when setting up the room. Both are required.
+- **Captain:** the room starts with "Team 1" and "Team 2", shown in each viewer's language. Each captain can name their own team until the draft starts, which keeps both teams' ready status. Whoever sets up the room can name either team in the editor.
+- **Player:** each side carries its player's display name, for 1v1. This needs a limit of one member per team. The shared participant link seats each newcomer on the first free side, without a team choice. It admits nobody after the start: the opponent holds the same link and could otherwise take an absent player's seat and see their private choices.
+
+### Room templates
+
+A template creates the same kind of room again and again. It holds its own copy of the draft rules and all room settings, plus how to fill in what differs per room: the room title (a text, optionally followed by the date) and where the side names come from. Later changes to a template, or to the ruleset it was made from, never reach existing rooms or forks.
+
+Creating a room from a template asks for nothing. It only runs the Turnstile check, then shows the new room's links. The creator gets the participant links and the private link, and plays by opening a participant link like anyone else.
+
+Anyone with a template's copy link can create their own rooms from it, or fork it into a template of their own. Only the management link can change it.
+
+Two built-in templates are offered to everyone on the home page. Both are self-service and can be forked:
+
+| Template | Side names | Invitations | Members per side |
+| --- | --- | --- | --- |
+| 1v1 | Player | One shared link | 1 |
+| Team vs Team | Captain | One per team | Up to 8 |
+
+Both play a best of 3: a coin toss for who goes first, alternating bans, 1 pick each, then alternating bans until one killer is left for set 3. There are no maps, starting sides or timer.
+
+- **1v1:** 11 killers, with 3 bans each before the picks and 1 each after. Blight, Cannibal, Clown, Demogorgon, Doctor, Hillbilly, Mastermind, Nightmare, Pig, Trapper and Wraith.
+- **Team vs Team:** 25 killers, with 5 bans each before the picks and 6 each after. Artist, Blight, Cannibal, Cenobite, Clown, Dark Lord, Demogorgon, Doctor, Dredge, Ghost Face, Ghoul, Good Guy, Hillbilly, Krasue, Lich, Mastermind, Nightmare, Nurse, Oni, Pig, Slasher, Spirit, Twins, Unknown and Wraith.
 
 ## Ruleset editor
 
@@ -28,10 +56,11 @@ Use a single page with section navigation, an editable step list, real-time vali
 
 - Select individual killers from the full roster, select all or deselect all. Support saved pools. There are no tiers or group restrictions.
 - Enter the number of sets explicitly. Check that the sequence produces exactly that number. Block impossible steps, exhausted pools and unresolved turn or map assignments.
-- Support public, sequential bans and picks, random bans, selection of the last remaining killer, coin tosses, private simultaneous requests for rights and starting-side selection. Map choice and veto arrive in release 3.
+- Support public, sequential bans and picks, random bans, selection of the last remaining killer, coin tosses, private simultaneous requests for rights and starting-side selection. Map choice and veto arrive in release 4.
 - Once picked or banned, a killer cannot be used again in the draft. Exclude random killer picks, protection, simultaneous hidden killer picks and simultaneous hidden killer bans.
-- Optionally assign one map to each killer in the ruleset. Sets may share a map. Team map choice and map veto are deferred to release 3, not dropped. The schema version leaves room for a map block.
+- Optionally assign one map to each killer in the ruleset. Sets may share a map. Team map choice and map veto are deferred to release 4, not dropped. The schema version leaves room for a map block.
 - Each phase has a First and a Second team, and steps refer to those. The editor decides who is First: a fixed team, the coin toss winner, a team that chooses (the chooser is fixed or decided by a toss), the holder of a right, or the same as or opposite of an earlier phase.
+- A phase can repeat its steps a set number of times, either in the same order or with First and Second swapped every round. First is decided once, before the first round. Step limits count repeats.
 - A rights request step offers exactly two rights, built by the organizer. Each right is choosing who goes first, going first or going second, tied to a phase. Both teams submit privately and the server reveals both together. If both request the same right, the ruleset sets the outcome: coin toss (default), priority team, or submit again. Submitting again is allowed once, and a second clash goes to a coin toss.
 - The last remaining killer is credited by rule: to the team that made the last ban (default), to the other team, or to neither. If neither team is credited, that set needs an explicit side rule (coin toss or a team's choice), or no side rule at all.
 - Deciding starting sides is optional, for the whole ruleset or per set, and is off in a new ruleset until the creator turns it on. A set whose side is not drafted shows no starting side, and staff can still set one by override.
@@ -81,9 +110,9 @@ Use neutral branding and a dark theme only. Give organizers a restrained, inform
 
 Generate a separate, unguessable read-only link with search indexing disabled. Show the room and team names, completion time, ordered sets with killer, map and starting side, chronological public action history, coin toss results, ruleset summary and expiration date. Include a copy-as-text action, and let viewers download the action history as structured data: JSON for tools and CSV for spreadsheets, with each action's time, team, killer, set and phase alongside its description. The live room's history panel offers the same downloads.
 
-To post the result on social media or in a community, viewers of the result page and participants in the finalized room can save it as a PNG image in their own language. There are two versions. The result image shows the room and team names, completion time, each set's killer portrait, map, picking team and starting side, both teams' bans and the result link, in 16:9 when it fits. The detailed image adds the draft log below: the draft actions that stand at the end, without undone actions or room events such as pauses. A preview shows the image before it is downloaded. On devices that can share files, such as phones, it can go straight to the share menu.
+To post the result on social media or in a community, viewers of the result page and participants in the finalized room can save it as a PNG image in their own language. There are two versions. The result image shows the room and team names, completion time, each set's killer portrait, map, picking team and starting side, both teams' bans, the whole killer pool the teams drafted from with banned and picked killers marked, and the result link, in 16:9 when it fits. The detailed image adds the draft log below: the draft actions that stand at the end, without undone actions or room events such as pauses. An image is drawn only when the viewer asks for it, not when the page or the dialog opens. A preview then shows it before it is downloaded. On devices that can share files, such as phones, it can go straight to the share menu.
 
-Omit participant display names, invitation and management links, tentative choices and unrevealed preferences from shared results, copied text and downloaded history. Keep the result readable independently after the live room expires.
+In rooms whose sides are named after their players, the two names are part of the result, and the join form says so beforehand. Otherwise omit participant display names. Always omit invitation and management links, tentative choices and unrevealed preferences from shared results, copied text and downloaded history. Keep the result readable independently after the live room expires.
 
 | Resource | Fixed lifetime |
 | --- | --- |
@@ -93,6 +122,7 @@ Omit participant display names, invitation and management links, tentative choic
 | Abandoned room | 1 hour from abandonment |
 | Shared result | 30 days from completion |
 | Server-side ruleset or killer pool | 7 days since last use (opened through either link, or changed) |
+| Server-side room template | 30 days since last use |
 | Browser-local configuration | Until deleted or browser data is cleared |
 
 ## Service and technical design
@@ -132,7 +162,7 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Topic | Decision |
 | --- | --- |
 | Deadline | None. Community Cup is a test case, not a date |
-| Maps | One map per killer, set in the ruleset and optional. Sets may share a map. Team choice and veto are deferred to release 3 |
+| Maps | One map per killer, set in the ruleset and optional. Sets may share a map. Team choice and veto are deferred to release 4 |
 | Turn order | Each phase has a First and a Second team, and steps refer to those |
 | Rights | A request step offers exactly two rights, built by the organizer |
 | Same request | Configurable: coin toss (default), priority team or submit again |
@@ -150,6 +180,10 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Simple preset | Bans per team, number of sets, alternating or snake order, opening coin toss |
 | Admin console | Usage overview, close or delete, block creators. No pause switch |
 | Look and address | Dark theme only, on `workers.dev` |
+| Side names | Fixed, named by each captain in the lobby, or the player's own name (one member per side) |
+| Room templates | Own copy of rules and settings. One click creates a room. Anyone with the copy link can create rooms or fork |
+| Built-in templates | 1v1 (11 killers) and Team vs Team (25 killers), self-service, best of 3 |
+| Names in results | Participant names only where sides are named after their players |
 | Saved links | Each server-saved item has a private management link and a read-only copy link |
 | Admin host | A separate Worker on its own `workers.dev` address behind Cloudflare Access. English, server-rendered |
 | Admin close and delete | Close ends the room and keeps its result. Delete also removes the result |
@@ -171,4 +205,5 @@ Defaults filled in where the decisions left a gap:
 
 1. **Live draft:** rules engine, editor, live rooms with staff controls, undo and recovery, results, English and Japanese, JSON and browser saving, rate limits and Turnstile.
 2. **Service:** server-saved rulesets and killer pools (7 days), the administrator console behind Cloudflare Access, sounds, coin toss animation and polish.
-3. **Maps:** team map choice and map veto.
+3. **Templates:** room templates, built-in 1v1 and Team vs Team, side names from captains or players.
+4. **Maps:** team map choice and map veto.

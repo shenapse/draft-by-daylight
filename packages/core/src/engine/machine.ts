@@ -1,5 +1,5 @@
 // The draft state machine. `replay` folds a log over it; applyAction/applySubmission reuse it.
-import { otherTeam, type PhaseBlock, type RightsBlock, type Ruleset, type TeamSlot } from '../ruleset';
+import { otherTeam, stepAt, stepCount, type PhaseBlock, type RightsBlock, type Ruleset, type TeamSlot } from '../ruleset';
 import {
   roleTeam,
   type ActionError,
@@ -139,7 +139,7 @@ export class DraftMachine {
           if (!this.enterPhase(b, c.block)) return;
           continue;
         }
-        if (c.step >= b.steps.length) {
+        if (c.step >= stepCount(b)) {
           c.block++;
           c.step = 0;
           c.entered = false;
@@ -280,7 +280,7 @@ export class DraftMachine {
     const c = this.cur;
     const s = this.state;
     const stepIndex = c.step;
-    const step = b.steps[stepIndex]!;
+    const step = stepAt(b, stepIndex);
     switch (step.type) {
       case 'ban':
       case 'pick': {

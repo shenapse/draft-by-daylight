@@ -7,7 +7,7 @@
 import { Hono, type Context } from 'hono';
 import { html, raw } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
-import { ID_RE, type RoomStatus } from '@pb/core';
+import { ID_RE, type RoomStatus, type SideNames } from '@pb/core';
 import { clock } from '../http';
 import { adminIdentity } from './access';
 import {
@@ -38,6 +38,9 @@ const roomFor = (env: Env, roomId: string) => env.DRAFT_ROOM.get(env.DRAFT_ROOM.
 
 const fmt = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '—');
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+/** A side's name, or a placeholder while it has none. */
+const sideName = (info: { teamNames: readonly string[]; sideNames: SideNames }, i: 0 | 1) =>
+  info.teamNames[i] || `${info.sideNames === 'player' ? 'Player' : 'Team'} ${i + 1}`;
 const short = (hash: string | null) => (hash ? hash.slice(0, 12) : '—');
 
 /** A room id from an id, a room link or a result-less join link. */
@@ -291,7 +294,7 @@ adminApp.get('/rooms/:id', async (c) => {
         <tbody>
           <tr><th>Room id</th><td><code>${id}</code></td></tr>
           ${info
-            ? html`<tr><th>Teams</th><td>${info.teamNames[0]} vs ${info.teamNames[1]}</td></tr>
+            ? html`<tr><th>Teams</th><td>${sideName(info, 0)} vs ${sideName(info, 1)}</td></tr>
                 <tr><th>Mode</th><td>${info.mode === 'staffed' ? 'Staffed' : 'Self-service'}</td></tr>
                 <tr><th>Status</th><td>${info.status}</td></tr>
                 <tr><th>People</th><td>${plural(info.members, 'team member')}, ${info.connected} connected now</td></tr>`

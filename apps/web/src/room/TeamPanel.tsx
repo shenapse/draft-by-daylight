@@ -2,7 +2,7 @@ import { actingTeams, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeRight, killerName, rightsBlock } from './describe';
-import { ClaimCaptain, MemberList } from './Members';
+import { ClaimCaptain, SideMembers } from './Members';
 import { Portrait, TeamName, teamIdx } from './ui';
 
 /** One side of the live draft: team, members, its bans and picks, rights it holds. */
@@ -10,9 +10,7 @@ export function TeamPanel({ slot, className = '' }: { slot: TeamSlot; className?
   const t = useT();
   const m = useRoomModel();
   const { view, d } = m;
-  const team = view.teams[teamIdx(slot)];
   const draft = view.draft;
-  const members = view.participants.filter((p) => p.role === 'member' && p.team === slot);
   const acting = actingTeams(draft?.pending ?? null).includes(slot) && view.status === 'drafting';
   const bans = draft?.bans.filter((b) => b.by === slot) ?? [];
   const picks = draft?.sets.filter((s) => s.killer && s.pickedBy === slot) ?? [];
@@ -25,12 +23,12 @@ export function TeamPanel({ slot, className = '' }: { slot: TeamSlot; className?
   const color = slot === 'team1' ? 'border-team1' : 'border-team2';
   return (
     <section
-      aria-label={team.name}
+      aria-label={m.teamNames[teamIdx(slot)]}
       className={`flex min-h-0 flex-col gap-2 overflow-y-auto rounded-lg border bg-surface p-2.5 ${acting ? `${color} shadow-[0_0_0_1px] ${slot === 'team1' ? 'shadow-team1' : 'shadow-team2'}` : 'border-border'} ${className}`}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <TeamName slot={slot} names={m.teamNames} className="min-w-0 max-w-full text-base" />
-        {m.myTeam === slot && <span className="shrink-0 rounded bg-surface-3 px-1 text-[11px] text-muted">{t('room.yourTeam')}</span>}
+        {m.myTeam === slot && !m.playerSides && <span className="shrink-0 rounded bg-surface-3 px-1 text-[11px] text-muted">{t('room.yourTeam')}</span>}
         {acting && (
           <span className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px] font-bold text-black ${slot === 'team1' ? 'bg-team1' : 'bg-team2'}`}>
             <span aria-hidden>▶ </span>
@@ -38,7 +36,7 @@ export function TeamPanel({ slot, className = '' }: { slot: TeamSlot; className?
           </span>
         )}
       </div>
-      <MemberList members={members} captainId={team.captainId} compact />
+      <SideMembers slot={slot} compact />
       <ClaimCaptain slot={slot} />
       {held.length > 0 && (
         <div>

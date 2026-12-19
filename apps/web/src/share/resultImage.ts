@@ -1,7 +1,7 @@
-// Draws a finished draft as a PNG to post on social media: the sets and bans, and optionally the
-// draft log. Canvas 2D only, so it needs no library. Text comes from describe.ts, so the image says
-// what the result page says, in the viewer's language. Participant names never appear.
-import { finalDraftEntries, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
+// Draws a finished draft as a PNG to post on social media: the sets, the bans and the killer pool they
+// came from, and optionally the draft log. Canvas 2D only, so it needs no library. Text comes from describe.ts, so the image says
+// what the result page says, in the viewer's language. Participant names never appear, except as the sides' own names.
+import { finalDraftEntries, sortByLocalName, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
 import { describeDraftEntry, fmtDateTime, killerName, mapName, teamName, type DescribeCtx } from '../room/describe';
 
 export type ResultImageMode = 'summary' | 'detailed';
@@ -77,6 +77,13 @@ interface BanItem {
   name: string;
 }
 
+/** A killer of the pool the teams drafted from, and what became of it. */
+interface PoolItem {
+  killer: string;
+  name: string;
+  use: { kind: 'ban'; team: TeamSlot | null } | { kind: 'pick'; team: TeamSlot | null; set: number } | null;
+}
+
 interface LogItem {
   n: number;
   text: string;
@@ -92,6 +99,7 @@ interface Model {
   sets: readonly DraftSet[];
   bans: Record<TeamSlot, BanItem[]>;
   randomBans: BanItem[];
+  pool: PoolItem[];
   log: LogItem[];
   url: string | null;
 }
@@ -115,6 +123,16 @@ function logTeam(e: DraftHistoryEntry): TeamSlot | null {
   }
 }
 
+/** The whole pool in the order the room shows it, each killer marked as the draft ended. */
+function buildPool(d: DescribeCtx, entries: readonly DraftHistoryEntry[], sets: readonly DraftSet[]): PoolItem[] {
+  const use = new Map<string, PoolItem['use']>();
+  for (const e of entries) if (e.type === 'ban') use.set(e.killer, { kind: 'ban', team: e.random ? null : e.team });
+  // From the sets, not the log: staff may have replaced a set's killer.
+  for (const s of sets) if (s.killer) use.set(s.killer, { kind: 'pick', team: s.pickedBy, set: s.index });
+  const killers = d.ruleset.pool.map((id) => d.roster.killer(id) ?? { id, name: id });
+  return sortByLocalName(killers, d.lang).map((k) => ({ killer: k.id, name: killerName(d, k.id), use: use.get(k.id) ?? null }));
+}
+
 function buildModel(input: ResultImageInput): Model {
   const { d } = input;
   const entries = finalDraftEntries(input.history);
@@ -130,6 +148,7 @@ function buildModel(input: ResultImageInput): Model {
       team2: bans.filter((b) => b.team === 'team2' && !b.random).map((b) => ban(b.killer)),
     },
     randomBans: bans.filter((b) => b.random || !b.team).map((b) => ban(b.killer)),
+    pool: buildPool(d, entries, input.sets),
     log: entries.map((e, i) => ({
       n: i + 1,
       text: describeDraftEntry(d, e),
@@ -145,7 +164,7 @@ function buildModel(input: ResultImageInput): Model {
 interface Images {
   /** Killer art for set cards: the tall portrait, else the square icon. */
   portrait: Map<string, HTMLImageElement>;
-  /** Square killer icons for bans. */
+  /** Square killer icons for bans and the pool. */
   icon: Map<string, HTMLImageElement>;
   map: Map<string, HTMLImageElement>;
 }
@@ -175,7 +194,7 @@ async function loadImages(m: Model, roster: RosterIndex): Promise<Images> {
     }
     if (s.map) add(out.map, s.map, roster.map(s.map)?.image);
   }
-  for (const b of [...m.bans.team1, ...m.bans.team2, ...m.randomBans]) {
+  for (const b of [...m.bans.team1, ...m.bans.team2, ...m.randomBans, ...m.pool]) {
     const k = roster.killer(b.killer);
     add(out.icon, b.killer, k?.icon || k?.portrait);
   }
@@ -316,6 +335,7 @@ function paint(ctx: CanvasRenderingContext2D, m: Model, img: Images, mode: Resul
 
   y = paintSets(ctx, m, img, y, draw);
   y = paintBans(ctx, m, img, y + 22, draw);
+  y = paintPool(ctx, m, img, y + 22, draw);
   if (mode === 'detailed' && m.log.length) y = paintLog(ctx, m, y + 22, draw);
 
   // Footer: the result's link, pinned to the bottom when the image is taller than its content.
@@ -588,6 +608,90 @@ function paintBans(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
     y += 24 + paintBanChips(ctx, img, m.randomBans, PAD, y + 24, CONTENT, draw);
   }
   return y;
+}
+
+// ---- pool
+
+const POOL_COLS = 12;
+const POOL_GAP = 8;
+const POOL_ICON = 60;
+const POOL_LINE = 14;
+/** Icon, then up to two lines of name. */
+const POOL_TILE_H = POOL_ICON + 14 + POOL_LINE * 2;
+
+function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
+  if (!m.pool.length) return top - 22;
+  const y = sectionTitle(ctx, `${m.d.t('room.pool.label')} (${m.pool.length})`, top, draw) + 4;
+  const tileW = (CONTENT - POOL_GAP * (POOL_COLS - 1)) / POOL_COLS;
+  if (draw) {
+    m.pool.forEach((p, i) => {
+      const row = Math.floor(i / POOL_COLS);
+      paintPoolTile(ctx, m, img, p, PAD + (i % POOL_COLS) * (tileW + POOL_GAP), y + row * (POOL_TILE_H + POOL_GAP), tileW);
+    });
+  }
+  const rows = Math.ceil(m.pool.length / POOL_COLS);
+  return y + rows * POOL_TILE_H + (rows - 1) * POOL_GAP;
+}
+
+/** One killer of the pool: banned ones grayed and struck through, picked ones framed, with a tag for either. */
+function paintPoolTile(ctx: CanvasRenderingContext2D, m: Model, img: Images, p: PoolItem, x: number, y: number, w: number) {
+  const { t } = m.d;
+  const banned = p.use?.kind === 'ban';
+  const ix = x + (w - POOL_ICON) / 2;
+  const icon = img.icon.get(p.killer);
+  ctx.save();
+  roundRect(ctx, ix, y, POOL_ICON, POOL_ICON, 8);
+  ctx.fillStyle = C.surface3;
+  ctx.fill();
+  ctx.clip();
+  if (banned) {
+    ctx.globalAlpha = 0.4;
+    ctx.filter = 'grayscale(1)';
+  }
+  if (icon) {
+    cover(ctx, icon, ix, y, POOL_ICON, POOL_ICON);
+  } else {
+    ctx.fillStyle = C.muted;
+    ctx.font = font(18, 700);
+    ctx.textAlign = 'center';
+    ctx.fillText(initials(m.d.roster.killer(p.killer)?.name ?? p.killer), x + w / 2, y + POOL_ICON / 2 + 6);
+  }
+  ctx.restore();
+
+  if (banned) {
+    ctx.strokeStyle = C.ban;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ix + 12, y + POOL_ICON - 12);
+    ctx.lineTo(ix + POOL_ICON - 12, y + 12);
+    ctx.stroke();
+  }
+  if (p.use) {
+    const color = teamColor(p.use.team);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = banned ? 1.5 : 3;
+    roundRect(ctx, ix, y, POOL_ICON, POOL_ICON, 8);
+    ctx.stroke();
+    // Tag over the bottom edge, in the team's color (gray for a random ban).
+    const tag = p.use.kind === 'ban' ? t('room.pool.banned') : t('room.setN', { n: p.use.set + 1 });
+    ctx.font = font(11, 700);
+    const label = fit(ctx, tag, w - 12);
+    const tw = ctx.measureText(label).width + 12;
+    roundRect(ctx, x + (w - tw) / 2, y + POOL_ICON - 10, tw, 17, 5);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = C.bg;
+    ctx.fillText(label, x + (w - tw) / 2 + 6, y + POOL_ICON + 2.5);
+  }
+
+  ctx.font = font(12, p.use?.kind === 'pick' ? 700 : 500);
+  ctx.fillStyle = banned ? C.faint : C.fg;
+  ctx.textAlign = 'center';
+  const lines = wrap(ctx, p.name, w);
+  const shown = lines.length > 2 ? [lines[0]!, fit(ctx, lines.slice(1).join(' '), w)] : lines;
+  shown.forEach((l, i) => ctx.fillText(l, x + w / 2, y + POOL_ICON + 21 + i * POOL_LINE));
+  ctx.textAlign = 'left';
 }
 
 // ---- log

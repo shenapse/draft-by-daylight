@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button, Notice, Section, StatusIcon } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { sectionAnchor, useEditor } from '../context';
-import { phasesOf } from '../model';
+import { RoomSummary } from '../RoomSummary';
+import { TitleExample } from '../TemplateSaveDialog';
 import { Turnstile } from '../Turnstile';
 
 export function ReviewSection({
@@ -26,7 +27,7 @@ export function ReviewSection({
   onCancel?: () => void;
 }) {
   const { t, lang } = useI18n();
-  const { mode, state, ruleset, teamName, preview } = useEditor();
+  const { mode, state, ruleset, preview } = useEditor();
   const [siteKey, setSiteKey] = useState<string | null>(null);
   const [configFailed, setConfigFailed] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -45,44 +46,32 @@ export function ReviewSection({
   }, [mode, loadConfig]);
 
   const c = state.config;
-  const steps = phasesOf(ruleset.blocks).reduce((n, p) => n + p.steps.length, 0);
+  const template = mode === 'template';
   const needToken = mode === 'create';
   const blocked = errors > 0 || submitting || (needToken && !token);
 
   return (
-    <Section id={sectionAnchor('review')} title={t('editor.sec.review')}>
-      <dl className="mb-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">
-        <Item label={t('editor.room.roomTitle')}>{c.title.trim() || <span className="text-faint">—</span>}</Item>
-        <Item label={t('editor.review.teams')}>
-          <span className="text-team1">■</span> {teamName('team1')} <span className="text-muted">vs</span> <span className="text-team2">■</span> {teamName('team2')}
-        </Item>
-        <Item label={t('editor.room.mode')}>
-          {t(c.mode === 'staffed' ? 'editor.room.staffed' : 'editor.room.selfService')} ·{' '}
-          {t(c.mode === 'selfService' || c.startMode === 'auto' ? 'editor.room.startAuto' : 'editor.room.startStaff')} ·{' '}
-          {t(c.joinMode === 'perTeam' ? 'editor.room.joinPerTeam' : 'editor.room.joinOpen')}
-        </Item>
-        <Item label={t('editor.review.draft')}>
-          {t('editor.review.draftValue', {
-            pool: ruleset.pool.length,
-            sets: ruleset.setCount,
-            steps,
-            seq: t(state.seq === 'simple' ? 'editor.seq.simple' : 'editor.seq.custom'),
-          })}
-          {preview.ok && <span className="text-muted"> · {t('editor.review.left', { n: preview.value.remainingAtEnd })}</span>}
-        </Item>
-        <Item label={t('editor.review.maps')}>{t('editor.review.mapsValue', { n: Object.keys(ruleset.killerMaps).length })}</Item>
-        <Item label={t('editor.sec.timer')}>
-          {ruleset.timer.defaultSec === null ? t('editor.timer.off') : t('editor.review.timerValue', { n: ruleset.timer.defaultSec })}
-        </Item>
-        <Item label={t('editor.room.teamSize')}>
-          {c.maxTeamMembers == null ? t('editor.room.teamSizeOff') : t('editor.review.teamSizeValue', { n: c.maxTeamMembers })}
-        </Item>
-        <Item label={t('editor.room.grace')}>{t('editor.review.graceValue', { n: c.captainGraceSec })}</Item>
-      </dl>
+    <Section id={sectionAnchor('review')} title={t(template ? 'editor.template.review' : 'editor.sec.review')}>
+      <div className="mb-3">
+        <RoomSummary
+          titleLabel={t(template ? 'editor.template.titleText' : 'editor.room.roomTitle')}
+          title={
+            template ? (
+              <TitleExample text={c.title} appendDate={state.template?.appendDate ?? true} fallback={state.template?.name || t('editor.template.name')} />
+            ) : (
+              c.title.trim() || <span className="text-faint">—</span>
+            )
+          }
+          config={c}
+          ruleset={ruleset}
+          seq={state.seq}
+          remaining={preview.ok ? preview.value.remainingAtEnd : undefined}
+        />
+      </div>
 
       <p className="mb-3 flex items-center gap-2 text-sm" aria-live="polite">
         <StatusIcon tone={errors ? 'error' : warnings ? 'warn' : 'ok'} />
-        {errors ? t('editor.review.hasErrors', { n: errors }) : warnings ? t('editor.review.warningsOnly', { n: warnings }) : t('editor.review.ready')}
+        {errors ? t('editor.review.hasErrors', { n: errors }) : warnings ? t('editor.review.warningsOnly', { n: warnings }) : t(template ? 'editor.template.ready' : 'editor.review.ready')}
       </p>
 
       {needToken && (
@@ -148,14 +137,5 @@ export function ReviewSection({
         )}
       </div>
     </Section>
-  );
-}
-
-function Item({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted">{label}</dt>
-      <dd className="min-w-0">{children}</dd>
-    </>
   );
 }

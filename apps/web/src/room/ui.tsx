@@ -2,18 +2,8 @@
 // editor's component set while both are being built).
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { localName, type Lang, type RosterIndex, type TeamSlot } from '@pb/core';
+import { buttonClass, type ButtonSize, type ButtonVariant } from '../components/ui/button';
 import { useT } from '../i18n';
-
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'team1' | 'team2';
-
-const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-fg text-bg hover:bg-white disabled:bg-surface-3 disabled:text-faint',
-  secondary: 'border border-border-strong bg-surface-2 text-fg hover:bg-surface-3 disabled:text-faint',
-  danger: 'bg-ban text-white hover:brightness-110 disabled:bg-surface-3 disabled:text-faint',
-  ghost: 'text-muted hover:bg-surface-2 hover:text-fg disabled:text-faint',
-  team1: 'bg-team1 text-black hover:brightness-110 disabled:bg-surface-3 disabled:text-faint',
-  team2: 'bg-team2 text-black hover:brightness-110 disabled:bg-surface-3 disabled:text-faint',
-};
 
 export function Button({
   variant = 'secondary',
@@ -22,15 +12,14 @@ export function Button({
   busy,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; busy?: boolean }) {
-  const sz = size === 'sm' ? 'h-7 px-2 text-xs' : size === 'lg' ? 'h-11 px-5 text-base' : 'h-9 px-3 text-sm';
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize; busy?: boolean }) {
   return (
     <button
       type="button"
       {...rest}
       disabled={rest.disabled || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed ${sz} ${VARIANTS[variant]} ${className}`}
+      className={buttonClass(variant, size, className)}
     >
       {children}
     </button>
@@ -312,12 +301,12 @@ export function CopyButton({ text, label, size = 'sm' }: { text: string; label?:
   );
 }
 
-/** Connection dot with a text alternative. */
-export function OnlineDot({ online, label }: { online: boolean; label: string }) {
+/** Connection dot with a text alternative (left out where the state is written next to it). */
+export function OnlineDot({ online, label }: { online: boolean; label?: string }) {
   return (
     <span className="inline-flex shrink-0 items-center" title={label}>
       <span aria-hidden className={`size-2 rounded-full ${online ? 'bg-pick' : 'border border-faint bg-transparent'}`} />
-      <span className="sr-only">{label}</span>
+      {label && <span className="sr-only">{label}</span>}
     </span>
   );
 }

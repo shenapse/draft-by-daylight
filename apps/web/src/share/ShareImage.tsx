@@ -1,11 +1,12 @@
-// "Share as image": a dialog that draws the result as a PNG, previews it, and downloads it or hands
-// it to the device's share menu (phones), so it can go straight to social media.
+// "Share as image": a dialog that draws the result as a PNG when asked, previews it, and downloads it
+// or hands it to the device's share menu (phones), so it can go straight to social media.
 import { useEffect, useRef, useState } from 'react';
 import { Button, Dialog, IconDownload, Segmented, downloadBlob, fileSlug } from '../components/ui';
 import { useI18n } from '../i18n';
+import { sideText } from '../room/describe';
 import { renderResultImage, type ResultImageInput, type ResultImageMode } from './resultImage';
 
-type Rendered = { mode: ResultImageMode; lang: string; blob: Blob; url: string };
+type Rendered = { blob: Blob; url: string };
 
 function fileName(title: string, mode: ResultImageMode): string {
   return `${fileSlug(title, 'draft')}.${mode === 'summary' ? 'result' : 'result-log'}.png`;
@@ -21,48 +22,55 @@ function canShareFiles(): boolean {
 }
 
 /**
- * `input.d` must not include participant names. The image is drawn when the dialog opens and again
- * when the mode or the language changes; sharing uses the drawn image, so the share menu opens
- * within the click that asks for it.
+ * `input.d` must not include participant names (other than as side names), and `input` must be a
+ * finished draft: a drawn image is kept for as long as the button is shown.
+ *
+ * Nothing is drawn or loaded until the viewer presses "Create image", once for each mode and
+ * language. Sharing uses the drawn image, so the share menu opens within the click that asks for it.
  */
 export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInput; size?: 'sm' | 'md' }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ResultImageMode>('summary');
-  const [img, setImg] = useState<Rendered | null>(null);
+  /** Images drawn so far, by `key`. */
+  const [images, setImages] = useState<Readonly<Record<string, Rendered>>>({});
+  /** The `key` being drawn. */
+  const [drawing, setDrawing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canShare] = useState(canShareFiles);
-  const latest = useRef(input);
-  latest.current = input;
+  const key = `${mode}:${lang}`;
+  const ready = images[key] ?? null;
+  const busy = drawing === key;
 
+  // Release the previews when the button goes away.
+  const urls = useRef<string[]>([]);
+  const mounted = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    let off = false;
-    setError(null);
-    renderResultImage(latest.current, mode).then(
-      (blob) => {
-        if (off) return;
-        setImg((prev) => {
-          if (prev) URL.revokeObjectURL(prev.url);
-          return { mode, lang, blob, url: URL.createObjectURL(blob) };
-        });
-      },
-      (e: unknown) => {
-        console.error(e);
-        if (!off) setError(t('result.image.failed'));
-      },
-    );
+    mounted.current = true;
     return () => {
-      off = true;
+      mounted.current = false;
+      urls.current.forEach((u) => URL.revokeObjectURL(u));
+      urls.current = [];
     };
-  }, [open, mode, lang, t]);
+  }, []);
 
-  // Release the last preview when the button goes away.
-  const last = useRef<Rendered | null>(null);
-  last.current = img;
-  useEffect(() => () => void (last.current && URL.revokeObjectURL(last.current.url)), []);
+  const create = async () => {
+    setError(null);
+    setDrawing(key);
+    try {
+      const blob = await renderResultImage(input, mode);
+      if (!mounted.current) return;
+      const url = URL.createObjectURL(blob);
+      urls.current.push(url);
+      setImages((prev) => ({ ...prev, [key]: { blob, url } }));
+    } catch (e) {
+      console.error(e);
+      setError(t('result.image.failed'));
+    } finally {
+      setDrawing((k) => (k === key ? null : k));
+    }
+  };
 
-  const ready = img && img.mode === mode && img.lang === lang ? img : null;
   const name = fileName(input.title, mode);
 
   const share = async () => {
@@ -92,10 +100,16 @@ export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInp
                 {t('result.image.share')}
               </Button>
             )}
-            <Button variant="primary" disabled={!ready} onClick={() => ready && downloadBlob(name, ready.blob)} data-testid="share-image-download">
-              <IconDownload className="size-3.5" />
-              {t('result.image.download')}
-            </Button>
+            {ready ? (
+              <Button variant="primary" onClick={() => downloadBlob(name, ready.blob)} data-testid="share-image-download">
+                <IconDownload className="size-3.5" />
+                {t('result.image.download')}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={busy} onClick={() => void create()} data-testid="share-image-create">
+                {t('result.image.create')}
+              </Button>
+            )}
           </>
         }
       >
@@ -103,7 +117,10 @@ export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInp
           <Segmented
             label={t('result.image.mode')}
             value={mode}
-            onChange={setMode}
+            onChange={(m) => {
+              setMode(m);
+              setError(null);
+            }}
             options={[
               { value: 'summary', label: t('result.image.summary') },
               { value: 'detailed', label: t('result.image.detailed') },
@@ -113,11 +130,13 @@ export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInp
             {ready ? (
               <img src={ready.url} alt={t('result.image.alt')} className="w-full" data-testid="share-image-preview" />
             ) : (
-              <p className="self-center p-4 text-muted">{error ?? t('result.image.rendering')}</p>
+              <p className="self-center p-4 text-center text-muted" role="status">
+                {error ?? t(busy ? 'result.image.rendering' : 'result.image.empty')}
+              </p>
             )}
           </div>
           {ready && error && <p className="text-ban">{error}</p>}
-          <p className="text-xs text-faint">{t('result.image.hint')}</p>
+          <p className="text-xs text-faint">{sideText(input.d, 'result.image.hint')}</p>
         </div>
       </Dialog>
     </>

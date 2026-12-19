@@ -13,7 +13,7 @@ import {
 import type { TFn } from '../i18n';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { blockLabel, describeDraftEntry, describePending, killerName, type DescribeCtx } from './describe';
+import { blockLabel, describeDraftEntry, describePending, killerName, sideText, type DescribeCtx } from './describe';
 import { useSeqView } from './seqView';
 import { Portrait, TeamBadge, teamIdx } from './ui';
 
@@ -268,7 +268,7 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
     case 'chooseSide':
       return { ...base, kind: 'side', label: label(t, 'side', p.setIndex), team: p.team, detail: d.teamNames[p.team === 'team1' ? 0 : 1] };
     case 'rights':
-      return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: t('room.bothTeams'), block: p.blockId };
+      return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: sideText(d, 'room.bothTeams'), block: p.blockId };
     case 'confirmToss': {
       // A rights clash toss belongs to its rights block; a phase toss to its phase.
       const id = p.purpose === 'side' ? undefined : p.key.split(':')[1];
@@ -318,7 +318,7 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
     const first = knownFirst(d.ruleset, draft, a.phaseId);
     if (first) team = roleTeam(first, a.role);
     else detail = t(a.role === 'first' ? 'room.seq.roleFirst' : 'room.seq.roleSecond', { phase: blockLabel(d, a.phaseId) });
-  } else if (a.type === 'both') detail = t('room.bothTeams');
+  } else if (a.type === 'both') detail = sideText(d, 'room.bothTeams');
   else if (a.type === 'auto') detail = t('room.seq.auto');
   else detail = t(`room.seq.dyn.${a.desc}` as never);
   if (team) detail = d.teamNames[team === 'team1' ? 0 : 1];

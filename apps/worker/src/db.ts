@@ -2,7 +2,7 @@
 //
 // ensureSchema mirrors migrations/*.sql so local dev (each tool with its own local D1 state) works
 // without a manual migration step. Idempotent; runs once per isolate.
-import { LIFETIME_MS, type ResultDoc, type RoomStatus, type SavedContent, type SavedKind } from '@pb/core';
+import { savedLifetimeMs, type ResultDoc, type RoomStatus, type SavedContent, type SavedKind } from '@pb/core';
 
 let schemaReady: Promise<unknown> | null = null;
 
@@ -98,7 +98,10 @@ export async function purgeExpired(
     db.prepare('DELETE FROM results WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM rooms WHERE expires_at <= ?').bind(now - INDEX_EXPIRY_SLACK_MS),
     db.prepare('DELETE FROM creator_blocks WHERE until <= ?').bind(now),
-    db.prepare('DELETE FROM saved_configs WHERE last_used_at <= ?').bind(now - LIFETIME_MS.savedConfig),
+    // Templates outlive the other kinds, so the first condition (on the indexed column) covers them all.
+    db
+      .prepare("DELETE FROM saved_configs WHERE last_used_at <= ? AND (kind <> 'template' OR last_used_at <= ?)")
+      .bind(now - savedLifetimeMs('ruleset'), now - savedLifetimeMs('template')),
   ]);
   return { results: r?.meta.changes ?? 0, rooms: ro?.meta.changes ?? 0, blocks: b?.meta.changes ?? 0, saved: s?.meta.changes ?? 0 };
 }
@@ -180,7 +183,7 @@ export async function readSaved(db: D1Database, id: string): Promise<SavedRow | 
   };
 }
 
-/** Record a use (extends the 7-day lifetime). */
+/** Record a use (its lifetime starts over). */
 export async function touchSaved(db: D1Database, id: string, now: number): Promise<void> {
   await ensureSchema(db);
   await db.prepare('UPDATE saved_configs SET last_used_at = ? WHERE id = ?').bind(now, id).run();

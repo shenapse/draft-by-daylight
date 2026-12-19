@@ -1,0 +1,3 @@
+/* Japanese text. The browser fetches only the pieces of the font that the page's characters need. */
+@import '@fontsource/zen-kaku-gothic-new/400.css';
+@import '@fontsource/zen-kaku-gothic-new/700.css';

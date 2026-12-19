@@ -6,6 +6,8 @@ import { translateError, useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
 import { useHashSecret } from '../lib/hashAuth';
 import { loadSession, saveSession } from '../lib/session';
+import { shownTeamNames, sidePlaceholder } from '../lib/sideNames';
+import { sideText } from './describe';
 import { Notice } from './RoomPage';
 import { Button, TeamName } from './ui';
 
@@ -83,17 +85,27 @@ export function JoinPage() {
   }
   if (!info) return <Notice title={t('room.loading')} />;
 
+  const txt = { t, sideNames: info.sideNames };
+  const teamNames = shownTeamNames(info.teamNames, info.sideNames, t);
+  const players = info.sideNames === 'player';
+  /** A team link is for a seat, so where sides go by their player's name it names the seat, not who sits there. */
+  const invitedTo: [string, string] = players ? [sidePlaceholder('team1', 'player', t), sidePlaceholder('team2', 'player', t)] : teamNames;
   const kindText =
     info.kind === 'team1' || info.kind === 'team2'
       ? null
       : info.kind === 'open'
-        ? t('room.join.kind.open')
+        ? sideText(txt, 'room.join.kind.open')
         : info.mode === 'staffed'
           ? t('room.join.kind.staff')
           : t('room.join.kind.setup');
   const trimmed = name.trim();
   // A finalized or abandoned room takes no newcomers: only those who already joined may look in.
-  const closed = info.status === 'finalized' || info.status === 'abandoned';
+  const ended = info.status === 'finalized' || info.status === 'abandoned';
+  // The link both players share seats newcomers in the lobby only.
+  const started = players && info.kind === 'open' && info.status !== 'lobby';
+  const closed = ended || started;
+  // Staff and whoever sets up the room are never named in results.
+  const publicName = players && info.kind !== 'manage';
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
@@ -105,20 +117,20 @@ export function JoinPage() {
         <p className="text-xs text-muted">{t('room.join.title')}</p>
         <h1 className="text-2xl font-semibold">{info.roomTitle}</h1>
         <p className="flex flex-wrap items-center gap-2 text-sm">
-          <TeamName slot="team1" names={info.teamNames} />
+          <TeamName slot="team1" names={teamNames} />
           <span className="text-muted">vs</span>
-          <TeamName slot="team2" names={info.teamNames} />
+          <TeamName slot="team2" names={teamNames} />
         </p>
       </div>
       <div className="rounded-lg border border-border bg-surface p-3 text-sm">
         {info.kind === 'team1' || info.kind === 'team2' ? (
           <p className="flex flex-wrap items-center gap-1">
-            {t('room.join.kind.teamPre')} <TeamName slot={info.kind} names={info.teamNames} /> {t('room.join.kind.teamPost')}
+            {sideText(txt, 'room.join.kind.teamPre')} <TeamName slot={info.kind} names={invitedTo} /> {t('room.join.kind.teamPost')}
           </p>
         ) : (
           <p>{kindText}</p>
         )}
-        <p className="mt-1 text-muted">{t(info.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}</p>
+        <p className="mt-1 text-muted">{sideText(txt, info.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}</p>
         {info.status !== 'lobby' && <p className="mt-1 text-warn">{t(`room.join.status.${info.status}`)}</p>}
       </div>
 
@@ -138,7 +150,7 @@ export function JoinPage() {
         </div>
       ) : closed ? (
         <p className="text-sm text-muted" data-testid="join-closed">
-          {t('room.join.closed')}
+          {t(ended ? 'room.join.closed' : 'room.join.started')}
         </p>
       ) : (
         <form
@@ -156,8 +168,16 @@ export function JoinPage() {
               goRoom();
             } catch (err) {
               const code = err instanceof ApiError ? err.code : 'unknown';
-              // A full one-member team whose member is away but still inside the reconnect time.
-              setJoinError(code === 'grace_not_elapsed' ? t('room.join.seatHeld') : translateError(lang, code));
+              setJoinError(
+                // A full one-member team whose member is away but still inside the reconnect time.
+                code === 'grace_not_elapsed'
+                  ? sideText(txt, 'room.join.seatHeld')
+                  : players && code === 'team_full'
+                    ? t('room.join.noSeat')
+                    : players && info.kind === 'open' && code === 'wrong_status'
+                      ? t('room.join.started')
+                      : translateError(lang, code),
+              );
               setBusy(false);
             }
           }}
@@ -171,10 +191,16 @@ export function JoinPage() {
               autoFocus
               autoComplete="nickname"
               required
+              aria-describedby={publicName ? 'pb-public-name' : undefined}
               className="h-11 w-full rounded-md border border-border-strong bg-bg px-3 text-base"
             />
-            <span className="block text-xs text-muted">{t('room.join.nameHelp')}</span>
+            {!publicName && <span className="block text-xs text-muted">{t('room.join.nameHelp')}</span>}
           </label>
+          {publicName && (
+            <p id="pb-public-name" className="rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-sm" data-testid="public-name-notice">
+              {t('room.join.nameHelp.player')}
+            </p>
+          )}
           {joinError && (
             <p role="alert" className="text-sm text-ban">
               {joinError}

@@ -18,20 +18,25 @@ import {
   type RoomHistoryEntry,
   type RosterIndex,
   type Ruleset,
+  type SideNames,
   type SideRule,
   type Step,
   type TeamSlot,
   type TossPurpose,
 } from '@pb/core';
-import type { MessageKey, TFn } from '../i18n';
+import type { MessageKey, TFn, Vars } from '../i18n';
+import { sidePlaceholder } from '../lib/sideNames';
 
 export interface DescribeCtx {
   t: TFn;
   lang: Lang;
   ruleset: Ruleset;
   roster: RosterIndex;
+  /** As shown: a placeholder stands in for a missing name (`shownTeamNames`). */
   teamNames: readonly [string, string];
-  /** Participant names may appear (live room only; never in results). */
+  /** Where the names come from; absent = fixed. */
+  sideNames?: SideNames;
+  /** Participant names may appear (live room only; results name nobody but the sides). */
   includeNames?: boolean;
 }
 
@@ -44,6 +49,13 @@ function withSuffix(s: string, suffix: string): string {
   const body = s.slice(0, -1);
   return m[0] === '。' ? `${body}${suffix}。` : `${body} ${suffix}.`;
 }
+
+/** A text that has its own wording for rooms whose sides are single players (`<key>.player`). */
+export type SideTextKey = { [K in MessageKey]: `${K}.player` extends MessageKey ? K : never }[MessageKey];
+
+/** The text for this kind of room: no "team" or "captain" where each side is one player. */
+export const sideText = (c: Pick<DescribeCtx, 't' | 'sideNames'>, key: SideTextKey, vars?: Vars): string =>
+  c.t(c.sideNames === 'player' ? `${key}.player` : key, vars);
 
 export const teamName = (c: DescribeCtx, s: TeamSlot): string => c.teamNames[s === 'team1' ? 0 : 1];
 
@@ -172,8 +184,10 @@ const INVITE_KEYS: Record<InviteKind, MessageKey> = {
   manage: 'room.links.manage',
 };
 
-export function inviteLabel(c: Pick<DescribeCtx, 't' | 'teamNames'>, which: InviteKind, mode?: 'staffed' | 'selfService'): string {
-  if (which === 'team1' || which === 'team2') return c.t(INVITE_KEYS[which], { team: c.teamNames[which === 'team1' ? 0 : 1] });
+export function inviteLabel(c: Pick<DescribeCtx, 't' | 'teamNames' | 'sideNames'>, which: InviteKind, mode?: 'staffed' | 'selfService'): string {
+  // The link is for a seat, not for whoever sits there now.
+  if (which === 'team1' || which === 'team2')
+    return c.t(INVITE_KEYS[which], { team: c.sideNames === 'player' ? sidePlaceholder(which, 'player', c.t) : c.teamNames[which === 'team1' ? 0 : 1] });
   if (which === 'manage' && mode === 'selfService') return c.t('room.links.setup');
   return c.t(INVITE_KEYS[which]);
 }
@@ -185,7 +199,7 @@ export function describeHistory(c: DescribeCtx, h: RoomHistoryEntry): string {
     case 'draft':
       return describeDraftEntry(c, h.entry);
     case 'started':
-      return t(h.forced ? 'history.startedForced' : 'history.started');
+      return h.forced ? sideText(c, 'history.startedForced') : t('history.started');
     case 'restarted':
       return t('history.restarted');
     case 'paused':
@@ -214,6 +228,15 @@ export function describeHistory(c: DescribeCtx, h: RoomHistoryEntry): string {
         return t('history.abandoned.agreed', { requester: teamName(c, h.requestedBy), approver: teamName(c, h.approvedBy) });
       return t('history.abandoned.plain');
     case 'captain':
+      if (c.sideNames === 'player') {
+        // The side is called after this very player: name the seat instead.
+        const side = sidePlaceholder(h.team, 'player', t);
+        if (!c.includeNames) return t('history.player.anon', { side });
+        return t(h.via === 'auto' ? 'history.player.joined' : h.via === 'takeover' ? 'history.player.takeover' : 'history.player.became', {
+          name: h.participantName,
+          side,
+        });
+      }
       return c.includeNames
         ? t(k(`history.captain.${h.via}`), { name: h.participantName, team: teamName(c, h.team) })
         : t('history.captainAnon', { team: teamName(c, h.team) });
@@ -285,7 +308,7 @@ export function tossOutcomes(
     case 'phaseFirst':
       return out(describeRight(c, { kind: 'goFirst', phaseId: id }), describeRight(c, { kind: 'goSecond', phaseId: id }));
     case 'phaseChooser':
-      return out(describeRight(c, { kind: 'chooseFirst', phaseId: id }), t('room.toss.outcome.otherChooses', { phase: blockLabel(c, id) }));
+      return out(describeRight(c, { kind: 'chooseFirst', phaseId: id }), sideText(c, 'room.toss.outcome.otherChooses', { phase: blockLabel(c, id) }));
     case 'rightsClash': {
       // Both teams requested the same right: the winner gets it, the other team the other right.
       const revealed = [...history].reverse().find((e) => e.type === 'rightsRevealed' && e.blockId === id);
@@ -385,7 +408,8 @@ export function rulesetSummary(c: DescribeCtx): RuleLine[] {
     } else {
       const p = b as PhaseBlock;
       const timer = p.timerSec === null ? ` ${t('room.rules.timerOffHere')}` : p.timerSec ? ` ${t('room.rules.timerHere', { s: p.timerSec })}` : '';
-      lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${timer}` });
+      const repeat = p.repeat && p.repeat.times > 1 ? ` ${t(p.repeat.swap ? 'room.rules.repeatSwap' : 'room.rules.repeat', { n: p.repeat.times })}` : '';
+      lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${repeat}${timer}` });
     }
   }
   const sides = r.sides.map((s) => describeSide(c, s));
@@ -420,13 +444,13 @@ export function describeSet(c: DescribeCtx, s: DraftSet): string {
   return parts.join(' — ');
 }
 
-/** Plain text of a result, for Discord and the like (no names, no links but the result's own). */
+/** Plain text of a result, for Discord and the like (no names but the sides', no links but the result's own). */
 export function resultAsText(c: DescribeCtx, doc: ResultDoc, url: string): string {
   const t = c.t;
   const hist = publicHistory(doc.history);
   const out: string[] = [];
   out.push(`**${doc.roomTitle}**`);
-  out.push(`${doc.teamNames[0]} vs ${doc.teamNames[1]}`);
+  out.push(`${teamName(c, 'team1')} vs ${teamName(c, 'team2')}`);
   out.push(`${t('result.completed')}${t('room.list.colon')}${fmtDateTime(c.lang, doc.completedAt)}`);
   out.push('');
   out.push(`__${t('result.sets')}__`);

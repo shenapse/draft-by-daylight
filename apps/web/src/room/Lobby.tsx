@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
+import { otherTeam, ROOM_LIMITS, sideNamesOf, teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
 import { RoomEditor } from '../editor/RoomEditor';
 import { translateError, useI18n } from '../i18n';
+import { sidePlaceholder } from '../lib/sideNames';
 import { serverTime, useRoomModel } from './context';
+import { sideText } from './describe';
 import { RoomHeader, RulesView } from './Header';
-import { ClaimCaptain, MemberList } from './Members';
+import { ClaimCaptain, MemberList, SideMembers } from './Members';
 import { SetsRow } from './SetsPanel';
 import { LinksPanel } from './StaffPanel';
 import { Button, ConfirmDialog, Dialog, fmtClock, TeamName, teamIdx, useNow } from './ui';
@@ -27,9 +29,9 @@ export function Lobby() {
               {t(staffed ? 'room.mode.staffed' : 'room.mode.selfService')}
             </span>
           </div>
-          <p className="mt-1 text-sm text-muted">{t(staffed ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}</p>
+          <p className="mt-1 text-sm text-muted">{sideText(m.d, staffed ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}</p>
           <p className="mt-1 text-sm text-muted">
-            {t(view.config.startMode === 'staff' ? 'room.lobby.startStaff' : 'room.lobby.startAuto')} {t('room.lobby.editClears')}
+            {sideText(m.d, view.config.startMode === 'staff' ? 'room.lobby.startStaff' : 'room.lobby.startAuto')} {sideText(m.d, 'room.lobby.editClears')}
           </p>
         </section>
 
@@ -44,7 +46,7 @@ export function Lobby() {
           <div className="grid gap-3 md:grid-cols-2">
             {unassigned.length > 0 && (
               <section className="rounded-lg border border-border bg-surface p-3">
-                <h3 className="mb-1 text-sm font-semibold">{t('room.noTeamYet')}</h3>
+                <h3 className="mb-1 text-sm font-semibold">{sideText(m.d, 'room.noTeamYet')}</h3>
                 <MemberList members={unassigned} />
               </section>
             )}
@@ -89,20 +91,22 @@ function MyStatus() {
   if (!m.myTeam)
     return (
       <section className="rounded-lg border border-warn/50 bg-surface p-3">
-        <h3 className="text-sm font-semibold">{t('room.lobby.chooseTeam')}</h3>
+        <h3 className="text-sm font-semibold">{sideText(m.d, 'room.lobby.chooseTeam')}</h3>
         <div className="mt-2 flex flex-wrap gap-2">
           {(['team1', 'team2'] as const).map((s) => {
             const full = isTeamFull(view, s);
             const team = m.teamNames[teamIdx(s)];
+            // Named by its number; only taking over names the player it belongs to.
+            const seat = m.playerSides ? sidePlaceholder(s, 'player', t) : team;
             // A full one-member team whose member is away: its seat opens after the reconnect time.
             const opensAt = full && teamMemberLimit(view.config) === 1 ? view.teams[teamIdx(s)].claimableAt : null;
             const left = opensAt === null ? 0 : opensAt - serverTime(m, now);
             const label =
               opensAt !== null
                 ? left > 0
-                  ? t('room.lobby.takeOverIn', { team, time: fmtClock(left) })
-                  : t('room.lobby.takeOver', { team })
-                : `${t('room.lobby.join', { team })}${full ? ` (${t('room.lobby.teamFull')})` : ''}`;
+                  ? sideText(m.d, 'room.lobby.takeOverIn', { team, time: fmtClock(left) })
+                  : sideText(m.d, 'room.lobby.takeOver', { team })
+                : `${sideText(m.d, 'room.lobby.join', { team: seat })}${full ? ` (${sideText(m.d, 'room.lobby.teamFull')})` : ''}`;
             return (
               <Button
                 key={s}
@@ -117,32 +121,52 @@ function MyStatus() {
             );
           })}
         </div>
+        {m.playerSides && <PublicNameNotice className="mt-2" />}
       </section>
     );
   const team = view.teams[teamIdx(m.myTeam)];
+  // Alone on their side: no captain to speak of.
+  const solo = m.playerSides && m.isCaptain;
+  // The one thing the room waits for from this viewer: light up the button until it is pressed.
+  const mustReady = m.isCaptain && !team.ready;
+  const otherReady = view.teams[teamIdx(otherTeam(m.myTeam))].ready;
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-3">
+    <section
+      className={`flex flex-wrap items-center gap-3 rounded-lg border bg-surface p-3 ${mustReady ? 'border-accent-hover' : 'border-border'}`}
+    >
       <span className="text-sm">
-        {t('room.lobby.youAreIn')} <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" />
+        {solo ? sideText(m.d, 'room.lobby.youAreIn') : t('room.lobby.youAreIn')} <TeamName slot={m.myTeam} names={m.teamNames} className="ml-1 align-middle" />
       </span>
       {m.isCaptain ? (
         <>
-          <span className="text-sm text-muted">{t('room.lobby.youAreCaptain')}</span>
+          {!solo && <span className="text-sm text-muted">{t('room.lobby.youAreCaptain')}</span>}
+          {mustReady && otherReady && <span className="text-sm font-semibold">{sideText(m.d, 'room.lobby.otherReady')}</span>}
           <Button
             size="lg"
             variant={team.ready ? 'secondary' : 'primary'}
-            className="ml-auto max-sm:w-full"
+            className={`ml-auto max-sm:w-full ${team.ready ? 'bg-pick/20! text-pick-text!' : busy ? '' : 'pb-ready-glow'}`}
             busy={busy}
             aria-pressed={team.ready}
             onClick={() => run({ type: 'setReady', ready: !team.ready })}
           >
-            {team.ready ? `✓ ${t('room.lobby.readyOn')}` : t('room.lobby.readyOff')}
+            {team.ready ? `✓ ${t('room.lobby.readyOn')}` : sideText(m.d, 'room.lobby.readyOff')}
           </Button>
         </>
       ) : (
         <span className="text-sm text-muted">{team.captainId ? t('room.lobby.captainWillReady') : t('room.lobby.noCaptain')}</span>
       )}
+      {m.playerSides && <PublicNameNotice className="w-full" />}
     </section>
+  );
+}
+
+/** Player rooms: repeated here for those who joined before the room started using player names. */
+function PublicNameNotice({ className }: { className: string }) {
+  const { t } = useI18n();
+  return (
+    <p className={`text-xs text-muted ${className}`} data-testid="public-name-notice">
+      {t('room.lobby.publicName')}
+    </p>
   );
 }
 
@@ -156,12 +180,14 @@ function TeamCard({ slot }: { slot: TeamSlot }) {
   const m = useRoomModel();
   const { view } = m;
   const team = view.teams[teamIdx(slot)];
-  const members = view.participants.filter((p) => p.role === 'member' && p.team === slot);
+  const count = view.participants.filter((p) => p.role === 'member' && p.team === slot).length;
   const limit = teamMemberLimit(view.config);
-  const canSwitch = view.config.joinMode === 'open' && view.me.role === 'member' && m.myTeam && m.myTeam !== slot && !isTeamFull(view, slot);
+  const canSwitch =
+    !m.playerSides && view.config.joinMode === 'open' && view.me.role === 'member' && m.myTeam && m.myTeam !== slot && !isTeamFull(view, slot);
+  const canName = sideNamesOf(view.config) === 'captain' && m.isCaptain && m.myTeam === slot;
   return (
     <section
-      aria-label={team.name}
+      aria-label={m.teamNames[teamIdx(slot)]}
       className={`space-y-2 rounded-lg border-2 bg-surface p-3 ${slot === 'team1' ? 'border-team1/50' : 'border-team2/50'}`}
     >
       <div className="flex items-center gap-2">
@@ -172,18 +198,98 @@ function TeamCard({ slot }: { slot: TeamSlot }) {
           {team.ready ? `✓ ${t('room.ready')}` : `… ${t('room.notReady')}`}
         </span>
       </div>
-      <p className="text-xs text-muted">
-        {limit === null ? t('room.lobby.memberCount', { n: members.length }) : t('room.lobby.memberCountMax', { n: members.length, max: limit })}
-        {limit !== null && members.length >= limit && <span className="ml-1.5 font-semibold text-warn">{t('room.lobby.teamFull')}</span>}
-      </p>
-      <MemberList members={members} captainId={team.captainId} />
+      {canName && <TeamNameEditor name={team.name} />}
+      {!m.playerSides && (
+        <p className="text-xs text-muted">
+          {limit === null ? t('room.lobby.memberCount', { n: count }) : t('room.lobby.memberCountMax', { n: count, max: limit })}
+          {limit !== null && count >= limit && <span className="ml-1.5 font-semibold text-warn">{t('room.lobby.teamFull')}</span>}
+        </p>
+      )}
+      <SideMembers slot={slot} />
       <ClaimCaptain slot={slot} />
       {canSwitch && (
         <Button size="sm" onClick={() => m.send({ type: 'chooseTeam', team: slot })}>
-          {t('room.lobby.switch', { team: team.name })}
+          {t('room.lobby.switch', { team: m.teamNames[teamIdx(slot)] })}
         </Button>
       )}
     </section>
+  );
+}
+
+/** The captain names their own team: an invitation while it has no name, always optional. */
+function TeamNameEditor({ name }: { name: string }) {
+  const { t, lang } = useI18n();
+  const m = useRoomModel();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Keyboard focus goes back to the button once the form closes.
+  const [edited, setEdited] = useState(false);
+  const close = () => {
+    setDraft(null);
+    setError(null);
+  };
+  if (draft === null)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {!name && <p className="text-xs text-muted">{t('room.lobby.nameInvite')}</p>}
+        <Button
+          size="sm"
+          autoFocus={edited}
+          data-testid="team-name-edit"
+          onClick={() => {
+            setDraft(name);
+            setEdited(true);
+          }}
+        >
+          <span aria-hidden>✎</span> {t(name ? 'room.lobby.renameTeam' : 'room.lobby.nameTeam')}
+        </Button>
+      </div>
+    );
+  const trimmed = draft.trim();
+  return (
+    <form
+      className="space-y-1"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!trimmed || busy) return;
+        setBusy(true);
+        setError(null);
+        const r = await m.send({ type: 'setTeamName', name: trimmed }, { quiet: true });
+        setBusy(false);
+        if (r.ok) close();
+        else setError(translateError(lang, r.error));
+      }}
+      onKeyDown={(e) => {
+        // Not the Escape that cancels a Japanese input conversion.
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing && !busy) close();
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={ROOM_LIMITS.teamNameMax}
+          aria-label={t('room.lobby.teamName')}
+          aria-invalid={error !== null}
+          autoFocus
+          autoComplete="off"
+          data-testid="team-name-input"
+          className="h-9 min-w-40 flex-1 rounded-md border border-border-strong bg-bg px-2 text-sm"
+        />
+        <Button type="submit" variant="primary" busy={busy} disabled={!trimmed} data-testid="team-name-save">
+          {t('room.lobby.saveName')}
+        </Button>
+        <Button onClick={close} disabled={busy}>
+          {t('btn.cancel')}
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-ban" data-testid="team-name-error">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -211,14 +317,14 @@ function ManageCard() {
               setBusy(false);
             }}
           >
-            ▶ {bothReady ? t('room.lobby.start') : t('room.lobby.forceStart')}
+            ▶ {bothReady ? t('room.lobby.start') : sideText(m.d, 'room.lobby.forceStart')}
           </Button>
         )}
         <Button size="lg" onClick={() => setEdit(true)}>
           ✎ {t('room.lobby.editRules')}
         </Button>
       </div>
-      {m.isStaff && !bothReady && <p className="text-xs text-muted">{t('room.lobby.notReadyHint')}</p>}
+      {m.isStaff && !bothReady && <p className="text-xs text-muted">{sideText(m.d, 'room.lobby.notReadyHint')}</p>}
       {view.links && (
         <div>
           <h4 className="mb-1 text-xs font-semibold text-muted">{t('room.links.title')}</h4>
@@ -229,14 +335,14 @@ function ManageCard() {
         open={force}
         onClose={() => setForce(false)}
         danger
-        title={t('room.lobby.forceStart')}
+        title={sideText(m.d, 'room.lobby.forceStart')}
         body={
           <>
-            <p>⚠ {t('room.lobby.forceBody')}</p>
+            <p>⚠ {sideText(m.d, 'room.lobby.forceBody')}</p>
             <p className="text-muted">{t('room.lobby.forceLogged')}</p>
           </>
         }
-        confirmLabel={t('room.lobby.forceStart')}
+        confirmLabel={sideText(m.d, 'room.lobby.forceStart')}
         onConfirm={() => m.send({ type: 'start', force: true })}
       />
       <Dialog open={edit} onClose={() => setEdit(false)} title={t('room.lobby.editRules')} wide>

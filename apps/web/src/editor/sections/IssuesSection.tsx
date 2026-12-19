@@ -3,13 +3,11 @@ import { Notice, Section, StatusIcon, cx } from '../../components/ui';
 import { useI18n, type MessageKey } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
 import { issueAnchor, issueMessage, issueSection, issueWhere, type DescribeCtx } from '../describe';
-import { configIssues } from '../model';
 
 export function IssuesSection({ issues }: { issues: RulesetIssue[] }) {
   const { t, lang } = useI18n();
-  const { state, validation, reveal, teamName, blockName } = useEditor();
+  const { roomIssues: room, validation, reveal, teamName, blockName } = useEditor();
   const c: DescribeCtx = { t, lang, teamName, blockName };
-  const room = configIssues(state.config);
   const all = [
     ...room.map((r) => ({
       severity: r.severity,

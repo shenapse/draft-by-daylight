@@ -1,15 +1,23 @@
-// Saving a ruleset or killer pool: in this browser, on the server with a new pair of secret links,
+// Saving a ruleset, killer pool or room template: in this browser, on the server with a new pair of secret links,
 // or (for an item opened from a management link) as an update of the server copy.
-import { useCallback, useEffect, useState } from 'react';
-import { savedName, type SavedContent, type SavedDoc } from '@pb/core';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { savedLifetimeMs, savedName, type SavedContent, type SavedDoc, type SavedKind } from '@pb/core';
 import { Button, CopyField, Dialog, Field, Notice, RadioCards, TextInput } from '../components/ui';
-import { translateError, useI18n } from '../i18n';
+import { translateError, useI18n, type MessageKey } from '../i18n';
 import { ApiError, api } from '../lib/api';
-import { rememberServerDoc, type SavedPool, type SavedRuleset } from './storage';
+import { rememberServerDoc, type SavedEntry } from './storage';
 import { Turnstile } from './Turnstile';
 
 type Where = 'local' | 'server' | 'update';
-type Entry = SavedRuleset | SavedPool;
+
+const TEXT: Record<SavedKind, { title: MessageKey; name: MessageKey; hint: MessageKey; thing: MessageKey }> = {
+  ruleset: { title: 'saved.saveRulesetTitle', name: 'editor.saveName', hint: 'editor.saveHint', thing: 'saved.thing.ruleset' },
+  pool: { title: 'saved.savePoolTitle', name: 'editor.pool.name', hint: 'editor.pool.saveHint', thing: 'saved.thing.pool' },
+  template: { title: 'saved.saveTemplateTitle', name: 'editor.template.name', hint: 'editor.saveHint', thing: 'saved.thing.template' },
+};
+
+/** Days a kind of item stays on the server after its last use. */
+export const savedDays = (kind: SavedKind): number => Math.round(savedLifetimeMs(kind) / (24 * 3600_000));
 
 /** The Turnstile site key (null while loading or after a failure). */
 export function useSiteKey(enabled: boolean): { siteKey: string | null; failed: boolean; retry: () => void } {
@@ -31,18 +39,20 @@ export function useSiteKey(enabled: boolean): { siteKey: string | null; failed: 
 export interface SaveDialogProps {
   open: boolean;
   onClose: () => void;
-  kind: 'ruleset' | 'pool';
+  kind: SavedKind;
   initialName: string;
   /** The server-saved entry this content was opened from, if any. */
-  linked?: Entry;
+  linked?: SavedEntry;
   /** The content to save under `name`. */
   content: (name: string) => SavedContent;
-  /** Save in this browser; true if it worked. */
-  saveLocal: (name: string) => Entry | null;
+  /** More fields, given the name entered. */
+  extra?: (name: string) => ReactNode;
+  /** Save in this browser; null if it failed. */
+  saveLocal: (name: string) => SavedEntry | null;
   /** A local name collision would replace an entry saved only in this browser. */
   localNameExists: (name: string) => boolean;
   /** After any successful save: the entry now in this browser's list, and a message. */
-  onSaved: (entry: Entry, message: string) => void;
+  onSaved: (entry: SavedEntry, message: string) => void;
 }
 
 export function SaveDialog(props: SaveDialogProps) {
@@ -71,7 +81,9 @@ export function SaveDialog(props: SaveDialogProps) {
 
   const n = name.trim();
   const blocked = !n || busy || (where === 'server' && !token);
-  const things = t(kind === 'ruleset' ? 'saved.thing.ruleset' : 'saved.thing.pool');
+  const text = TEXT[kind];
+  const things = t(text.thing);
+  const days = savedDays(kind);
 
   const submit = async () => {
     if (blocked) return;
@@ -126,7 +138,7 @@ export function SaveDialog(props: SaveDialogProps) {
           <p className="text-muted">{t('saved.createdIntro')}</p>
           <CopyField {...copy} accent="border-l-warn" label={t('saved.manageLink')} description={t('saved.manageLinkDesc')} value={created.links.manage} />
           <CopyField {...copy} label={t('saved.copyLink')} description={t('saved.copyLinkDesc', { things })} value={created.links.copy} />
-          <p className="text-xs text-muted">{t('saved.lifetime')}</p>
+          <p className="text-xs text-muted">{t('saved.lifetime', { days })}</p>
         </div>
       </Dialog>
     );
@@ -136,7 +148,7 @@ export function SaveDialog(props: SaveDialogProps) {
     <Dialog
       open={open}
       onClose={onClose}
-      title={t(kind === 'ruleset' ? 'saved.saveRulesetTitle' : 'saved.savePoolTitle')}
+      title={t(text.title)}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -156,13 +168,14 @@ export function SaveDialog(props: SaveDialogProps) {
         }}
       >
         <Field
-          label={t(kind === 'ruleset' ? 'editor.saveName' : 'editor.pool.name')}
-          hint={where === 'local' && n && props.localNameExists(n) ? t('editor.replaceSameName') : t(kind === 'ruleset' ? 'editor.saveHint' : 'editor.pool.saveHint')}
+          label={t(text.name)}
+          hint={where === 'local' && n && props.localNameExists(n) ? t('editor.replaceSameName') : t(text.hint)}
         >
           {({ id, describedBy }) => (
             <TextInput id={id} aria-describedby={describedBy} autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
           )}
         </Field>
+        {props.extra?.(n)}
         <RadioCards<Where>
           legend={t('saved.where')}
           columns={1}
@@ -174,7 +187,7 @@ export function SaveDialog(props: SaveDialogProps) {
           options={[
             ...(canUpdate ? [{ value: 'update' as const, label: t('saved.where.update', { name: linked!.name }), description: t('saved.where.updateDesc') }] : []),
             { value: 'local', label: t('saved.where.local'), description: t('saved.where.localDesc') },
-            { value: 'server', label: t('saved.where.server'), description: t('saved.where.serverDesc') },
+            { value: 'server', label: t('saved.where.server'), description: t('saved.where.serverDesc', { days }) },
           ]}
         />
         {linked?.server?.access === 'copy' && <p className="text-xs text-muted">{t('saved.copyOnlyNote')}</p>}

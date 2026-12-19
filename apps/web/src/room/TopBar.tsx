@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { actingTeams, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { serverTime, useRoomModel } from './context';
-import { describePending, teamName } from './describe';
+import { describePending, sideText, teamName } from './describe';
 import { fmtClock, TeamName, useNow } from './ui';
 
 /** Current phase, acting team, the action required and the timer. */
@@ -15,7 +15,7 @@ export function TopBar() {
 
   let body: ReactNode;
   if (view.status === 'complete')
-    body = <span className="font-semibold">{t(view.finalize.requires === 'staff' ? 'room.top.completeStaff' : 'room.top.completeCaptains')}</span>;
+    body = <span className="font-semibold">{view.finalize.requires === 'staff' ? t('room.top.completeStaff') : sideText(d, 'room.top.completeCaptains')}</span>;
   else if (view.status === 'finalized') body = <span className="font-semibold text-pick">✓ {t('room.top.finalized')}</span>;
   else if (view.status === 'abandoned') body = <span className="font-semibold text-ban">✕ {t('room.top.abandoned')}</span>;
   else if (p) {
@@ -25,7 +25,7 @@ export function TopBar() {
         <span className="hidden max-w-[12rem] truncate text-xs text-muted sm:inline">{txt.phase}</span>
         <span className="inline-flex min-w-0 items-center gap-2">
           {p.type === 'rights' || p.type === 'confirmToss' ? (
-            <span className="font-semibold">{t('room.bothTeams')}</span>
+            <span className="font-semibold">{sideText(d, 'room.bothTeams')}</span>
           ) : (
             <TeamName slot={p.team} names={m.teamNames} />
           )}
@@ -37,7 +37,7 @@ export function TopBar() {
           </span>
         </span>
         {m.actorTeam && m.actorTeam === m.myTeam && (
-          <span className="animate-pulse rounded bg-fg px-1.5 py-0.5 text-xs font-bold text-bg">{t('room.yourTurn')}</span>
+          <span className="animate-pulse rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-white">{t('room.yourTurn')}</span>
         )}
         {!m.isCaptain && m.myTeam && acting.includes(m.myTeam) && !m.isStaff && (
           <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs">{t('room.yourTeamsTurn')}</span>
@@ -82,7 +82,7 @@ function Timer({ acting }: { acting: TeamSlot[] }) {
     <span className="inline-flex items-center gap-2">
       {tm.paused && (
         <span className="text-xs text-warn">
-          {t(tm.pausedReason === 'captainDisconnected' ? 'room.timerPausedCaptain' : 'room.timerPaused')}
+          {tm.pausedReason === 'captainDisconnected' ? sideText(m.d, 'room.timerPausedCaptain') : t('room.timerPaused')}
         </span>
       )}
       <span

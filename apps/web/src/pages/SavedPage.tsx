@@ -1,19 +1,32 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { localName, sortByLocalName, type KillerPool, type Ruleset, type SavedDoc } from '@pb/core';
-import { Button, CopyField, Dialog, IconDownload, IconTrash, Notice, Portrait, downloadText, fileSlug } from '../components/ui';
-import { detectSimple } from '../editor/model';
+import { localIsoDate, localName, savedName, sortByLocalName, templateRoomTitle, type SavedContent, type SavedDoc, type SavedKind } from '@pb/core';
+import { Button, buttonClass, CopyField, Dialog, IconDownload, IconTrash, Notice, Portrait, downloadText, fileSlug } from '../components/ui';
+import { detectSimple, safePreview } from '../editor/model';
+import { RoomSummary } from '../editor/RoomSummary';
+import { savedDays } from '../editor/SaveDialog';
 import { SavedBadge } from '../editor/SavedBadge';
-import { forgetServerItem, poolFileJson, rememberServerDoc, rulesetFileJson, type SavedPool, type SavedRuleset } from '../editor/storage';
-import { translateError, useI18n } from '../i18n';
+import { forgetServerItem, poolFileJson, rememberServerDoc, rulesetFileJson, templateFileJson, type SavedEntry } from '../editor/storage';
+import { translateError, useI18n, type MessageKey } from '../i18n';
 import { useHashSecret } from '../lib/hashAuth';
 import { ApiError, api } from '../lib/api';
 import { rosterIndex } from '../lib/roster';
+import { CreatedView } from './CreatedView';
+import { useCreateFromTemplate } from './CreateFromTemplate';
 import { PageShell } from './PageShell';
+import { editPath, forkPath } from './templates';
 
-type Load = { s: 'loading' } | { s: 'error'; code: string } | { s: 'ok'; doc: SavedDoc; entry: SavedRuleset | SavedPool | null } | { s: 'deleted'; name: string };
+const KIND: Record<SavedKind, { label: MessageKey; thing: MessageKey }> = {
+  ruleset: { label: 'saved.kind.ruleset', thing: 'saved.thing.ruleset' },
+  pool: { label: 'saved.kind.pool', thing: 'saved.thing.pool' },
+  template: { label: 'saved.kind.template', thing: 'saved.thing.template' },
+};
+const PRIMARY_LINK = buttonClass('primary', 'lg');
+const SECONDARY_LINK = buttonClass('secondary', 'lg');
 
-/** /saved/:id#t=… — a server-saved ruleset or killer pool, through its management or copy link. */
+type Load = { s: 'loading' } | { s: 'error'; code: string } | { s: 'ok'; doc: SavedDoc; entry: SavedEntry | null } | { s: 'deleted'; name: string };
+
+/** /saved/:id#t=… — a server-saved template, ruleset or killer pool, through its management or copy link. */
 export function SavedPage() {
   const { id = '' } = useParams();
   const token = useHashSecret();
@@ -22,6 +35,7 @@ export function SavedPage() {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<'delete' | 'relink' | null>(null);
   const [busy, setBusy] = useState(false);
+  const create = useCreateFromTemplate();
 
   useEffect(() => {
     if (!token) return setLoad({ s: 'error', code: 'unauthorized' });
@@ -42,7 +56,7 @@ export function SavedPage() {
   }, [id, token]);
 
   useEffect(() => {
-    const name = load.s === 'ok' ? (load.doc.content.kind === 'ruleset' ? load.doc.content.ruleset.name : load.doc.content.pool.name) : '';
+    const name = load.s === 'ok' ? savedName(load.doc.content) : '';
     document.title = `${name || t('saved.pageTitle')} · ${t('app.name')}`;
   }, [load, t]);
 
@@ -71,7 +85,7 @@ export function SavedPage() {
               : load.code === 'unauthorized'
                 ? t('saved.badLink')
                 : gone
-                  ? t('saved.goneBody')
+                  ? t('saved.goneBody', { template: savedDays('template'), other: savedDays('ruleset') })
                   : translateError(lang, load.code)}
           </p>
           <Link to="/" className="mt-4 inline-block text-sm text-muted underline hover:text-fg">
@@ -82,14 +96,22 @@ export function SavedPage() {
     );
   }
 
+  if (create.created)
+    return (
+      <PageShell>
+        <CreatedView created={create.created} onAnother={create.reset} />
+      </PageShell>
+    );
+
   const { doc, entry } = load;
   const c = doc.content;
   const manage = doc.access === 'manage' && doc.links;
-  const name = c.kind === 'ruleset' ? c.ruleset.name : c.pool.name;
-  const killers = c.kind === 'ruleset' ? c.ruleset.pool : c.pool.killers;
-  const maps = c.kind === 'ruleset' ? c.ruleset.killerMaps : (c.pool.killerMaps ?? {});
+  const name = savedName(c);
+  const rules = c.kind === 'ruleset' ? c.ruleset : c.kind === 'template' ? c.template.ruleset : null;
+  const killers = c.kind === 'pool' ? c.pool.killers : rules!.pool;
+  const maps = c.kind === 'pool' ? (c.pool.killerMaps ?? {}) : rules!.killerMaps;
   const copy = { copyLabel: t('btn.copy'), copiedLabel: t('btn.copied') };
-  const things = t(c.kind === 'ruleset' ? 'saved.thing.ruleset' : 'saved.thing.pool');
+  const things = t(KIND[c.kind].thing);
 
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -108,13 +130,13 @@ export function SavedPage() {
     <PageShell>
       <div className="grid gap-5 py-2">
         <header>
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">{t(c.kind === 'ruleset' ? 'saved.kind.ruleset' : 'saved.kind.pool')}</p>
+          <p className="text-xs font-semibold tracking-wide text-muted uppercase">{t(KIND[c.kind].label)}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold">{name || '—'}</h1>
             {entry && <SavedBadge entry={entry} />}
           </div>
           <p className="mt-1 text-sm text-muted">
-            {c.kind === 'ruleset' ? <RulesetLine r={c.ruleset} /> : <PoolLine p={c.pool} />} · {t('saved.changed', { date: date(doc.updatedAt) })}
+            <ContentLine c={c} /> · {t('saved.changed', { date: date(doc.updatedAt) })}
           </p>
           <p className="mt-0.5 text-xs text-faint">{t('saved.keptUntil', { date: date(doc.expiresAt) })}</p>
         </header>
@@ -127,10 +149,30 @@ export function SavedPage() {
         )}
 
         <div className="flex flex-wrap gap-2">
-          {entry && (
+          {c.kind === 'template' ? (
+            <>
+              <Button
+                size="lg"
+                variant="primary"
+                onClick={() => create.start(entry && 'template' in entry ? entry : { id: doc.id, name, savedAt: doc.updatedAt, template: c.template })}
+              >
+                {t('home.new.create')}
+              </Button>
+              {entry && manage && (
+                <Link to={editPath(entry.id)} className={SECONDARY_LINK}>
+                  {t('home.tpl.edit')}
+                </Link>
+              )}
+              {entry && (
+                <Link to={forkPath(entry.id)} title={t('home.tpl.forkHint')} className={SECONDARY_LINK}>
+                  {t('home.tpl.fork')}
+                </Link>
+              )}
+            </>
+          ) : entry && (
             <Link
               to={c.kind === 'ruleset' ? `/new?ruleset=${encodeURIComponent(entry.id)}` : `/new?pool=${encodeURIComponent(entry.id)}`}
-              className="inline-flex h-11 items-center gap-2 rounded-md bg-fg px-5 font-medium text-bg hover:bg-white"
+              className={PRIMARY_LINK}
             >
               {t(c.kind === 'ruleset' ? 'home.openInEditor' : 'saved.usePool')}
             </Link>
@@ -140,7 +182,9 @@ export function SavedPage() {
             onClick={() =>
               c.kind === 'ruleset'
                 ? downloadText(`${fileSlug(name, 'ruleset')}.ruleset.json`, rulesetFileJson(c.ruleset))
-                : downloadText(`${fileSlug(name, 'killer-pool')}.pool.json`, poolFileJson(c.pool))
+                : c.kind === 'pool'
+                  ? downloadText(`${fileSlug(name, 'killer-pool')}.pool.json`, poolFileJson(c.pool))
+                  : downloadText(`${fileSlug(name, 'template')}.template.json`, templateFileJson(c.template))
             }
           >
             <IconDownload />
@@ -148,6 +192,8 @@ export function SavedPage() {
           </Button>
         </div>
         <p className="-mt-3 text-xs text-muted">{t('saved.inYourList')}</p>
+
+        {c.kind === 'template' && <TemplateSummary c={c} />}
 
         <section aria-labelledby="killers-h">
           <h2 id="killers-h" className="mb-2 text-sm font-semibold text-muted">
@@ -183,12 +229,12 @@ export function SavedPage() {
             </h2>
             <CopyField {...copy} accent="border-l-warn" label={t('saved.manageLink')} description={t('saved.manageLinkDesc')} value={doc.links!.manage} />
             <CopyField {...copy} label={t('saved.copyLink')} description={t('saved.copyLinkDesc', { things })} value={doc.links!.copy} />
-            <p className="text-xs text-muted">{t('saved.lifetime')}</p>
+            <p className="text-xs text-muted">{t('saved.lifetime', { days: savedDays(c.kind) })}</p>
             <div className="flex flex-wrap gap-2">
               <Button disabled={busy} onClick={() => setConfirm('relink')}>
                 {t('saved.relink')}
               </Button>
-              <Button variant="danger" disabled={busy} onClick={() => setConfirm('delete')}>
+              <Button variant="dangerSoft" disabled={busy} onClick={() => setConfirm('delete')}>
                 <IconTrash />
                 {t('saved.deleteServer')}
               </Button>
@@ -230,16 +276,35 @@ export function SavedPage() {
       >
         {t(confirm === 'delete' ? 'saved.deleteBody' : 'saved.relinkBody', { things })}
       </Dialog>
+      {create.dialog}
     </PageShell>
   );
 }
 
-function RulesetLine({ r }: { r: Ruleset }) {
+function ContentLine({ c }: { c: SavedContent }) {
   const { t } = useI18n();
+  if (c.kind === 'pool') return <>{t('home.poolSummary', { n: c.pool.killers.length, maps: Object.keys(c.pool.killerMaps ?? {}).length })}</>;
+  const r = c.kind === 'ruleset' ? c.ruleset : c.template.ruleset;
   return <>{t('home.rulesetSummary', { pool: r.pool.length, sets: r.setCount, seq: t(detectSimple(r) ? 'editor.seq.simple' : 'editor.seq.custom') })}</>;
 }
 
-function PoolLine({ p }: { p: KillerPool }) {
+function TemplateSummary({ c }: { c: Extract<SavedContent, { kind: 'template' }> }) {
   const { t } = useI18n();
-  return <>{t('home.poolSummary', { n: p.killers.length, maps: Object.keys(p.killerMaps ?? {}).length })}</>;
+  const { template } = c;
+  const preview = safePreview(template.ruleset);
+  return (
+    <section aria-labelledby="summary-h">
+      <h2 id="summary-h" className="mb-2 text-sm font-semibold text-muted">
+        {t('saved.summary')}
+      </h2>
+      <RoomSummary
+        titleLabel={t('editor.template.titleText')}
+        title={t('editor.template.titleExample', { title: templateRoomTitle(template.title, localIsoDate(new Date())) })}
+        config={template.config}
+        ruleset={template.ruleset}
+        seq={detectSimple(template.ruleset) ? 'simple' : 'custom'}
+        remaining={preview.ok ? preview.value.remainingAtEnd : undefined}
+      />
+    </section>
+  );
 }

@@ -1,9 +1,9 @@
 import { cx } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { SavedPool, SavedRuleset } from './storage';
+import type { SavedEntry } from './storage';
 
 /** Where a saved item lives: only in this browser, or on the server (and what this browser's link allows). */
-export function SavedBadge({ entry, className }: { entry: SavedRuleset | SavedPool; className?: string }) {
+export function SavedBadge({ entry, className }: { entry: SavedEntry; className?: string }) {
   const { t } = useI18n();
   const s = entry.server;
   return (

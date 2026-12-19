@@ -4,8 +4,40 @@ import { useT } from '../i18n';
 import { serverTime, useRoomModel } from './context';
 import { Button, ConfirmDialog, Dialog, fmtClock, OnlineDot, useNow } from './ui';
 
+/**
+ * Members of one side. Where sides are called after their players, the only member is shown by
+ * connection state alone: the side's heading is already their name.
+ */
+export function SideMembers({ slot, compact }: { slot: TeamSlot; compact?: boolean }) {
+  const t = useT();
+  const m = useRoomModel();
+  const { view } = m;
+  const members = view.participants.filter((p) => p.role === 'member' && p.team === slot);
+  const captainId = view.teams[slot === 'team1' ? 0 : 1].captainId;
+  if (m.playerSides && !members.length)
+    return (
+      <p className="text-xs text-faint" data-testid={`side-empty-${slot}`}>
+        {t(view.status === 'lobby' ? 'room.members.waitingPlayer' : 'room.members.noPlayer')}
+      </p>
+    );
+  // A room switched to player names in the lobby may still have more members on a side, or no captain.
+  const lone = m.playerSides && members.length === 1 && members[0]!.id === captainId;
+  return <MemberList members={members} captainId={captainId} compact={compact} statusOnly={lone} />;
+}
+
 /** Members of one team (or the unassigned / staff list), with captain and connection state. */
-export function MemberList({ members, captainId, compact }: { members: ParticipantView[]; captainId?: string | null; compact?: boolean }) {
+export function MemberList({
+  members,
+  captainId,
+  compact,
+  statusOnly,
+}: {
+  members: ParticipantView[];
+  captainId?: string | null;
+  compact?: boolean;
+  /** Show the connection state in words instead of the name and captain badge. */
+  statusOnly?: boolean;
+}) {
   const t = useT();
   const m = useRoomModel();
   const [target, setTarget] = useState<ParticipantView | null>(null);
@@ -19,10 +51,19 @@ export function MemberList({ members, captainId, compact }: { members: Participa
           const actions = memberActions(m, p);
           return (
             <li key={p.id} className="flex min-w-0 items-center gap-1.5 text-sm">
-              <OnlineDot online={p.connected} label={t(p.connected ? 'room.online' : 'room.offline')} />
-              <span className={`min-w-0 truncate ${p.connected ? '' : 'text-muted'}`}>{p.name}</span>
+              {statusOnly ? (
+                <>
+                  <OnlineDot online={p.connected} />
+                  <span className={`text-xs ${p.connected ? 'text-muted' : 'font-semibold text-warn'}`}>{t(p.connected ? 'room.online' : 'room.offline')}</span>
+                </>
+              ) : (
+                <>
+                  <OnlineDot online={p.connected} label={t(p.connected ? 'room.online' : 'room.offline')} />
+                  <span className={`min-w-0 truncate ${p.connected ? '' : 'text-muted'}`}>{p.name}</span>
+                </>
+              )}
               {isMe && <span className="shrink-0 text-xs text-faint">{t('room.you')}</span>}
-              {isCap && (
+              {isCap && !statusOnly && (
                 <span className="shrink-0 rounded bg-warn/15 px-1 text-[11px] font-semibold text-warn">
                   <span aria-hidden>♛ </span>
                   {t('room.captain')}

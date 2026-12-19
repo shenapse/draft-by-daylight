@@ -1,5 +1,5 @@
 // Ruleset validation: typed issues for the editor and for room creation.
-import { RulesetSchema, type Ruleset } from '../ruleset';
+import { RulesetSchema, phaseSteps, stepCount, stepSource, type Ruleset } from '../ruleset';
 import type { Roster } from '../roster';
 import type { RulesetIssue, RulesetIssueCode } from './types';
 import { own } from './util';
@@ -100,20 +100,28 @@ function validateParsed(r: Ruleset, roster?: Roster): RulesetIssue[] {
       if (count !== 1) add('first_unresolved', { blockId: b.id, params: { rights: count } });
     }
 
-    b.steps.forEach((s, si) => {
+    // A step that fails in several runs of a repeated phase is reported for the first one only.
+    const reported = new Set<string>();
+    const addAt = (index: number, code: RulesetIssueCode, params?: RulesetIssue['params']) => {
+      const { step, run } = stepSource(b, index);
+      if (reported.has(`${step}:${code}`)) return;
+      reported.add(`${step}:${code}`);
+      add(code, { blockId: b.id, stepIndex: step, ...(stepCount(b) > b.steps.length ? { run } : {}), ...(params ? { params } : {}) });
+    };
+    phaseSteps(b).forEach((s, si) => {
       switch (s.type) {
         case 'ban':
         case 'pick':
         case 'randomBan':
-          if (remaining < 1) add('pool_exhausted', { blockId: b.id, stepIndex: si });
+          if (remaining < 1) addAt(si, 'pool_exhausted');
           remaining = Math.max(0, remaining - 1);
           if (s.type === 'ban') teamBans++;
           if (s.type === 'pick') setCredit.push('team');
           break;
         case 'lastKiller':
-          if (remaining !== 1) add('last_killer_not_one', { blockId: b.id, stepIndex: si, params: { remaining } });
+          if (remaining !== 1) addAt(si, 'last_killer_not_one', { remaining });
           remaining = 0;
-          if (s.credit !== 'none' && teamBans === 0) add('last_banner_missing', { blockId: b.id, stepIndex: si });
+          if (s.credit !== 'none' && teamBans === 0) addAt(si, 'last_banner_missing');
           setCredit.push(s.credit === 'none' ? 'none' : 'team');
           break;
       }

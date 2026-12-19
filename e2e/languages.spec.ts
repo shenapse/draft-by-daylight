@@ -46,7 +46,7 @@ test('Japanese and English captains share one room; no raw i18n keys anywhere', 
       people.push(v);
       await v.page.goto('/');
       await expect(v.page.locator('html')).toHaveAttribute('lang', lang);
-      await expect(v.page.getByRole('link', { name: L(lang, 'home.newRoom') }).first()).toBeVisible();
+      await expect(v.page.getByRole('link', { name: L(lang, 'home.customRoom') })).toBeVisible();
       await expectNoRawKeys(v.page);
       await v.page.goto('/new');
       await expect(v.page.getByLabel(L(lang, 'editor.room.roomTitle'))).toBeVisible();

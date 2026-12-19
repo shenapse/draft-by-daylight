@@ -2,17 +2,23 @@
 // the sequence (blocks, set count) comes from buildSimpleRuleset and the rest (pool, maps, sides,
 // timer, name) from the stored ruleset, so switching modes never loses Custom work.
 import {
+  RoomConfigFieldsSchema,
   buildSimpleRuleset,
   emptyRuleset,
   previewRuleset,
   RULESET_SCHEMA_VERSION,
   ROOM_LIMITS,
+  ROOM_TEMPLATE_SCHEMA_VERSION,
   RulesetSchema,
   LIMITS,
+  sideNamesOf,
+  stepCount,
   validateRuleset,
   type Block,
   type PhaseBlock,
+  type EditorHint,
   type RoomConfig,
+  type RoomTemplate,
   type Ruleset,
   type RulesetIssue,
   type RulesetPreview,
@@ -30,8 +36,10 @@ export interface EditorState {
   seq: SeqMode;
   simple: SimpleSettings;
   ruleset: Ruleset;
-  /** The saved entry (this browser's list) the ruleset was opened from: saving can update it. */
+  /** The saved entry (this browser's list) this was opened from, a ruleset or (in the template editor) a template: saving can update it. */
   source?: string;
+  /** Template editor only: the template's name ('' until saved) and whether new rooms' titles get the date. `config.title` holds the title text. */
+  template?: { name: string; appendDate: boolean };
 }
 
 // ----------------------------------------------------------------------------- engine access
@@ -110,6 +118,36 @@ export function stateFromRuleset(ruleset: Ruleset, config?: RoomConfig, hint?: {
   };
 }
 
+/** A blank template. Captains name the teams, so no names have to be made up for every future room. */
+export function defaultTemplateState(): EditorState {
+  const s = defaultState();
+  return { ...s, config: { ...s.config, sideNames: 'captain' }, template: { name: '', appendDate: true } };
+}
+
+/** Editor state for a template, to change it (`source`: its saved entry) or to make a new one from it. */
+export function stateFromTemplate(t: RoomTemplate, name: string, hint?: EditorHint, source?: string): EditorState {
+  return {
+    ...stateFromRuleset(t.ruleset, { ...structuredClone(t.config), title: t.title.text }, hint),
+    // Rules named after their template follow its name.
+    ruleset: { ...structuredClone(t.ruleset), name: t.ruleset.name === t.name ? '' : t.ruleset.name },
+    template: { name, appendDate: t.title.appendDate },
+    ...(source ? { source } : {}),
+  };
+}
+
+/** The template for what is in the editor. A blank title text means the template's name. */
+export function templateFromState(s: EditorState, ruleset: Ruleset, name: string, appendDate: boolean): RoomTemplate {
+  const { title, ...config } = trimConfig(s.config);
+  return {
+    kind: 'roomTemplate',
+    schemaVersion: ROOM_TEMPLATE_SCHEMA_VERSION,
+    name,
+    title: { text: title || name, appendDate },
+    config,
+    ruleset: { ...structuredClone(ruleset), name: ruleset.name.trim() || name },
+  };
+}
+
 // ----------------------------------------------------------------------------- derived ruleset
 
 export const DEFAULT_SIDE: SideRule = { type: 'picker' };
@@ -183,6 +221,9 @@ export function nextBlockId(blocks: readonly Block[], prefix: 'p' | 'r'): string
 
 export const phasesOf = (blocks: readonly Block[]): PhaseBlock[] => blocks.filter((b): b is PhaseBlock => b.type === 'phase');
 
+/** Steps the draft runs in all phases, counting repeats. */
+export const totalSteps = (blocks: readonly Block[]): number => phasesOf(blocks).reduce((n, p) => n + stepCount(p), 0);
+
 /** Display name of a block: its label, or "Phase n" / "Rights request n" by position. */
 export function blockTitle(
   blocks: readonly Block[],
@@ -215,38 +256,58 @@ export function staticFirstTeam(blocks: readonly Block[], phaseId: string, depth
 
 export type ConfigField = 'title' | 'team1' | 'team2' | 'teamsSame';
 
-/** Local room-settings problems (errors unless noted). */
-export function configIssues(c: RoomConfig): { field: ConfigField; severity: 'error' | 'warning' }[] {
-  const out: { field: ConfigField; severity: 'error' | 'warning' }[] = [];
+export interface ConfigIssue {
+  field: ConfigField;
+  severity: 'error' | 'warning';
+}
+
+/**
+ * Local room-settings problems (errors unless noted), by the rules of RoomConfigSchema: team names
+ * are required only when fixed here. The other fields cannot hold an invalid value.
+ */
+export function configIssues(c: RoomConfig): ConfigIssue[] {
+  const out: ConfigIssue[] = [];
+  const names = sideNamesOf(c);
   if (!c.title.trim()) out.push({ field: 'title', severity: 'error' });
-  if (!c.teamNames[0].trim()) out.push({ field: 'team1', severity: 'error' });
-  if (!c.teamNames[1].trim()) out.push({ field: 'team2', severity: 'error' });
-  if (c.teamNames[0].trim() && c.teamNames[0].trim().toLowerCase() === c.teamNames[1].trim().toLowerCase())
+  if (names === 'fixed') {
+    if (!c.teamNames[0].trim()) out.push({ field: 'team1', severity: 'error' });
+    if (!c.teamNames[1].trim()) out.push({ field: 'team2', severity: 'error' });
+  }
+  if (names !== 'player' && c.teamNames[0].trim() && c.teamNames[0].trim().toLowerCase() === c.teamNames[1].trim().toLowerCase())
     out.push({ field: 'teamsSame', severity: 'warning' });
   return out;
 }
 
+/** The config as submitted: trimmed, and consistent where one setting decides another. */
 export function trimConfig(c: RoomConfig): RoomConfig {
+  const byPlayer = sideNamesOf(c) === 'player';
   return {
     ...c,
     title: c.title.trim(),
-    teamNames: [c.teamNames[0].trim(), c.teamNames[1].trim()],
+    teamNames: byPlayer ? ['', ''] : [c.teamNames[0].trim(), c.teamNames[1].trim()],
+    ...(byPlayer ? { maxTeamMembers: 1 } : {}),
     startMode: c.mode === 'selfService' ? 'auto' : c.startMode,
   };
 }
 
 // ----------------------------------------------------------------------------- session draft
 
+const DraftConfigSchema = RoomConfigFieldsSchema.omit({ title: true });
+
 export function loadDraft(key: string): EditorState | null {
   try {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const s = JSON.parse(raw) as EditorState;
-    if (s?.v !== 1 || typeof s.config?.title !== 'string' || !Array.isArray(s.config?.teamNames)) return null;
+    if (s?.v !== 1 || typeof s.config?.title !== 'string' || s.config.title.length > ROOM_LIMITS.titleMax) return null;
     if (s.seq !== 'simple' && s.seq !== 'custom') return null;
     const r = RulesetSchema.safeParse(s.ruleset);
-    if (!r.success) return null;
-    return { ...s, ruleset: r.data };
+    // Unfinished work is fine (a blank title or team name), values out of range are not.
+    const c = DraftConfigSchema.safeParse(s.config);
+    if (!r.success || !c.success) return null;
+    const config = { ...c.data, title: s.config.title };
+    if (config.sideNames === 'player') config.maxTeamMembers = 1;
+    return { ...s, config, ruleset: r.data };
   } catch {
     return null;
   }
@@ -270,3 +331,5 @@ export function clearDraft(key: string): void {
 
 /** sessionStorage key used by the create page. */
 export const NEW_ROOM_DRAFT_KEY = 'pb.editorDraft.new';
+/** sessionStorage key of unsaved template work. Each subject (a template, a source to copy, or a blank one) has its own, so one never shows another's. */
+export const templateDraftKey = (subject: string) => `pb.editorDraft.template.${subject}`;

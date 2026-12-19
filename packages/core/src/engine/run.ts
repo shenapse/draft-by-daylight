@@ -1,5 +1,5 @@
 // Running a draft: random plan, replay, actions, undo, per-viewer view, timers.
-import type { Ruleset, TeamSlot } from '../ruleset';
+import { phaseSteps, type Ruleset, type TeamSlot } from '../ruleset';
 import type { DraftActionRecord, DraftLog, DraftState, DraftView, RandomPlan, Submission, TossConfirm } from '../draft';
 import { DraftMachine, isTeam } from './machine';
 import { banOrderKey, own, phaseChooserKey, phaseFirstKey, rightsClashKey, sideKey, submissionKey } from './util';
@@ -17,7 +17,7 @@ export function drawRandomPlan(r: Ruleset, rng: () => number): RandomPlan {
     }
     if (b.first.type === 'toss') tosses[phaseFirstKey(b.id)] = coin(rng);
     if (b.first.type === 'choice' && b.first.chooser.type === 'toss') tosses[phaseChooserKey(b.id)] = coin(rng);
-    b.steps.forEach((s, i) => {
+    phaseSteps(b).forEach((s, i) => {
       if (s.type !== 'randomBan') return;
       const order = [...r.pool];
       for (let j = order.length - 1; j > 0; j--) {

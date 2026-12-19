@@ -1,24 +1,23 @@
-// Room settings + ruleset editor (single page). Used by /new (create) and by the room lobby (edit).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RulesetSchema, simpleExtraBans, type RoomConfig, type Ruleset, type RulesetIssue, type TeamSlot } from '@pb/core';
+// Room settings + ruleset editor (single page). Used by /new (create), by the room lobby (edit) and
+// for room templates (template).
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { RulesetSchema, instantiateTemplate, localIsoDate, sideNamesOf, simpleExtraBans, type RoomConfig, type Ruleset, type RulesetIssue, type TeamSlot } from '@pb/core';
 import {
   Button,
-  Dialog,
   ErrorBoundary,
-  Field,
   FileButton,
   IconDownload,
   IconSave,
   IconUpload,
   Notice,
   StatusIcon,
-  TextInput,
   cx,
   downloadText,
   fileSlug,
 } from '../components/ui';
 import { translateError, useI18n, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api';
+import { shownTeamNames } from '../lib/sideNames';
 import { EditorContext, SECTION_IDS, sectionAnchor, useEditor, type EditorCtx, type SectionId } from './context';
 import { issueSection } from './describe';
 import {
@@ -26,12 +25,15 @@ import {
   clearDraft,
   configIssues,
   defaultState,
+  defaultTemplateState,
   effectiveRuleset,
   loadDraft,
   safePreview,
   safeValidate,
   saveDraft,
   stateFromRuleset,
+  stateFromTemplate,
+  templateFromState,
   trimConfig,
   tryEngine,
   type EditorState,
@@ -47,24 +49,41 @@ import { SetsSection } from './sections/SetsSection';
 import { TimerSection } from './sections/TimerSection';
 import { SavedBadge } from './SavedBadge';
 import { SaveDialog } from './SaveDialog';
-import { getRuleset, parseImport, rulesetFileJson, rulesetNameExists, saveRuleset } from './storage';
+import { getRuleset, getTemplate, parseImport, rulesetFileJson, rulesetNameExists, saveRuleset, templateFileJson, type SavedTemplate } from './storage';
+import { TemplateSaveDialog } from './TemplateSaveDialog';
 
-export interface RoomEditorProps {
-  /** Omit to start blank (create mode). */
-  initialConfig?: RoomConfig;
-  initialRuleset?: Ruleset;
-  /** 'create' shows the Turnstile check and room mode choices; 'edit' (lobby) keeps mode fixed. */
-  mode: 'create' | 'edit';
+interface CommonProps {
   submitLabel: string;
-  /** Called with a valid config and ruleset. Reject (throw) to keep the editor open; show the error. */
-  onSubmit: (config: RoomConfig, ruleset: Ruleset, turnstileToken: string) => Promise<void>;
   onCancel?: () => void;
   /**
    * Optional sessionStorage key: unsaved editor state is kept there so a reload doesn't lose work.
-   * A stored draft takes precedence over initialConfig/initialRuleset. Cleared after a successful submit.
+   * A stored draft takes precedence over the initial values. Cleared after a successful submit.
    */
   draftKey?: string;
 }
+
+interface RoomProps extends CommonProps {
+  /** 'create' shows the Turnstile check and room mode choices; 'edit' (lobby) keeps mode fixed. */
+  mode: 'create' | 'edit';
+  /**
+   * Omit to start blank (create mode). In edit mode, pass the room's current config: a team renamed
+   * in the room meanwhile keeps its new name unless that name was also changed here.
+   */
+  initialConfig?: RoomConfig;
+  initialRuleset?: Ruleset;
+  /** Called with a valid config and ruleset. Reject (throw) to keep the editor open; show the error. */
+  onSubmit: (config: RoomConfig, ruleset: Ruleset, turnstileToken: string) => Promise<void>;
+}
+
+interface TemplateProps extends CommonProps {
+  mode: 'template';
+  /** Omit to start blank. */
+  initialState?: EditorState;
+  /** The template was saved (and the save dialog is closed). `message` says where. */
+  onSaved: (entry: SavedTemplate, message: string) => void;
+}
+
+export type RoomEditorProps = RoomProps | TemplateProps;
 
 /** Many extra bans for an odd Simple set count: warn above this. */
 const EXTRA_BANS_WARN = 4;
@@ -93,6 +112,7 @@ function initialState(p: RoomEditorProps): EditorState {
     const d = loadDraft(p.draftKey);
     if (d) return p.mode === 'edit' && p.initialConfig ? { ...d, config: { ...d.config, mode: p.initialConfig.mode } } : d;
   }
+  if (p.mode === 'template') return p.initialState ?? defaultTemplateState();
   if (p.initialRuleset) return stateFromRuleset(p.initialRuleset, p.initialConfig);
   const s = defaultState();
   return p.initialConfig ? { ...s, config: p.initialConfig } : s;
@@ -100,7 +120,11 @@ function initialState(p: RoomEditorProps): EditorState {
 
 function EditorInner(props: RoomEditorProps) {
   const { t, lang } = useI18n();
-  const [state, setState] = useState<EditorState>(() => initialState(props));
+  const { mode } = props;
+  const [initial] = useState<EditorState>(() => initialState(props));
+  const [state, setState] = useState<EditorState>(initial);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const savedTemplate = useRef<{ entry: SavedTemplate; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
@@ -109,10 +133,25 @@ function EditorInner(props: RoomEditorProps) {
   // ---- persistence of unsaved work
   const { draftKey } = props;
   useEffect(() => {
-    if (!draftKey || done.current) return;
+    // A template merely opened is not unsaved work: next time its latest version should show.
+    if (!draftKey || done.current || (mode === 'template' && state === initial)) return;
     const h = setTimeout(() => !done.current && saveDraft(draftKey, state), 250);
     return () => clearTimeout(h);
-  }, [state, draftKey]);
+  }, [state, draftKey, mode, initial]);
+
+  // ---- names changed in the room while this is open: follow them in the fields not edited here
+  const live = mode === 'edit' ? props.initialConfig?.teamNames : undefined;
+  const [live1, live2] = live ?? [];
+  const syncedNames = useRef(live);
+  useEffect(() => {
+    const prev = syncedNames.current;
+    if (!prev || live1 === undefined || live2 === undefined || (prev[0] === live1 && prev[1] === live2)) return;
+    syncedNames.current = [live1, live2];
+    setState((s) => {
+      const [a, b] = s.config.teamNames;
+      return { ...s, config: { ...s.config, teamNames: [a.trim() === prev[0] ? live1 : a, b.trim() === prev[1] ? live2 : b] } };
+    });
+  }, [live1, live2]);
 
   // ---- derived
   const eff = useMemo(() => effectiveRuleset(state), [state]);
@@ -138,16 +177,21 @@ function EditorInner(props: RoomEditorProps) {
     return list;
   }, [validation, ruleset, state.seq, state.simple]);
 
-  const roomIssues = configIssues(state.config);
-  const errors = issues.filter((i) => i.severity === 'error').length + roomIssues.filter((i) => i.severity === 'error').length;
+  const roomIssues = useMemo(() => {
+    const all = configIssues(state.config);
+    return mode === 'template' ? all.filter((i) => i.field !== 'title') : all;
+  }, [state.config, mode]);
+  const ruleErrors = issues.filter((i) => i.severity === 'error').length;
+  const errors = ruleErrors + roomIssues.filter((i) => i.severity === 'error').length;
+  const canSaveTemplate = validation.ok && ruleErrors === 0 && !roomIssues.some((i) => i.severity === 'error' && i.field !== 'title');
   const warnings = issues.length + roomIssues.length - errors;
 
   // ---- context
   const update = useCallback((f: (s: EditorState) => EditorState) => setState(f), []);
   const updateRuleset = useCallback((f: (r: Ruleset) => Ruleset) => setState((s) => ({ ...s, ruleset: f(s.ruleset) })), []);
   const teamName = useCallback(
-    (slot: TeamSlot) => state.config.teamNames[slot === 'team1' ? 0 : 1].trim() || t(slot === 'team1' ? 'editor.team1' : 'editor.team2'),
-    [state.config.teamNames, t],
+    (slot: TeamSlot) => shownTeamNames(trimConfig(state.config).teamNames, sideNamesOf(state.config), t)[slot === 'team1' ? 0 : 1],
+    [state.config, t],
   );
   const blockName = useCallback((id: string) => blockTitle(ruleset.blocks, id, t), [ruleset.blocks, t]);
 
@@ -165,7 +209,7 @@ function EditorInner(props: RoomEditorProps) {
 
   const ctx: EditorCtx = useMemo(
     () => ({
-      mode: props.mode,
+      mode,
       state,
       update,
       updateRuleset,
@@ -173,13 +217,15 @@ function EditorInner(props: RoomEditorProps) {
       built: eff.built,
       validation,
       preview,
+      roomIssues,
+      canSaveTemplate,
       teamName,
       blockName,
       issuesAt: (blockId, stepIndex) => issues.filter((i) => i.blockId === blockId && i.stepIndex === stepIndex),
       issuesAtSet: (setIndex) => issues.filter((i) => i.setIndex === setIndex && i.blockId === undefined),
       reveal,
     }),
-    [props.mode, state, update, updateRuleset, ruleset, eff.built, validation, preview, teamName, blockName, issues, reveal],
+    [mode, state, update, updateRuleset, ruleset, eff.built, validation, preview, roomIssues, canSaveTemplate, teamName, blockName, issues, reveal],
   );
 
   // ---- per-section counts for the navigation
@@ -195,6 +241,7 @@ function EditorInner(props: RoomEditorProps) {
 
   // ---- submit
   const submit = async (token: string) => {
+    if (props.mode === 'template') return setSavingTemplate(true);
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -215,7 +262,7 @@ function EditorInner(props: RoomEditorProps) {
       <div className="lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-6">
         <SectionNav counts={counts} errors={errors} warnings={warnings} />
         <div className="grid min-w-0 gap-4">
-          <RulesetToolbar />
+          {mode === 'template' ? <TemplateToolbar /> : <RulesetToolbar />}
           <RoomSection />
           <PoolSection />
           <SequenceSection />
@@ -233,6 +280,23 @@ function EditorInner(props: RoomEditorProps) {
             onSubmit={submit}
             onCancel={props.onCancel}
           />
+          {props.mode === 'template' && (
+            <TemplateSaveDialog
+              open={savingTemplate}
+              onSaved={(entry, message) => {
+                savedTemplate.current = { entry, message };
+                done.current = true;
+                if (draftKey) clearDraft(draftKey);
+              }}
+              onClose={() => {
+                setSavingTemplate(false);
+                // A server save first shows its links: leave only once the dialog is closed.
+                const saved = savedTemplate.current;
+                savedTemplate.current = null;
+                if (saved) props.onSaved(saved.entry, saved.message);
+              }}
+            />
+          )}
         </div>
       </div>
     </EditorContext.Provider>
@@ -243,7 +307,8 @@ function EditorInner(props: RoomEditorProps) {
 
 function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { e: number; w: number }>; errors: number; warnings: number }) {
   const { t } = useI18n();
-  const { reveal } = useEditor();
+  const { reveal, mode } = useEditor();
+  const label = (s: SectionId) => t(s === 'review' && mode === 'template' ? 'editor.template.review' : (`editor.sec.${s}` as MessageKey));
   const [active, setActive] = useState<SectionId>('room');
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
@@ -287,7 +352,7 @@ function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { 
                 active === s ? 'bg-surface-2 font-medium text-fg' : 'text-muted hover:bg-surface hover:text-fg',
               )}
             >
-              <span>{t(`editor.sec.${s}` as MessageKey)}</span>
+              <span>{label(s)}</span>
               {(c.e > 0 || c.w > 0) && (
                 <span className="flex items-center gap-1 text-xs tabular-nums">
                   <StatusIcon tone={c.e ? 'error' : 'warn'} className="size-3.5" />
@@ -314,7 +379,7 @@ function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { 
         <details ref={detailsRef} className="group">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-1 text-sm font-medium select-none">
             <span>
-              {t('editor.nav')}: <span className="text-muted">{t(`editor.sec.${active}` as MessageKey)}</span>
+              {t('editor.nav')}: <span className="text-muted">{label(active)}</span>
             </span>
             <span className="flex items-center gap-2">
               {summary}
@@ -332,11 +397,76 @@ function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { 
 
 // ----------------------------------------------------------------------------- save / export / import
 
+type ToolbarNotice = { tone: 'ok' | 'error'; text: string; undo?: EditorState };
+
+/** Loading a file into the editor, with the notice (and undo) that follows. */
+function useImport() {
+  const { t } = useI18n();
+  const { mode, state, update } = useEditor();
+  const [notice, setNotice] = useState<ToolbarNotice | null>(null);
+
+  const onText = (text: string) => {
+    const r = parseImport(text);
+    if (r.kind === 'error') {
+      setNotice({ tone: 'error', text: t(r.reason === 'json' ? 'editor.import.notJson' : 'editor.import.badFormat') });
+      return;
+    }
+    const prev = state;
+    if (r.kind === 'ruleset') {
+      update((s) => ({ ...stateFromRuleset(r.ruleset, s.config), ...ownTemplate(s) }));
+      setNotice({ tone: 'ok', text: t('editor.import.rulesetOk', { name: r.ruleset.name || '—' }), undo: prev });
+    } else if (r.kind === 'pool') {
+      update((s) => ({ ...s, ruleset: { ...s.ruleset, pool: [...new Set(r.pool.killers)], killerMaps: r.pool.killerMaps ?? s.ruleset.killerMaps } }));
+      setNotice({ tone: 'ok', text: t('editor.pool.loaded', { name: r.pool.name || '—' }), undo: prev });
+    } else {
+      const { name } = r.template;
+      if (mode === 'template') {
+        update((s) => {
+          // Still the same saved template, now with the file's contents.
+          const next = stateFromTemplate(r.template, s.template?.name || name);
+          return { ...next, ...(s.source ? { source: s.source } : {}) };
+        });
+      } else if (mode === 'create') {
+        const room = instantiateTemplate(r.template, localIsoDate(new Date()));
+        update(() => stateFromRuleset(room.ruleset, room.config));
+      } else update((s) => stateFromRuleset(r.template.ruleset, s.config));
+      setNotice({ tone: 'ok', text: t(mode === 'edit' ? 'editor.import.templateRulesOk' : 'editor.import.templateOk', { name }), undo: prev });
+    }
+  };
+
+  const undo = (to: EditorState) => {
+    // In the lobby an import never touches the room settings, so undoing it must not either.
+    update((s) => (mode === 'edit' ? { ...to, config: s.config } : to));
+    setNotice(null);
+  };
+  return { onText, notice, setNotice, undo };
+}
+
+/** What makes the state a certain saved template: kept when its rules are replaced. */
+const ownTemplate = (s: EditorState): Partial<EditorState> => (s.template ? { template: s.template, ...(s.source ? { source: s.source } : {}) } : {});
+
+function ImportNotice({ notice, undo }: { notice: ToolbarNotice; undo: (to: EditorState) => void }) {
+  const { t } = useI18n();
+  return (
+    <Notice tone={notice.tone} className="mt-2">
+      <span className="mr-2" role={notice.tone === 'error' ? 'alert' : 'status'}>
+        {notice.text}
+      </span>
+      {notice.undo && (
+        <Button size="sm" variant="ghost" onClick={() => undo(notice.undo!)}>
+          {t('editor.undo')}
+        </Button>
+      )}
+    </Notice>
+  );
+}
+
 function RulesetToolbar() {
   const { t } = useI18n();
-  const { state, update, ruleset } = useEditor();
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string; undo?: EditorState } | null>(null);
+  const { mode, state, update, ruleset, canSaveTemplate } = useEditor();
+  const [saving, setSaving] = useState<'ruleset' | 'template' | null>(null);
+  const { onText, notice, setNotice, undo } = useImport();
+  const templateHintId = useId();
   const linked = state.source ? getRuleset(state.source) : undefined;
   const editorHint = { seq: state.seq, simple: state.simple };
 
@@ -350,58 +480,35 @@ function RulesetToolbar() {
           </span>
           {linked && <SavedBadge entry={linked} />}
         </p>
-        <Button size="sm" onClick={() => setSaving(true)}>
+        <Button size="sm" onClick={() => setSaving('ruleset')}>
           <IconSave className="size-3.5" />
           {t('editor.toolbar.save')}
         </Button>
+        {mode === 'create' && (
+          <Button size="sm" disabled={!canSaveTemplate} aria-describedby={templateHintId} onClick={() => setSaving('template')}>
+            <IconSave className="size-3.5" />
+            {t('editor.toolbar.saveTemplate')}
+          </Button>
+        )}
         <Button size="sm" onClick={() => downloadText(`${fileSlug(ruleset.name || state.config.title, 'ruleset')}.ruleset.json`, rulesetFileJson(ruleset))}>
           <IconDownload className="size-3.5" />
           {t('editor.export')}
         </Button>
-        <FileButton
-          size="sm"
-          onText={(text) => {
-            const r = parseImport(text);
-            if (r.kind === 'error') {
-              setNotice({ tone: 'error', text: t(r.reason === 'json' ? 'editor.import.notJson' : 'editor.import.badFormat') });
-              return;
-            }
-            const prev = state;
-            if (r.kind === 'ruleset') {
-              update((s) => stateFromRuleset(r.ruleset, s.config));
-              setNotice({ tone: 'ok', text: t('editor.import.rulesetOk', { name: r.ruleset.name || '—' }), undo: prev });
-            } else {
-              update((s) => ({ ...s, ruleset: { ...s.ruleset, pool: [...new Set(r.pool.killers)], killerMaps: r.pool.killerMaps ?? s.ruleset.killerMaps } }));
-              setNotice({ tone: 'ok', text: t('editor.pool.loaded', { name: r.pool.name || '—' }), undo: prev });
-            }
-          }}
-        >
+        <FileButton size="sm" onText={onText}>
           <IconUpload className="size-3.5" />
           {t('editor.import')}
         </FileButton>
       </div>
       <p className="mt-1 text-xs text-faint">{t('editor.toolbar.hint')}</p>
-      {notice && (
-        <Notice tone={notice.tone} className="mt-2">
-          <span className="mr-2">{notice.text}</span>
-          {notice.undo && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                const u = notice.undo!;
-                update(() => u);
-                setNotice(null);
-              }}
-            >
-              {t('editor.undo')}
-            </Button>
-          )}
-        </Notice>
+      {mode === 'create' && (
+        <p id={templateHintId} className="mt-0.5 text-xs text-faint">
+          {t(canSaveTemplate ? 'editor.toolbar.templateHint' : 'editor.toolbar.templateBlocked')}
+        </p>
       )}
+      {notice && <ImportNotice notice={notice} undo={undo} />}
       <SaveDialog
-        open={saving}
-        onClose={() => setSaving(false)}
+        open={saving === 'ruleset'}
+        onClose={() => setSaving(null)}
         kind="ruleset"
         initialName={state.ruleset.name || state.config.title}
         linked={linked}
@@ -413,6 +520,48 @@ function RulesetToolbar() {
           setNotice({ tone: 'ok', text });
         }}
       />
+      {mode === 'create' && (
+        <TemplateSaveDialog open={saving === 'template'} onClose={() => setSaving(null)} onSaved={(_, text) => setNotice({ tone: 'ok', text })} />
+      )}
+    </div>
+  );
+}
+
+function TemplateToolbar() {
+  const { t } = useI18n();
+  const { state, ruleset, canSaveTemplate } = useEditor();
+  const { onText, notice, undo } = useImport();
+  const name = state.template?.name || state.config.title.trim();
+  const linked = state.source ? getTemplate(state.source) : undefined;
+
+  return (
+    <div className="rounded-lg border border-border bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
+          <span>
+            <span className="text-muted">{t('saved.kind.template')}: </span>
+            <span className="font-medium">{linked?.name ?? t('editor.toolbar.unsaved')}</span>
+          </span>
+          {linked && <SavedBadge entry={linked} />}
+        </p>
+        <Button
+          size="sm"
+          disabled={!canSaveTemplate}
+          onClick={() => {
+            const file = templateFromState(state, ruleset, name || t('saved.kind.template'), state.template?.appendDate ?? true);
+            downloadText(`${fileSlug(file.name, 'template')}.template.json`, templateFileJson(file));
+          }}
+        >
+          <IconDownload className="size-3.5" />
+          {t('editor.export')}
+        </Button>
+        <FileButton size="sm" onText={onText}>
+          <IconUpload className="size-3.5" />
+          {t('editor.import')}
+        </FileButton>
+      </div>
+      <p className="mt-1 text-xs text-faint">{t('editor.template.toolbarHint')}</p>
+      {notice && <ImportNotice notice={notice} undo={undo} />}
     </div>
   );
 }

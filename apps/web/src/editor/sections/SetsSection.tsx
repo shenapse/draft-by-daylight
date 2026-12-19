@@ -1,4 +1,4 @@
-import { LIMITS } from '@pb/core';
+import { LIMITS, stepSource } from '@pb/core';
 import { Button, Checkbox, Field, NumberInput, Section, Select, StatusIcon, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { sectionAnchor, setAnchor, useEditor } from '../context';
@@ -7,12 +7,20 @@ import { DEFAULT_SIDE, NO_SIDE, setCountOf, sidesDrafted, syncSides } from '../m
 
 export function SetsSection() {
   const { t, lang } = useI18n();
-  const { state, update, updateRuleset, preview, issuesAtSet, teamName, blockName } = useEditor();
+  const { state, ruleset, update, updateRuleset, preview, issuesAtSet, teamName, blockName } = useEditor();
   const c: DescribeCtx = { t, lang, teamName, blockName };
   const setCount = setCountOf(state);
   const sides = syncSides(state.ruleset.sides, setCount);
   const sources = preview.ok ? preview.value.setSources : [];
   const drafted = sidesDrafted(sides);
+
+  /** The step's number in its phase's list, with the round when the phase repeats. */
+  const stepText = (blockId: string, stepIndex: number): string => {
+    const p = ruleset.blocks.find((b) => b.id === blockId);
+    if (p?.type !== 'phase' || !p.repeat || p.repeat.times < 2) return String(stepIndex + 1);
+    const { step, run } = stepSource(p, stepIndex);
+    return t('editor.sets.stepRound', { step: step + 1, round: run + 1 });
+  };
 
   const setSide = (i: number, v: SideValue) =>
     updateRuleset((r) => {
@@ -80,7 +88,7 @@ export function SetsSection() {
                 </label>
                 <p className="text-xs text-muted">
                   {src
-                    ? t(src.kind === 'pick' ? 'editor.sets.fromPick' : 'editor.sets.fromLast', { block: blockName(src.blockId), step: src.stepIndex + 1 })
+                    ? t(src.kind === 'pick' ? 'editor.sets.fromPick' : 'editor.sets.fromLast', { block: blockName(src.blockId), step: stepText(src.blockId, src.stepIndex) })
                     : preview.ok
                       ? t('editor.sets.noSource')
                       : ''}

@@ -4,7 +4,7 @@ import { actingTeams, otherTeam, type DraftHistoryEntry, type PendingItem, type 
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, rightsBlock, teamName } from './describe';
+import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, rightsBlock, sideText, teamName } from './describe';
 import { Button, ConfirmDialog, CopyButton, TeamName } from './ui';
 import { ShareImageButton } from '../share/ShareImage';
 
@@ -214,7 +214,7 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
   return (
     <div className="flex w-full flex-col gap-2" data-testid="action-rights">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="font-semibold text-sm">{p.round === 2 ? t('room.rights.round2') : t('room.rights.title')}</span>
+        <span className="font-semibold text-sm">{p.round === 2 ? sideText(m.d, 'room.rights.round2') : t('room.rights.title')}</span>
         {(['team1', 'team2'] as const).map((s) => (
           <span key={s} className="inline-flex items-center gap-1">
             <TeamName slot={s} names={m.teamNames} />
@@ -226,12 +226,12 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
       </div>
       {m.myTeam && mine !== null && !m.onBehalfOf && (
         <p className="text-sm">
-          {t('room.rights.yourRequest')} <strong>{rights[mine]}</strong> — {t('room.rights.hiddenUntil')}
+          {sideText(m.d, 'room.rights.yourRequest')} <strong>{rights[mine]}</strong> — {sideText(m.d, 'room.rights.hiddenUntil')}
         </p>
       )}
       {m.actorTeam ? (
         <>
-          <p className="text-xs text-muted">{t('room.rights.help')}</p>
+          <p className="text-xs text-muted">{sideText(m.d, 'room.rights.help')}</p>
           <div role="radiogroup" aria-label={t('room.rights.title')} className="flex flex-wrap gap-2">
             {rights.map((r, i) => (
               <button
@@ -259,9 +259,9 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
             body={
               <>
                 <p>
-                  {t('room.rights.confirmBody')} <strong>{choice !== null ? rights[choice] : ''}</strong>
+                  {sideText(m.d, 'room.rights.confirmBody')} <strong>{choice !== null ? rights[choice] : ''}</strong>
                 </p>
-                <p className="text-muted">{t('room.rights.confirmNote')}</p>
+                <p className="text-muted">{sideText(m.d, 'room.rights.confirmNote')}</p>
               </>
             }
             confirmLabel={t('room.rights.submit')}
@@ -274,7 +274,7 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
       ) : (
         mine === null && (
           <p className="text-sm text-muted">
-            {m.myTeam && !m.isCaptain && !p.submitted[m.myTeam] ? t('room.rights.captainDeciding') : t('room.rights.waiting')}
+            {m.myTeam && !m.isCaptain && !p.submitted[m.myTeam] ? t('room.rights.captainDeciding') : sideText(m.d, 'room.rights.waiting')}
           </p>
         )
       )}
@@ -319,7 +319,7 @@ function UndoButton() {
           <>
             <p>{t('room.undo.what')}</p>
             <p className="rounded bg-surface-2 px-2 py-1 font-medium">{describeDraftEntry(m.d, last)}</p>
-            <p className="text-muted">{m.isStaff ? t('room.undo.staffNote') : t('room.undo.requestNote')}</p>
+            <p className="text-muted">{m.isStaff ? t('room.undo.staffNote') : sideText(m.d, 'room.undo.requestNote')}</p>
           </>
         }
         confirmLabel={m.isStaff ? t('room.undo.staff') : t('room.undo.request')}
@@ -363,7 +363,7 @@ export function UndoBanner() {
       )}
       {requester && (
         <>
-          <span className="text-xs text-muted">{t('room.undo.waitingOpponent')}</span>
+          <span className="text-xs text-muted">{sideText(m.d, 'room.undo.waitingOpponent')}</span>
           <Button size="sm" busy={busy} onClick={() => run({ type: 'cancelUndo' })}>
             {t('room.undo.cancel')}
           </Button>
@@ -400,8 +400,8 @@ function AbandonButton() {
         title={t('room.abandon.requestTitle')}
         body={
           <>
-            <p>{t('room.abandon.requestBody')}</p>
-            <p className="text-muted">{t('room.abandon.requestNote')}</p>
+            <p>{sideText(m.d, 'room.abandon.requestBody')}</p>
+            <p className="text-muted">{sideText(m.d, 'room.abandon.requestNote')}</p>
           </>
         }
         confirmLabel={t('room.abandon.request')}
@@ -453,7 +453,7 @@ export function AbandonBanner() {
       )}
       {requester && (
         <>
-          <span className="text-xs text-muted">{t('room.abandon.waitingOpponent')}</span>
+          <span className="text-xs text-muted">{sideText(m.d, 'room.abandon.waitingOpponent')}</span>
           <Button size="sm" busy={busy} onClick={() => run({ type: 'cancelAbandon' })}>
             {t('room.abandon.cancel')}
           </Button>
@@ -527,7 +527,7 @@ export function FinalizePanel() {
         <span className="text-sm text-muted">{t('room.finalize.staffMust')}</span>
       ) : (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="text-muted">{t('room.finalize.captainsMust')}</span>
+          <span className="text-muted">{sideText(m.d, 'room.finalize.captainsMust')}</span>
           {(['team1', 'team2'] as const).map((s) => (
             <span key={s} className="inline-flex items-center gap-1">
               <TeamName slot={s} names={m.teamNames} />
@@ -551,7 +551,7 @@ export function FinalizePanel() {
           <>
             <p>{t('room.finalize.body')}</p>
             <p className="font-semibold text-warn">⚠ {t('room.finalize.permanent')}</p>
-            {f.requires === 'captains' && <p className="text-muted">{t('room.finalize.bothNote')}</p>}
+            {f.requires === 'captains' && <p className="text-muted">{sideText(m.d, 'room.finalize.bothNote')}</p>}
           </>
         }
         confirmLabel={t('room.finalize.button')}

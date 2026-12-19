@@ -2,8 +2,8 @@
 //
 // Model in one paragraph: a ruleset is an ordered list of blocks. A `rights` block asks both teams to
 // privately request one of two rights. A `phase` block has a First and a Second team (decided by
-// `first`) and an ordered list of steps that refer to those roles. Picks (and `lastKiller`) fill sets
-// 1..setCount in order. After every block has run, each set's starting side is resolved from
+// `first`) and an ordered list of steps that refer to those roles, optionally
+// run several times (`repeat`). Picks (and `lastKiller`) fill sets 1..setCount in order. After every block has run, each set's starting side is resolved from
 // `sides[setIndex]` (or left open when that rule is `none`). Each killer may have one map (`killerMaps`); picking the killer settles the map.
 import { z } from 'zod';
 
@@ -14,6 +14,7 @@ export const LIMITS = {
   maxBlocks: 30,
   maxStepsPerPhase: 120,
   maxTotalSteps: 200,
+  maxRepeat: 50,
   maxPool: 200,
   nameMax: 80,
   labelMax: 40,
@@ -115,16 +116,56 @@ export const RightsBlockSchema = z.object({
 });
 export type RightsBlock = z.infer<typeof RightsBlockSchema>;
 
-export const PhaseBlockSchema = z.object({
-  type: z.literal('phase'),
-  id: BlockIdSchema,
-  label: z.string().max(LIMITS.labelMax).optional(),
-  first: FirstSourceSchema,
-  steps: z.array(StepSchema).max(LIMITS.maxStepsPerPhase),
-  /** Per-action timer for this phase in seconds; overrides `timer.defaultSec`. null = no timer. */
-  timerSec: z.number().int().min(LIMITS.timerMinSec).max(LIMITS.timerMaxSec).nullable().optional(),
+/**
+ * Runs a phase's steps `times` times in total. The phase's First is decided once, before the first
+ * run. With `swap`, the First and Second roles of the steps trade places on every other run.
+ */
+export const RepeatSchema = z.object({
+  times: z.number().int().min(1).max(LIMITS.maxRepeat),
+  swap: z.boolean(),
 });
+export type Repeat = z.infer<typeof RepeatSchema>;
+
+export const PhaseBlockSchema = z
+  .object({
+    type: z.literal('phase'),
+    id: BlockIdSchema,
+    label: z.string().max(LIMITS.labelMax).optional(),
+    first: FirstSourceSchema,
+    /** The steps of one run. Use phaseSteps / stepAt / stepCount for what the draft runs. */
+    steps: z.array(StepSchema).max(LIMITS.maxStepsPerPhase),
+    /** Absent = the steps run once. */
+    repeat: RepeatSchema.optional(),
+    /** Per-action timer for this phase in seconds; overrides `timer.defaultSec`. null = no timer. */
+    timerSec: z.number().int().min(LIMITS.timerMinSec).max(LIMITS.timerMaxSec).nullable().optional(),
+  })
+  .refine((p) => stepCount(p) <= LIMITS.maxStepsPerPhase, {
+    path: ['repeat'],
+    message: `at most ${LIMITS.maxStepsPerPhase} steps per phase, counting repeats`,
+  });
 export type PhaseBlock = z.infer<typeof PhaseBlockSchema>;
+
+type Repeated = { steps: readonly Step[]; repeat?: Repeat | undefined };
+
+/** Steps the draft runs in this phase, counting repeats. */
+export const stepCount = (p: Repeated): number => p.steps.length * (p.repeat?.times ?? 1);
+
+/** Where a run step (an index into phaseSteps) comes from: its index in `steps` and its run, both from 0. */
+export const stepSource = (p: Repeated, index: number): { step: number; run: number } => ({
+  step: index % p.steps.length,
+  run: Math.floor(index / p.steps.length),
+});
+
+/** The run step at `index` (below stepCount), with its roles swapped if its run calls for it. */
+export function stepAt(p: Repeated, index: number): Step {
+  const { step, run } = stepSource(p, index);
+  const s = p.steps[step]!;
+  if (!p.repeat?.swap || run % 2 === 0 || (s.type !== 'ban' && s.type !== 'pick')) return s;
+  return { ...s, actor: s.actor === 'first' ? 'second' : 'first' };
+}
+
+/** The steps the draft runs, repeats written out. `stepIndex` in draft state, plans and previews indexes this list. */
+export const phaseSteps = (p: Repeated): Step[] => Array.from({ length: stepCount(p) }, (_, i) => stepAt(p, i));
 
 export const BlockSchema = z.discriminatedUnion('type', [RightsBlockSchema, PhaseBlockSchema]);
 export type Block = z.infer<typeof BlockSchema>;
