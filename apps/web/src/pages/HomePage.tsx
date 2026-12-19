@@ -18,7 +18,6 @@ import {
   downloadText,
   fileSlug,
 } from '../components/ui';
-import { savedDays } from '../editor/SaveDialog';
 import { SavedBadge } from '../editor/SavedBadge';
 import { NEW_ROOM_DRAFT_KEY, clearDraft, detectSimple, loadDraft, safeValidate } from '../editor/model';
 import {
@@ -152,25 +151,20 @@ export function HomePage() {
     );
 
   return (
-    <PageShell>
+    <PageShell home>
       {arrival && (
-        <Notice tone="ok">
+        <Notice tone="ok" className="mb-4">
           <span role="status">{arrival}</span>
         </Notice>
       )}
-      <section className="pt-4 pb-6 sm:pt-8 sm:pb-8">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('app.name')}</h1>
-        <p className="mt-2 max-w-2xl text-muted">{t('home.purpose')}</p>
-
-        <h2 className="mt-6 text-lg font-semibold">{t('home.tpl.startTitle')}</h2>
-        <p className="max-w-2xl text-sm text-muted">{t('home.tpl.builtinRules')}</p>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+      <section className="pb-6">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {BUILT_IN_ENTRIES.map((e) => (
             <li key={e.id} className="flex flex-col gap-3 rounded-lg border border-border-strong bg-surface p-4">
               <div className="flex-1">
-                <h3 id={`tpl-${e.id}`} className="text-lg font-bold">
+                <h2 id={`tpl-${e.id}`} className="text-lg font-bold">
                   {e.name}
-                </h3>
+                </h2>
                 <p className="mt-1 text-sm text-muted">{t(BUILT_IN_TEXT[e.id]!)}</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -191,13 +185,9 @@ export function HomePage() {
         </ul>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted">{t('home.blankIntro')}</span>
-          <Link
-            to="/new"
-            className={buttonClass()}
-          >
-            <IconPlus />
-            {hasDraft ? t('home.continue') : t('home.newRoom')}
+          <Link to="/new" className={buttonClass()}>
+            {!hasDraft && <IconPlus />}
+            {hasDraft ? t('home.continue') : t('home.customRoom')}
           </Link>
           {hasDraft && (
             <Button
@@ -213,15 +203,16 @@ export function HomePage() {
         </div>
       </section>
 
-      <section aria-labelledby="saved-h" className="mt-2">
-        <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 id="saved-h" className="text-lg font-semibold">
-              {t('home.savedTitle')}
-            </h2>
-            <p className="max-w-2xl text-xs text-muted">{t('home.savedDesc')}</p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+      <section aria-labelledby="saved-h" className="border-t border-border pt-5">
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <h2 id="saved-h" className="text-lg font-semibold">
+            {t('home.savedTitle')}
+          </h2>
+          <Link to="/template/new" className={buttonClass('secondary', 'md', 'ml-auto')}>
+            <IconPlus />
+            {t('home.tpl.new')}
+          </Link>
+          <div className="flex flex-wrap justify-end gap-1.5 max-sm:w-full">
             <Button onClick={() => setOpenLink(true)}>
               <IconLink />
               {t('saved.openLink')}
@@ -238,97 +229,70 @@ export function HomePage() {
           </Notice>
         )}
 
-        <div className="mt-4 mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-muted">{t('home.templates')}</h3>
-          <Link to="/template/new" className={ROW_LINK}>
-            <IconPlus className="size-3.5" />
-            {t('home.tpl.new')}
-          </Link>
-        </div>
-        {templates.length === 0 ? (
-          <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted">{t('home.tpl.none')}</p>
-        ) : (
-          <ul className="grid gap-1.5">
-            {templates.map((e) => (
-              <SavedRow
-                key={e.id}
-                entry={e}
-                summary={templateSummary(e.template)}
-                date={date}
-                actions={(nameId) => (
-                  <>
-                    <Button size="sm" variant="primary" aria-describedby={nameId} onClick={() => start(e)}>
-                      {t('home.new.create')}
-                    </Button>
-                    {e.server?.access === 'copy' ? (
-                      <Link to={forkPath(e.id)} aria-describedby={nameId} title={t('home.tpl.forkHint')} className={ROW_LINK}>
-                        {t('home.tpl.fork')}
-                      </Link>
-                    ) : (
-                      <Link to={editPath(e.id)} aria-describedby={nameId} className={ROW_LINK}>
-                        {t('home.tpl.edit')}
-                      </Link>
-                    )}
-                  </>
-                )}
-                onExport={() => downloadText(`${fileSlug(e.name, 'template')}.template.json`, templateFileJson(e.template))}
-                onRemove={() => setConfirm({ kind: 'template', id: e.id, name: e.name, server: e.server?.id })}
-              />
-            ))}
-          </ul>
-        )}
+        <SavedGroup title={t('home.templates')}>
+          {templates.map((e) => (
+            <SavedRow
+              key={e.id}
+              entry={e}
+              summary={templateSummary(e.template)}
+              date={date}
+              actions={(nameId) => (
+                <>
+                  <Button size="sm" variant="primary" aria-describedby={nameId} onClick={() => start(e)}>
+                    {t('home.new.create')}
+                  </Button>
+                  {e.server?.access === 'copy' ? (
+                    <Link to={forkPath(e.id)} aria-describedby={nameId} title={t('home.tpl.forkHint')} className={ROW_LINK}>
+                      {t('home.tpl.fork')}
+                    </Link>
+                  ) : (
+                    <Link to={editPath(e.id)} aria-describedby={nameId} className={ROW_LINK}>
+                      {t('home.tpl.edit')}
+                    </Link>
+                  )}
+                </>
+              )}
+              onExport={() => downloadText(`${fileSlug(e.name, 'template')}.template.json`, templateFileJson(e.template))}
+              onRemove={() => setConfirm({ kind: 'template', id: e.id, name: e.name, server: e.server?.id })}
+            />
+          ))}
+        </SavedGroup>
 
-        <h3 className="mt-5 mb-1.5 text-sm font-semibold text-muted">{t('home.rulesets')}</h3>
-        {rulesets.length === 0 ? (
-          <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted">{t('home.noRulesets')}</p>
-        ) : (
-          <ul className="grid gap-1.5">
-            {rulesets.map((r) => (
-              <SavedRow
-                key={r.id}
-                entry={r}
-                summary={summary(r.ruleset)}
-                date={date}
-                actions={() => (
-                  <Link to={`/new?ruleset=${encodeURIComponent(r.id)}`} className={ROW_LINK}>
-                    {t('home.openInEditor')}
-                  </Link>
-                )}
-                onExport={() => downloadText(`${fileSlug(r.name, 'ruleset')}.ruleset.json`, rulesetFileJson(r.ruleset))}
-                onRemove={() => setConfirm({ kind: 'ruleset', id: r.id, name: r.name, server: r.server?.id })}
-              />
-            ))}
-          </ul>
-        )}
+        <SavedGroup title={t('home.rulesets')}>
+          {rulesets.map((r) => (
+            <SavedRow
+              key={r.id}
+              entry={r}
+              summary={summary(r.ruleset)}
+              date={date}
+              actions={() => (
+                <Link to={`/new?ruleset=${encodeURIComponent(r.id)}`} className={ROW_LINK}>
+                  {t('home.openInEditor')}
+                </Link>
+              )}
+              onExport={() => downloadText(`${fileSlug(r.name, 'ruleset')}.ruleset.json`, rulesetFileJson(r.ruleset))}
+              onRemove={() => setConfirm({ kind: 'ruleset', id: r.id, name: r.name, server: r.server?.id })}
+            />
+          ))}
+        </SavedGroup>
 
-        <h3 className="mt-5 mb-1.5 text-sm font-semibold text-muted">{t('home.pools')}</h3>
-        {pools.length === 0 ? (
-          <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted">{t('home.noPools')}</p>
-        ) : (
-          <ul className="grid gap-1.5">
-            {pools.map((p) => (
-              <SavedRow
-                key={p.id}
-                entry={p}
-                summary={t('home.poolSummary', { n: p.pool.killers.length, maps: Object.keys(p.pool.killerMaps ?? {}).length })}
-                date={date}
-                actions={() => (
-                  <Link to={`/new?pool=${encodeURIComponent(p.id)}`} className={ROW_LINK}>
-                    {t('saved.usePool')}
-                  </Link>
-                )}
-                onExport={() => downloadText(`${fileSlug(p.name, 'killer-pool')}.pool.json`, poolFileJson(p.pool))}
-                onRemove={() => setConfirm({ kind: 'pool', id: p.id, name: p.name, server: p.server?.id })}
-              />
-            ))}
-          </ul>
-        )}
-        <p className="mt-3 text-xs text-faint">{t('home.localNote', { template: savedDays('template'), other: savedDays('ruleset') })}</p>
-        <ul className="mt-8 grid gap-2 text-sm text-muted sm:grid-cols-3">
-          <li className="rounded-md border border-border bg-surface p-3">{t('home.point1')}</li>
-          <li className="rounded-md border border-border bg-surface p-3">{t('home.point2')}</li>
-          <li className="rounded-md border border-border bg-surface p-3">{t('home.point3')}</li>
-        </ul>
+        <SavedGroup title={t('home.pools')}>
+          {pools.map((p) => (
+            <SavedRow
+              key={p.id}
+              entry={p}
+              summary={t('home.poolSummary', { n: p.pool.killers.length, maps: Object.keys(p.pool.killerMaps ?? {}).length })}
+              date={date}
+              actions={() => (
+                <Link to={`/new?pool=${encodeURIComponent(p.id)}`} className={ROW_LINK}>
+                  {t('saved.usePool')}
+                </Link>
+              )}
+              onExport={() => downloadText(`${fileSlug(p.name, 'killer-pool')}.pool.json`, poolFileJson(p.pool))}
+              onRemove={() => setConfirm({ kind: 'pool', id: p.id, name: p.name, server: p.server?.id })}
+            />
+          ))}
+        </SavedGroup>
       </section>
 
       <Dialog
@@ -361,6 +325,16 @@ export function HomePage() {
       <OpenLinkDialog open={openLink} onClose={() => setOpenLink(false)} />
       {dialog}
     </PageShell>
+  );
+}
+
+function SavedGroup({ title, children }: { title: string; children: ReactNode[] }) {
+  if (!children.length) return null;
+  return (
+    <>
+      <h3 className="mt-5 mb-1.5 text-sm font-semibold text-muted">{title}</h3>
+      <ul className="grid gap-1.5">{children}</ul>
+    </>
   );
 }
 
@@ -406,7 +380,7 @@ function SavedRow({
             className={ROW_LINK}
           >
             <IconExternal className="size-3.5" />
-            {t(server!.access === 'manage' ? 'saved.manageLinks' : 'saved.viewLink')}
+            {t(server!.access === 'manage' ? 'saved.manageLinks' : 'saved.openLink')}
           </Link>
         )}
         <Button size="sm" onClick={onExport}>
