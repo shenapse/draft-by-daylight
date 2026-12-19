@@ -259,9 +259,10 @@ function SavedPoolsBar({
         onText={(text, file) => {
           const r = parseImport(text);
           if (r.kind === 'pool') onLoad(r.pool, r.pool.name || file);
-          else if (r.kind === 'ruleset')
-            onLoad({ kind: 'killerPool', schemaVersion: 1, name: r.ruleset.name, killers: r.ruleset.pool, killerMaps: r.ruleset.killerMaps }, r.ruleset.name || file);
-          else onNotice({ tone: 'error', text: t(r.reason === 'json' ? 'editor.import.notJson' : 'editor.import.badFormat') });
+          else if (r.kind === 'ruleset' || r.kind === 'template') {
+            const { name, pool, killerMaps } = r.kind === 'ruleset' ? r.ruleset : r.template.ruleset;
+            onLoad({ kind: 'killerPool', schemaVersion: 1, name, killers: pool, killerMaps }, name || file);
+          } else onNotice({ tone: 'error', text: t(r.reason === 'json' ? 'editor.import.notJson' : 'editor.import.badFormat') });
         }}
       >
         <IconUpload />

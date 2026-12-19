@@ -520,12 +520,15 @@ export function Dialog({
   title,
   children,
   footer,
+  locked,
 }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Escape does not close it (while something that cannot be cancelled is under way). */
+  locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -540,11 +543,16 @@ export function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       // Only this dialog's own events: React propagates `close`/`cancel` from nested dialogs.
-      onClose={(e) => e.target === e.currentTarget && onClose()}
+      onClose={(e) => {
+        if (e.target !== e.currentTarget) return;
+        // Browsers let a second Escape close the dialog whatever `cancel` says: open it again.
+        if (locked && open) e.currentTarget.showModal();
+        else onClose();
+      }}
       onCancel={(e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        if (!locked) onClose();
       }}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border-strong bg-surface p-0 text-fg backdrop:bg-black/60"
     >
