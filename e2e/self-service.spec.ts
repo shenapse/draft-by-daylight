@@ -237,13 +237,17 @@ test('self-service room: editor → captains → draft → undo → finalize →
       expect(csvText).not.toContain(name);
     }
 
-    // ---- the result draws as a PNG in both modes: 16:9 or taller, the log version taller still
+    // ---- the result draws as a PNG in both modes, each only when asked: 16:9 or taller, the log version taller still
     await r.getByRole('button', { name: L('en', 'result.image.button') }).click();
     const dialog = r.getByRole('dialog', { name: L('en', 'result.image.title') });
     const heights: number[] = [];
     for (const mode of ['result.image.summary', 'result.image.detailed'] as const) {
       await dialog.getByText(L('en', mode), { exact: true }).click();
-      await expect(dialog.getByRole('img', { name: L('en', 'result.image.alt') })).toBeVisible();
+      const preview = dialog.getByRole('img', { name: L('en', 'result.image.alt') });
+      await expect(dialog.getByText(L('en', 'result.image.empty'))).toBeVisible();
+      await expect(preview).toHaveCount(0);
+      await dialog.getByRole('button', { name: L('en', 'result.image.create') }).click();
+      await expect(preview).toBeVisible();
       const pngDownload = r.waitForEvent('download');
       await dialog.getByRole('button', { name: L('en', 'result.image.download') }).click();
       const png = await pngDownload;

@@ -37,7 +37,7 @@ export function TopBar() {
           </span>
         </span>
         {m.actorTeam && m.actorTeam === m.myTeam && (
-          <span className="animate-pulse rounded bg-fg px-1.5 py-0.5 text-xs font-bold text-bg">{t('room.yourTurn')}</span>
+          <span className="animate-pulse rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-white">{t('room.yourTurn')}</span>
         )}
         {!m.isCaptain && m.myTeam && acting.includes(m.myTeam) && !m.isStaff && (
           <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs">{t('room.yourTeamsTurn')}</span>

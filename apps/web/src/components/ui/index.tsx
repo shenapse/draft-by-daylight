@@ -13,6 +13,9 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 
+import { buttonClass, type ButtonSize, type ButtonVariant } from './button';
+
+export * from './button';
 export * from './icons';
 export * from './Portrait';
 
@@ -22,21 +25,6 @@ const width = (className?: string) => (/(^|\s)w-/.test(className ?? '') ? false 
 export { cx };
 
 // ----------------------------------------------------------------------------- Button
-
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
-export type ButtonSize = 'sm' | 'md' | 'lg';
-
-const VARIANT: Record<ButtonVariant, string> = {
-  primary: 'bg-fg text-bg hover:bg-white disabled:bg-surface-3 disabled:text-faint',
-  secondary: 'border border-border-strong bg-surface-2 text-fg hover:bg-surface-3 disabled:text-faint disabled:hover:bg-surface-2',
-  ghost: 'text-muted hover:bg-surface-2 hover:text-fg disabled:text-faint disabled:hover:bg-transparent',
-  danger: 'border border-ban/60 text-ban hover:bg-ban/10 disabled:opacity-50',
-};
-const SIZE: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2 text-xs gap-1',
-  md: 'h-9 px-3 text-sm gap-1.5',
-  lg: 'h-11 px-5 text-base gap-2',
-};
 
 export function Button({
   variant = 'secondary',
@@ -48,12 +36,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed',
-        VARIANT[variant],
-        SIZE[size],
-        className,
-      )}
+      className={buttonClass(variant, size, className)}
       {...rest}
     />
   );
@@ -292,7 +275,7 @@ export function RadioCards<T extends string>({
                 checked={on}
                 disabled={o.disabled}
                 onChange={() => onChange(o.value)}
-                className="mt-0.5 accent-fg"
+                className="mt-0.5 accent-accent"
               />
               <span className="min-w-0">
                 <span className="block text-sm font-medium">{o.label}</span>
@@ -319,7 +302,7 @@ export function Checkbox({
 }) {
   return (
     <label className="inline-flex cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-fg" />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-accent" />
       {label}
     </label>
   );

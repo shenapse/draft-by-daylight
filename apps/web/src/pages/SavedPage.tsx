@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { localIsoDate, localName, savedName, sortByLocalName, templateRoomTitle, type SavedContent, type SavedDoc, type SavedKind } from '@pb/core';
-import { Button, CopyField, Dialog, IconDownload, IconTrash, Notice, Portrait, downloadText, fileSlug } from '../components/ui';
+import { Button, buttonClass, CopyField, Dialog, IconDownload, IconTrash, Notice, Portrait, downloadText, fileSlug } from '../components/ui';
 import { detectSimple, safePreview } from '../editor/model';
 import { RoomSummary } from '../editor/RoomSummary';
 import { savedDays } from '../editor/SaveDialog';
@@ -21,8 +21,8 @@ const KIND: Record<SavedKind, { label: MessageKey; thing: MessageKey }> = {
   pool: { label: 'saved.kind.pool', thing: 'saved.thing.pool' },
   template: { label: 'saved.kind.template', thing: 'saved.thing.template' },
 };
-const PRIMARY_LINK = 'inline-flex h-11 items-center gap-2 rounded-md bg-fg px-5 font-medium text-bg hover:bg-white';
-const SECONDARY_LINK = 'inline-flex h-11 items-center gap-2 rounded-md border border-border-strong bg-surface-2 px-5 font-medium hover:bg-surface-3';
+const PRIMARY_LINK = buttonClass('primary', 'lg');
+const SECONDARY_LINK = buttonClass('secondary', 'lg');
 
 type Load = { s: 'loading' } | { s: 'error'; code: string } | { s: 'ok'; doc: SavedDoc; entry: SavedEntry | null } | { s: 'deleted'; name: string };
 
@@ -234,7 +234,7 @@ export function SavedPage() {
               <Button disabled={busy} onClick={() => setConfirm('relink')}>
                 {t('saved.relink')}
               </Button>
-              <Button variant="danger" disabled={busy} onClick={() => setConfirm('delete')}>
+              <Button variant="dangerSoft" disabled={busy} onClick={() => setConfirm('delete')}>
                 <IconTrash />
                 {t('saved.deleteServer')}
               </Button>

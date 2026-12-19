@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { sideNamesOf, type CreateRoomResponse, type RoomConfig } from '@pb/core';
-import { Button, CopyField, IconExternal, Notice } from '../components/ui';
+import { Button, buttonClass, CopyField, IconExternal, Notice } from '../components/ui';
 import { useI18n } from '../i18n';
 import { shownTeamNames } from '../lib/sideNames';
 
@@ -13,9 +13,8 @@ export interface Created {
   notice?: string;
 }
 
-const LINK = 'inline-flex h-11 items-center gap-2 rounded-md px-5 font-medium';
-const PRIMARY = `${LINK} bg-fg text-bg hover:bg-white`;
-const SECONDARY = `${LINK} border border-border-strong bg-surface-2 hover:bg-surface-3`;
+const PRIMARY = buttonClass('primary', 'lg');
+const SECONDARY = buttonClass('secondary', 'lg');
 
 export function CreatedView({ created, onAnother }: { created: Created; onAnother: () => void }) {
   const { t } = useI18n();

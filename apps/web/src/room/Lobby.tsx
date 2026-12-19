@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ROOM_LIMITS, sideNamesOf, teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
+import { otherTeam, ROOM_LIMITS, sideNamesOf, teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
 import { RoomEditor } from '../editor/RoomEditor';
 import { translateError, useI18n } from '../i18n';
 import { sidePlaceholder } from '../lib/sideNames';
@@ -127,18 +127,24 @@ function MyStatus() {
   const team = view.teams[teamIdx(m.myTeam)];
   // Alone on their side: no captain to speak of.
   const solo = m.playerSides && m.isCaptain;
+  // The one thing the room waits for from this viewer: light up the button until it is pressed.
+  const mustReady = m.isCaptain && !team.ready;
+  const otherReady = view.teams[teamIdx(otherTeam(m.myTeam))].ready;
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-3">
+    <section
+      className={`flex flex-wrap items-center gap-3 rounded-lg border bg-surface p-3 ${mustReady ? 'border-accent-hover' : 'border-border'}`}
+    >
       <span className="text-sm">
-        {solo ? sideText(m.d, 'room.lobby.youAreIn') : t('room.lobby.youAreIn')} <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" />
+        {solo ? sideText(m.d, 'room.lobby.youAreIn') : t('room.lobby.youAreIn')} <TeamName slot={m.myTeam} names={m.teamNames} className="ml-1 align-middle" />
       </span>
       {m.isCaptain ? (
         <>
           {!solo && <span className="text-sm text-muted">{t('room.lobby.youAreCaptain')}</span>}
+          {mustReady && otherReady && <span className="text-sm font-semibold">{sideText(m.d, 'room.lobby.otherReady')}</span>}
           <Button
             size="lg"
             variant={team.ready ? 'secondary' : 'primary'}
-            className="ml-auto max-sm:w-full"
+            className={`ml-auto max-sm:w-full ${team.ready ? 'bg-pick/20! text-pick-text!' : busy ? '' : 'pb-ready-glow'}`}
             busy={busy}
             aria-pressed={team.ready}
             onClick={() => run({ type: 'setReady', ready: !team.ready })}

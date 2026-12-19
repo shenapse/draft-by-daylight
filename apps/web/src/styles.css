@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
 
 /* Dark only. Neutral surfaces; two team colors; separate ban/pick accents.
    Status must never rely on color alone: always pair with text or an icon. */
@@ -7,6 +8,7 @@
   --color-surface: #171a21;
   --color-surface-2: #1f232c;
   --color-surface-3: #282d38;
+  --color-surface-4: #343a48;
   --color-border: rgb(255 255 255 / 0.12);
   --color-border-strong: rgb(255 255 255 / 0.24);
   --color-fg: #e8eaee;
@@ -18,18 +20,35 @@
   --color-team2: #ff8a3d;
   --color-team2-soft: rgb(255 138 61 / 0.16);
 
+  /* Main buttons. White text on both shades stays above 4.5:1. */
+  --color-accent: #6d4aff;
+  --color-accent-hover: #7555ff;
+
   --color-ban: #e5484d;
+  /* Under white text. */
+  --color-ban-strong: #c9353b;
+  --color-ban-hover: #d13e44;
   --color-pick: #30a46c;
+  --color-pick-text: #6fdca6;
   --color-warn: #f5d90a;
   --color-focus: #a78bfa;
 
   --font-sans:
-    'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', 'Meiryo', ui-sans-serif,
-    system-ui, sans-serif;
+    'Plus Jakarta Sans Variable', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',
+    'Yu Gothic', 'Meiryo', ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
   color-scheme: dark;
+}
+
+/* The font's own spaces are narrow at small sizes. Form controls do not inherit this by themselves. */
+body,
+button,
+input,
+select,
+textarea {
+  word-spacing: 0.08em;
 }
 
 :focus-visible {
@@ -48,6 +67,30 @@
   /* Content revealed after an animation shows at once. */
   .pb-after-anim {
     animation-delay: 0s !important;
+  }
+}
+
+/* The ready button while the team still has to press it (room/Lobby.tsx). Without motion it keeps
+   the steady glow. */
+.pb-ready-glow {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 0 18px rgb(139 108 255 / 0.45);
+  animation: pb-ready-glow 1.8s ease-in-out infinite;
+}
+@keyframes pb-ready-glow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 0 0 0 rgb(139 108 255 / 0),
+      0 0 14px rgb(139 108 255 / 0.35);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 0 0 4px rgb(139 108 255 / 0.28),
+      0 0 38px rgb(139 108 255 / 0.9);
   }
 }
 
