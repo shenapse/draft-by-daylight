@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useT } from '../i18n';
 import { AbandonBanner, ActionBar, UndoBanner } from './ActionBar';
 import { useRoomModel } from './context';
+import { sideText } from './describe';
 import { RoomHeader } from './Header';
 import { KillerPool } from './Pool';
 import { SequenceStrip } from './Sequence';
@@ -55,7 +56,7 @@ export function DraftScreen() {
       <RoomHeader />
       <StaffBar />
       {m.isOrganizer && (
-        <p className="border-b border-border bg-surface px-3 py-1 text-xs text-muted">{t('room.organizerReadOnly')}</p>
+        <p className="border-b border-border bg-surface px-3 py-1 text-xs text-muted">{sideText(m.d, 'room.organizerReadOnly')}</p>
       )}
       <TopBar />
       <SequenceStrip />
@@ -67,7 +68,7 @@ export function DraftScreen() {
             <UndoBanner />
             {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && 'team' in p && p.team !== m.actingFor && (
               <p className="text-xs text-muted">
-                {t('room.staff.actForIdle')} <TeamName slot={m.actingFor} names={m.teamNames} />
+                {sideText(m.d, 'room.staff.actForIdle')} <TeamName slot={m.actingFor} names={m.teamNames} />
               </p>
             )}
             <KillerPool selectable={canSelect} selected={selected} onSelect={onSelect} teammateChoice={teammateChoice} />

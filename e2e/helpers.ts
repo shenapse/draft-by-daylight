@@ -153,7 +153,9 @@ export async function claimCaptain(p: Person): Promise<void> {
 }
 
 export async function setReady(p: Person): Promise<void> {
-  await p.page.getByRole('button', { name: L(p.lang, 'room.lobby.readyOff'), exact: true }).click();
+  // Rooms whose sides are single players have their own wording.
+  const ready = (k: Key) => p.page.getByRole('button', { name: L(p.lang, k), exact: true });
+  await ready('room.lobby.readyOff').or(ready('room.lobby.readyOff.player')).click();
   // Either the toggle shows ready, or (second team ready with auto start) the draft began.
   await expect(
     p.page.getByRole('button', { name: `✓ ${L(p.lang, 'room.lobby.readyOn')}` }).or(p.page.locator('[data-testid="room-screen"][data-status="drafting"]')),

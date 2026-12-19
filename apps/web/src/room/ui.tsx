@@ -312,12 +312,12 @@ export function CopyButton({ text, label, size = 'sm' }: { text: string; label?:
   );
 }
 
-/** Connection dot with a text alternative. */
-export function OnlineDot({ online, label }: { online: boolean; label: string }) {
+/** Connection dot with a text alternative (left out where the state is written next to it). */
+export function OnlineDot({ online, label }: { online: boolean; label?: string }) {
   return (
     <span className="inline-flex shrink-0 items-center" title={label}>
       <span aria-hidden className={`size-2 rounded-full ${online ? 'bg-pick' : 'border border-faint bg-transparent'}`} />
-      <span className="sr-only">{label}</span>
+      {label && <span className="sr-only">{label}</span>}
     </span>
   );
 }

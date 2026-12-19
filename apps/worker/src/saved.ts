@@ -1,4 +1,4 @@
-// Server-saved rulesets and killer pools (D1), reached through secret links.
+// Server-saved rulesets, killer pools and room templates (D1), reached through secret links.
 //
 //   POST   /api/saved                  create (Turnstile) → id, management and copy links
 //   GET    /api/saved/:id              open with either secret (counts as a use)
@@ -6,18 +6,22 @@
 //   DELETE /api/saved/:id              delete (management secret)
 //   POST   /api/saved/:id/copy-link    replace the copy link; the old one stops working (management secret)
 //
-// A saved configuration lives 7 days since its last use. A room only ever gets a copy of it.
+// Rulesets and killer pools live 7 days since their last use, room templates 30 days. A room only ever
+// gets a copy.
 import { Hono } from 'hono';
 import {
   CreateSavedRequestSchema,
   ID_RE,
-  LIFETIME_MS,
   UpdateSavedRequestSchema,
+  hasErrors,
+  savedLifetimeMs,
   savedName,
+  validateRuleset,
   type CreateSavedResponse,
   type SavedAccess,
   type SavedContent,
   type SavedDoc,
+  type SavedKind,
   type SavedLinks,
 } from '@pb/core';
 import { digestEqual, hmacHex, linkToken, newId, newToken, sha256Hex } from './auth';
@@ -32,6 +36,7 @@ import {
   updateSavedContent,
   type SavedRow,
 } from './db';
+import { FULL_ROSTER } from './draftRoom';
 import { clock, err, jsonBody, rateLimited, type C } from './http';
 import { allow, clientIp, rateLimiters } from './rateLimit';
 import { verifyTurnstile } from './turnstile';
@@ -47,13 +52,28 @@ const links = (origin: string, id: string, manageToken: string, copyToken: strin
   copy: linkFor(origin, id, copyToken),
 });
 
-const expiresAt = (lastUsedAt: number) => lastUsedAt + LIFETIME_MS.savedConfig;
+const expiresAt = (kind: SavedKind, lastUsedAt: number) => lastUsedAt + savedLifetimeMs(kind);
 
 /** Names come from the content; trim them the way the room editor does. */
 function normalize(content: SavedContent): SavedContent {
-  return content.kind === 'ruleset'
-    ? { ...content, ruleset: { ...content.ruleset, name: content.ruleset.name.trim() } }
-    : { ...content, pool: { ...content.pool, name: content.pool.name.trim() } };
+  switch (content.kind) {
+    case 'ruleset':
+      return { ...content, ruleset: { ...content.ruleset, name: content.ruleset.name.trim() } };
+    case 'pool':
+      return { ...content, pool: { ...content.pool, name: content.pool.name.trim() } };
+    case 'template':
+      return content; // the schema already trims the template's name
+  }
+}
+
+/**
+ * A template creates a room in one click, so its rules must be ready to play: refused otherwise. A
+ * ruleset may be saved unfinished; it is validated when a room is created from it.
+ */
+function refuseInvalidTemplate(c: C, content: SavedContent): Response | null {
+  if (content.kind !== 'template') return null;
+  const issues = validateRuleset(content.template.ruleset, FULL_ROSTER);
+  return hasErrors(issues) ? err(c, 'invalid_ruleset', 400, { issues }) : null;
 }
 
 type Authed = { row: SavedRow; access: SavedAccess; token: string } | { res: Response };
@@ -70,7 +90,7 @@ async function authorize(c: C): Promise<Authed> {
   const access: SavedAccess | null = digestEqual(hash, row.manageHash) ? 'manage' : digestEqual(hash, row.copyHash) ? 'copy' : null;
   if (!access) return { res: err(c, 'unauthorized', 401) };
   // The hourly cron deletes it soon; until then it is already gone for its holders.
-  if (expiresAt(row.lastUsedAt) <= clock.now()) return { res: err(c, 'expired', 410) };
+  if (expiresAt(row.kind, row.lastUsedAt) <= clock.now()) return { res: err(c, 'expired', 410) };
   return { row, access, token };
 }
 
@@ -82,7 +102,7 @@ function docOf(c: C, row: SavedRow, access: SavedAccess, token: string): SavedDo
     content: row.content,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    expiresAt: expiresAt(row.lastUsedAt),
+    expiresAt: expiresAt(row.kind, row.lastUsedAt),
     links: access === 'manage' ? links(origin, row.id, token, row.copyToken) : null,
   };
 }
@@ -104,11 +124,13 @@ savedApi.post('/', async (c) => {
   }
   const ipHash = await hmacHex(c.env.IP_HASH_SALT, ip);
   if (await isCreatorBlocked(c.env.DB, ipHash, now)) return err(c, 'creation_blocked', 403);
+  // Before Turnstile, so a mistake in the rules does not burn the (single-use) token.
+  const refused = refuseInvalidTemplate(c, p.data.content);
+  if (refused) return refused;
   if (!(await verifyTurnstile(c.env, p.data.turnstileToken, c.req.header('CF-Connecting-IP') ?? null))) {
     return err(c, 'turnstile_failed', 403);
   }
 
-  // A saved ruleset may be unfinished: it is validated when a room is created from it.
   const content = normalize(p.data.content);
   const id = newId();
   const manageToken = newToken();
@@ -128,7 +150,7 @@ savedApi.post('/', async (c) => {
   });
   await countUsage(c.env.DB, 'saved', now);
   const origin = new URL(c.req.url).origin;
-  return c.json({ id, links: links(origin, id, manageToken, copyToken), expiresAt: expiresAt(now) } satisfies CreateSavedResponse, 201);
+  return c.json({ id, links: links(origin, id, manageToken, copyToken), expiresAt: expiresAt(content.kind, now) } satisfies CreateSavedResponse, 201);
 });
 
 savedApi.get('/:id', async (c) => {
@@ -152,6 +174,8 @@ savedApi.put('/:id', async (c) => {
   if ('res' in body) return body.res;
   const p = UpdateSavedRequestSchema.safeParse(body.value);
   if (!p.success || p.data.content.kind !== a.row.kind) return err(c, 'bad_request', 400);
+  const refused = refuseInvalidTemplate(c, p.data.content);
+  if (refused) return refused;
   const content = normalize(p.data.content);
   const now = clock.now();
   await updateSavedContent(c.env.DB, a.row.id, content, savedName(content), now);

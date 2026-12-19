@@ -1,12 +1,16 @@
-// Saved rulesets and killer pools in this browser's list (localStorage), plus JSON import/export.
+// Saved room templates, rulesets and killer pools in this browser's list (localStorage), plus JSON
+// import/export.
 // An entry is either saved only here, or a server-saved item (reached through a secret link) whose
-// link and last-known content are kept here. A room always gets a copy of the ruleset, so changing a
-// saved one never affects existing rooms.
+// link and last-known content are kept here. A room always gets a copy of the rules, so changing a
+// saved item never affects existing rooms.
 import {
+  BUILT_IN_TEMPLATES,
   KillerPoolSchema,
+  RoomTemplateSchema,
   RulesetFileSchema,
   RulesetSchema,
   type KillerPool,
+  type RoomTemplate,
   type Ruleset,
   type RulesetFile,
   type SavedAccess,
@@ -16,6 +20,7 @@ import type { SeqMode, SimpleSettings } from './model';
 
 const RULESETS_KEY = 'pb.savedRulesets';
 const POOLS_KEY = 'pb.savedPools';
+const TEMPLATES_KEY = 'pb.savedTemplates';
 
 /** A server-saved item: its id, the secret this browser holds and what that secret allows. */
 export interface ServerLink {
@@ -43,6 +48,18 @@ export interface SavedPool {
   pool: KillerPool;
   server?: ServerLink;
 }
+
+export interface SavedTemplate {
+  id: string;
+  /** Always the same as `template.name`. */
+  name: string;
+  savedAt: number;
+  template: RoomTemplate;
+  editor?: SavedRuleset['editor'];
+  server?: ServerLink;
+}
+
+export type SavedEntry = SavedRuleset | SavedPool | SavedTemplate;
 
 export const serverLinkUrl = (l: ServerLink) => `${location.origin}/saved/${l.id}#t=${l.token}`;
 
@@ -77,6 +94,15 @@ const parseSavedPool: Parse<SavedPool> = (x) => {
   const p = KillerPoolSchema.safeParse(x.pool);
   const server = parseServerLink(x.server);
   return p.success ? { id: x.id, name: x.name, savedAt: x.savedAt, pool: p.data, ...(server ? { server } : {}) } : null;
+};
+
+const parseSavedTemplate: Parse<SavedTemplate> = (x) => {
+  if (!isObj(x) || typeof x.id !== 'string' || typeof x.savedAt !== 'number') return null;
+  const p = RoomTemplateSchema.safeParse(x.template);
+  if (!p.success) return null;
+  const editor = parseEditorHint(x.editor);
+  const server = parseServerLink(x.server);
+  return { id: x.id, name: p.data.name, savedAt: x.savedAt, template: p.data, ...(editor ? { editor } : {}), ...(server ? { server } : {}) };
 };
 
 function readList<T>(key: string, parse: Parse<T>): T[] {
@@ -157,6 +183,45 @@ export function deletePool(id: string): void {
   );
 }
 
+// ----------------------------------------------------------------------------- templates
+
+export const listTemplates = (): SavedTemplate[] => byNewest(readList(TEMPLATES_KEY, parseSavedTemplate));
+export const getTemplate = (id: string): SavedTemplate | undefined => listTemplates().find((x) => x.id === id);
+
+/** The built-in templates in the shape of saved entries (never stored, so they have no date). */
+export const BUILT_IN_ENTRIES: readonly SavedTemplate[] = BUILT_IN_TEMPLATES.map(({ id, template }) => ({ id, name: template.name, savedAt: 0, template }));
+
+/** A built-in or saved template by id. */
+export const findTemplate = (id: string): SavedTemplate | undefined => BUILT_IN_ENTRIES.find((x) => x.id === id) ?? getTemplate(id);
+
+/**
+ * Save under the template's name, replacing a template saved only here with the same name. `id`
+ * updates that entry instead (it may have been renamed). Returns the entry, or null if storage failed.
+ */
+export function saveTemplate(template: RoomTemplate, editor?: SavedTemplate['editor'], id?: string): SavedTemplate | null {
+  const list = listTemplates();
+  const sameName = list.find((x) => x.name === template.name && !x.server);
+  const updated = id ? list.find((x) => x.id === id && !x.server) : undefined;
+  const entry: SavedTemplate = {
+    id: updated?.id ?? sameName?.id ?? newId(),
+    name: template.name,
+    savedAt: Date.now(),
+    template: structuredClone(template),
+    ...(editor ? { editor } : {}),
+  };
+  return writeList(TEMPLATES_KEY, [entry, ...list.filter((x) => x.id !== entry.id && x.id !== sameName?.id)]) ? entry : null;
+}
+
+/** Whether another template saved only here has this name (`exceptId`: the one being updated). */
+export const templateNameExists = (name: string, exceptId?: string) => listTemplates().some((x) => x.name === name && !x.server && x.id !== exceptId);
+
+export function deleteTemplate(id: string): void {
+  writeList(
+    TEMPLATES_KEY,
+    listTemplates().filter((x) => x.id !== id),
+  );
+}
+
 // ----------------------------------------------------------------------------- server-saved items
 
 const serverEntryId = (serverId: string) => `s-${serverId}`;
@@ -165,10 +230,10 @@ const serverEntryId = (serverId: string) => `s-${serverId}`;
  * Keep a server-saved item (just opened, created or updated) in this browser's list, with the
  * secret used. A management secret already held is never replaced by a copy secret.
  */
-export function rememberServerDoc(doc: SavedDoc, token: string): SavedRuleset | SavedPool | null {
+export function rememberServerDoc(doc: SavedDoc, token: string): SavedEntry | null {
   const id = serverEntryId(doc.id);
   const c = doc.content;
-  const prev = c.kind === 'ruleset' ? getRuleset(id)?.server : getPool(id)?.server;
+  const prev = findServerEntry(doc.id)?.server;
   const keep = prev && prev.access === 'manage' && doc.access === 'copy';
   const server: ServerLink = keep ? { ...prev, expiresAt: doc.expiresAt } : { id: doc.id, token, access: doc.access, expiresAt: doc.expiresAt };
   if (c.kind === 'ruleset') {
@@ -176,15 +241,20 @@ export function rememberServerDoc(doc: SavedDoc, token: string): SavedRuleset | 
     const list = listRulesets();
     return writeList(RULESETS_KEY, [entry, ...list.filter((x) => x.id !== id)]) ? entry : null;
   }
+  if (c.kind === 'template') {
+    const entry: SavedTemplate = { id, name: c.template.name, savedAt: doc.updatedAt, template: c.template, ...(c.editor ? { editor: c.editor } : {}), server };
+    const list = listTemplates();
+    return writeList(TEMPLATES_KEY, [entry, ...list.filter((x) => x.id !== id)]) ? entry : null;
+  }
   const entry: SavedPool = { id, name: c.pool.name, savedAt: doc.updatedAt, pool: c.pool, server };
   const list = listPools();
   return writeList(POOLS_KEY, [entry, ...list.filter((x) => x.id !== id)]) ? entry : null;
 }
 
 /** The entry of a server-saved item in this browser's list, if any. */
-export function findServerEntry(serverId: string): SavedRuleset | SavedPool | undefined {
+export function findServerEntry(serverId: string): SavedEntry | undefined {
   const id = serverEntryId(serverId);
-  return getRuleset(id) ?? getPool(id);
+  return getRuleset(id) ?? getPool(id) ?? getTemplate(id);
 }
 
 /** Forget a server-saved item in this browser (or after it was deleted on the server). */
@@ -192,6 +262,7 @@ export function forgetServerItem(serverId: string): void {
   const id = serverEntryId(serverId);
   if (getRuleset(id)) deleteRuleset(id);
   if (getPool(id)) deletePool(id);
+  if (getTemplate(id)) deleteTemplate(id);
 }
 
 // ----------------------------------------------------------------------------- JSON files
@@ -205,12 +276,18 @@ export function poolFileJson(pool: KillerPool): string {
   return JSON.stringify(pool, null, 2);
 }
 
+/** A template file is the template itself. */
+export function templateFileJson(template: RoomTemplate): string {
+  return JSON.stringify(template, null, 2);
+}
+
 export type ImportResult =
   | { kind: 'ruleset'; ruleset: Ruleset }
   | { kind: 'pool'; pool: KillerPool }
+  | { kind: 'template'; template: RoomTemplate }
   | { kind: 'error'; reason: 'json' | 'format' };
 
-/** Parse an exported ruleset (envelope or bare) or killer pool file. */
+/** Parse an exported ruleset (envelope or bare), killer pool or room template file. */
 export function parseImport(text: string): ImportResult {
   let data: unknown;
   try {
@@ -222,6 +299,8 @@ export function parseImport(text: string): ImportResult {
   if (file.success) return { kind: 'ruleset', ruleset: file.data.ruleset };
   const pool = KillerPoolSchema.safeParse(data);
   if (pool.success) return { kind: 'pool', pool: pool.data };
+  const template = RoomTemplateSchema.safeParse(data);
+  if (template.success) return { kind: 'template', template: template.data };
   const bare = RulesetSchema.safeParse(data);
   if (bare.success) return { kind: 'ruleset', ruleset: bare.data };
   return { kind: 'error', reason: 'format' };
@@ -230,7 +309,7 @@ export function parseImport(text: string): ImportResult {
 /** Subscribe to changes of saved items (this tab and other tabs). */
 export function onSavedChange(cb: () => void): () => void {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === RULESETS_KEY || e.key === POOLS_KEY) cb();
+    if (e.key === RULESETS_KEY || e.key === POOLS_KEY || e.key === TEMPLATES_KEY) cb();
   };
   window.addEventListener('pb-saved-change', cb);
   window.addEventListener('storage', onStorage);

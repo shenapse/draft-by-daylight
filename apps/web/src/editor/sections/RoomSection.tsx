@@ -1,23 +1,38 @@
-import { ROOM_LIMITS, type RoomConfig } from '@pb/core';
-import { Field, IconLock, NumberInput, Notice, RadioCards, Section, Segmented, TextInput } from '../../components/ui';
+import { useRef } from 'react';
+import { ROOM_LIMITS, sideNamesOf, type RoomConfig, type SideNames } from '@pb/core';
+import { Checkbox, Field, IconLock, NumberInput, Notice, RadioCards, Section, Segmented, TextInput } from '../../components/ui';
 import { useT } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
-import { configIssues } from '../model';
+import { TitleExample } from '../TemplateSaveDialog';
 
 export function RoomSection() {
   const t = useT();
-  const { state, update, mode } = useEditor();
+  const { state, update, mode, roomIssues: issues } = useEditor();
   const c = state.config;
   const set = (patch: Partial<RoomConfig>) => update((s) => ({ ...s, config: { ...s.config, ...patch } }));
-  const issues = configIssues(c);
   const has = (f: string) => issues.some((i) => i.field === f);
   const required = t('editor.room.required');
   const limit = c.maxTeamMembers ?? null;
+  const names = sideNamesOf(c);
+  const byPlayer = names === 'player';
+  const appendDate = state.template?.appendDate ?? true;
+  // Naming sides after players fixes the team size at 1: the previous size comes back with another choice.
+  const sizeBefore = useRef<{ max: number | null } | null>(null);
+  const setNames = (v: SideNames) => {
+    if (v === 'player') {
+      sizeBefore.current = { max: limit };
+      set({ sideNames: v, maxTeamMembers: 1 });
+    } else set({ sideNames: v, ...(byPlayer && sizeBefore.current ? { maxTeamMembers: sizeBefore.current.max } : {}) });
+  };
 
   return (
     <Section id={sectionAnchor('room')} title={t('editor.sec.room')} description={t('editor.room.desc')}>
       <div className="grid gap-3">
-        <Field label={t('editor.room.roomTitle')} error={has('title') ? required : undefined}>
+        <Field
+          label={t(mode === 'template' ? 'editor.template.titleText' : 'editor.room.roomTitle')}
+          hint={mode === 'template' ? t('editor.template.titleHint') : undefined}
+          error={has('title') ? required : undefined}
+        >
           {({ id, describedBy, invalid }) => (
             <TextInput
               id={`${id}`}
@@ -31,39 +46,66 @@ export function RoomSection() {
             />
           )}
         </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {([0, 1] as const).map((i) => (
-            <Field
-              key={i}
-              label={
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className={`inline-block h-3 w-1 rounded-sm ${i === 0 ? 'bg-team1' : 'bg-team2'}`} />
-                  {t(i === 0 ? 'editor.room.team1' : 'editor.room.team2')}
-                </span>
-              }
-              error={has(i === 0 ? 'team1' : 'team2') ? required : undefined}
-            >
-              {({ id, describedBy, invalid }) => (
-                <TextInput
-                  id={id}
-                  aria-describedby={describedBy}
-                  invalid={invalid}
-                  value={c.teamNames[i]}
-                  maxLength={ROOM_LIMITS.teamNameMax}
-                  placeholder={t(i === 0 ? 'editor.team1' : 'editor.team2')}
-                  onChange={(e) => {
-                    const names: [string, string] = [...c.teamNames];
-                    names[i] = e.target.value;
-                    set({ teamNames: names });
-                  }}
-                />
-              )}
-            </Field>
-          ))}
-        </div>
+        {mode === 'template' && (
+          <div className="grid gap-1">
+            <Checkbox
+              label={t('editor.template.appendDate')}
+              checked={appendDate}
+              onChange={(v) => update((s) => ({ ...s, template: { name: s.template?.name ?? '', appendDate: v } }))}
+            />
+            <p className="text-xs text-muted" aria-live="polite">
+              <TitleExample text={c.title} appendDate={appendDate} fallback={state.template?.name || t('editor.template.name')} />
+            </p>
+          </div>
+        )}
+
+        <RadioCards<SideNames>
+          legend={t('editor.room.sideNames')}
+          columns={1}
+          value={names}
+          onChange={setNames}
+          options={[
+            { value: 'fixed', label: t('editor.room.sideNames.fixed'), description: t('editor.room.sideNames.fixedDesc') },
+            { value: 'captain', label: t('editor.room.sideNames.captain'), description: t('editor.room.sideNames.captainDesc') },
+            { value: 'player', label: t('editor.room.sideNames.player'), description: t('editor.room.sideNames.playerDesc') },
+          ]}
+        />
+        {!byPlayer && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([0, 1] as const).map((i) => (
+              <Field
+                key={i}
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`inline-block h-3 w-1 rounded-sm ${i === 0 ? 'bg-team1' : 'bg-team2'}`} />
+                    {t(i === 0 ? 'editor.room.team1' : 'editor.room.team2')}
+                  </span>
+                }
+                hint={names === 'captain' ? t('editor.room.teamNameOptional') : undefined}
+                error={has(i === 0 ? 'team1' : 'team2') ? required : undefined}
+              >
+                {({ id, describedBy, invalid }) => (
+                  <TextInput
+                    id={id}
+                    aria-describedby={describedBy}
+                    invalid={invalid}
+                    value={c.teamNames[i]}
+                    maxLength={ROOM_LIMITS.teamNameMax}
+                    placeholder={t(i === 0 ? 'editor.team1' : 'editor.team2')}
+                    onChange={(e) => {
+                      const names: [string, string] = [...c.teamNames];
+                      names[i] = e.target.value;
+                      set({ teamNames: names });
+                    }}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
+        )}
         {has('teamsSame') && <Notice tone="warn">{t('editor.room.teamsSame')}</Notice>}
 
-        {mode === 'create' ? (
+        {mode !== 'edit' ? (
           <RadioCards
             legend={t('editor.room.mode')}
             value={c.mode}
@@ -108,40 +150,49 @@ export function RoomSection() {
           value={c.joinMode}
           onChange={(v) => set({ joinMode: v })}
           options={[
-            { value: 'perTeam', label: t('editor.room.joinPerTeam'), description: t('editor.room.joinPerTeamDesc') },
-            { value: 'open', label: t('editor.room.joinOpen'), description: t('editor.room.joinOpenDesc') },
+            { value: 'perTeam', label: t('editor.room.joinPerTeam'), description: t(byPlayer ? 'editor.room.joinPerPlayerDesc' : 'editor.room.joinPerTeamDesc') },
+            { value: 'open', label: t('editor.room.joinOpen'), description: t(byPlayer ? 'editor.room.joinOpenPlayerDesc' : 'editor.room.joinOpenDesc') },
           ]}
         />
 
         <div>
           <p className="mb-1 text-xs font-medium text-muted">{t('editor.room.teamSize')}</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Segmented<'off' | 'on'>
-              label={t('editor.room.teamSize')}
-              value={limit === null ? 'off' : 'on'}
-              onChange={(v) => set({ maxTeamMembers: v === 'off' ? null : 1 })}
-              options={[
-                { value: 'off', label: t('editor.room.teamSizeOff') },
-                { value: 'on', label: t('editor.room.teamSizeOn') },
-              ]}
-            />
-            {limit !== null && (
-              <label className="flex items-center gap-2 text-sm">
-                <NumberInput
-                  aria-label={t('editor.room.teamSizeMax')}
-                  className="w-20"
-                  value={limit}
-                  min={1}
-                  max={ROOM_LIMITS.maxMembers}
-                  onValue={(n) => set({ maxTeamMembers: n })}
+          {byPlayer ? (
+            <p className="flex items-start gap-2 rounded-md border border-border bg-surface-2 p-2.5 text-sm">
+              <IconLock className="mt-0.5 size-4 text-muted" />
+              <span>{t('editor.room.teamSizeLocked')}</span>
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmented<'off' | 'on'>
+                  label={t('editor.room.teamSize')}
+                  value={limit === null ? 'off' : 'on'}
+                  onChange={(v) => set({ maxTeamMembers: v === 'off' ? null : 1 })}
+                  options={[
+                    { value: 'off', label: t('editor.room.teamSizeOff') },
+                    { value: 'on', label: t('editor.room.teamSizeOn') },
+                  ]}
                 />
-                <span className="text-muted">{t('editor.unit.membersPerTeam')}</span>
-              </label>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-muted">
-            {limit === 1 ? t('editor.room.teamSizeSolo') : t('editor.room.teamSizeHint', { max: ROOM_LIMITS.maxMembers })}
-          </p>
+                {limit !== null && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <NumberInput
+                      aria-label={t('editor.room.teamSizeMax')}
+                      className="w-20"
+                      value={limit}
+                      min={1}
+                      max={ROOM_LIMITS.maxMembers}
+                      onValue={(n) => set({ maxTeamMembers: n })}
+                    />
+                    <span className="text-muted">{t('editor.unit.membersPerTeam')}</span>
+                  </label>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                {limit === 1 ? t('editor.room.teamSizeSolo') : t('editor.room.teamSizeHint', { max: ROOM_LIMITS.maxMembers })}
+              </p>
+            </>
+          )}
         </div>
 
         <Field

@@ -42,8 +42,8 @@
     // POST /api/saved, PUT /api/saved/:id, POST /api/saved/:id/copy-link.
     { "name": "SAVE_RATE_LIMITER", "namespace_id": "42005", "simple": { "limit": 20, "period": 60 } }
   ],
-  // Hourly: purge expired results, stale room index rows, lapsed creator blocks and saved
-  // configurations unused for 7 days.
+  // Hourly: purge expired results, stale room index rows, lapsed creator blocks and unused saved
+  // configurations (rulesets and killer pools after 7 days, room templates after 30).
   "triggers": { "crons": ["23 * * * *"] },
   "vars": {
     // Production Turnstile widget "Draft by Daylight" (domain draft-by-daylight.shena47.workers.dev).

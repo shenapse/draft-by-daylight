@@ -4,6 +4,7 @@ import { finalDraftEntries, indexRoster, type ResultDoc } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
 import { useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
+import { shownTeamNames } from '../lib/sideNames';
 import { fmtDateTime, publicHistory, resultAsText, describeDraftEntry, killerName, type DescribeCtx } from '../room/describe';
 import { HistoryDownload, HistoryList, RulesView } from '../room/Header';
 import { Notice } from '../room/RoomPage';
@@ -54,7 +55,8 @@ function useNoindex() {
 export function ResultView({ doc }: { doc: ResultDoc }) {
   const { t, lang } = useI18n();
   const roster = useMemo(() => indexRoster(doc.roster), [doc.roster]);
-  const d: DescribeCtx = { t, lang, ruleset: doc.ruleset, roster, teamNames: doc.teamNames, includeNames: false };
+  const teamNames = shownTeamNames(doc.teamNames, doc.sideNames, t);
+  const d: DescribeCtx = { t, lang, ruleset: doc.ruleset, roster, teamNames, sideNames: doc.sideNames, includeNames: false };
   const history = publicHistory(doc.history);
   // As the draft ended: entries an undo took back are not listed twice.
   const draftEntries = finalDraftEntries(doc.history);
@@ -80,9 +82,9 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold">{doc.roomTitle}</h1>
         <p className="flex flex-wrap items-center gap-2">
-          <TeamName slot="team1" names={doc.teamNames} />
+          <TeamName slot="team1" names={teamNames} />
           <span className="text-muted">vs</span>
-          <TeamName slot="team2" names={doc.teamNames} />
+          <TeamName slot="team2" names={teamNames} />
         </p>
         <p className="text-sm text-muted">
           {t('result.completed')}
@@ -112,7 +114,7 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
               const list = bans.filter((b) => b.team === s && !b.random);
               return (
                 <li key={s} className="flex flex-wrap gap-x-2">
-                  <TeamName slot={s} names={doc.teamNames} />
+                  <TeamName slot={s} names={teamNames} />
                   <span>{list.length ? list.map((b) => killerName(d, b.killer)).join(t('room.list.sep')) : '—'}</span>
                 </li>
               );

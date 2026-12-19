@@ -26,11 +26,13 @@ import {
   applyAction,
   applySubmission,
   applyTossConfirm,
+  currentTeamNames,
   drawRandomPlan,
   draftViewFor,
   hasErrors,
   pendingKey,
   replay,
+  sideNamesOf,
   snapshotRoster,
   teamMemberLimit,
   timerFor,
@@ -58,6 +60,7 @@ import {
   type Roster,
   type Ruleset,
   type ServerMessage,
+  type SideNames,
   type TeamSlot,
   type TimerView,
 } from '@pb/core';
@@ -480,7 +483,14 @@ export class DraftRoom extends DurableObject<Env> {
     const d = this.load()!;
     return {
       ok: true,
-      value: { kind, roomTitle: d.config.title, teamNames: d.config.teamNames, mode: d.config.mode, status: roomStatus(d, this.stateOf(d)) },
+      value: {
+        kind,
+        roomTitle: d.config.title,
+        teamNames: this.teamNames(d),
+        sideNames: sideNamesOf(d.config),
+        mode: d.config.mode,
+        status: roomStatus(d, this.stateOf(d)),
+      },
     };
   }
 
@@ -507,19 +517,27 @@ export class DraftRoom extends DurableObject<Env> {
         for (const [k, i] of this.invites()) if (i.hash === hash) kind = k;
         if (!kind) return { ok: false, status: 401, error: 'unauthorized' };
         const d = this.load()!;
-        if (!isOpen(roomStatus(d, this.stateOf(d)))) return { ok: false, status: 409, error: 'wrong_status' };
+        const status = roomStatus(d, this.stateOf(d));
+        if (!isOpen(status)) return { ok: false, status: 409, error: 'wrong_status' };
+        // Sides named after their players: the shared link seats the newcomer at once. Lobby only: the
+        // opponent holds the same link, and could otherwise take an absent rival's seat mid-draft and
+        // see their private choices.
+        const seated = kind === 'open' && sideNamesOf(d.config) === 'player';
+        if (seated && status !== 'lobby') return { ok: false, status: 409, error: 'wrong_status' };
         const role: ParticipantRole = kind === 'manage' ? (d.config.mode === 'staffed' ? 'staff' : 'organizer') : 'member';
-        const team: TeamSlot | null = kind === 'team1' || kind === 'team2' ? kind : null;
         const active = [...this.participants().values()].filter((x) => !x.removed);
         const count = active.filter((x) => (role === 'member' ? x.role === 'member' : x.role !== 'member')).length;
         if (count >= (role === 'member' ? ROOM_LIMITS.maxMembers : ROOM_LIMITS.maxStaff)) {
           return { ok: false, status: 409, error: 'room_full' };
         }
+        let team: TeamSlot | null = null;
+        // Only a member without an open socket is replaced, so there is none to close.
         let replaced: Participant | null = null;
-        if (team && this.teamFull(d, team)) {
-          const seat = this.takeover(d, team, now, connected);
+        const teams = kind === 'team1' || kind === 'team2' ? [kind] : seated ? TEAM_SLOTS : null;
+        if (teams) {
+          const seat = this.findSeat(d, teams, now, connected);
           if (!seat.ok) return { ok: false, status: 409, error: seat.error };
-          replaced = seat.member;
+          ({ team, replaced } = seat);
         }
         const p: Participant = { id: newParticipantId(), name, role, team, removed: false, joinedAt: now };
         this.sql.exec(
@@ -542,7 +560,7 @@ export class DraftRoom extends DurableObject<Env> {
           const next = cloneData(d);
           next.captains[team] = p.id;
           next.captainDisconnectedAt[team] = null; // recomputed from sockets when the newcomer connects
-          if (roomStatus(next, this.stateOf(next)) === 'lobby') next.ready[team] = false;
+          if (status === 'lobby') next.ready[team] = false;
           next.revision++;
           const h: RoomHistoryEntry = { at: now, type: 'captain', team, participantName: p.name, via };
           this.saveRoom(next);
@@ -900,6 +918,21 @@ export class DraftRoom extends DurableObject<Env> {
         if (this.autoCaptainDue(d, cmd.team)) this.setCaptain(tx, cmd.team, joined, 'auto');
         return;
       }
+      case 'setTeamName': {
+        requireStatus('lobby');
+        if (sideNamesOf(d.config) !== 'captain') fail('forbidden');
+        const t = requireCaptain();
+        const i = TEAM_SLOTS.indexOf(t);
+        if (d.config.teamNames[i] === cmd.name) {
+          tx.changed = false;
+          return;
+        }
+        // A name changes nothing the captains agreed to, so both stay ready.
+        const teamNames: [string, string] = [...d.config.teamNames];
+        teamNames[i] = cmd.name;
+        d.config = { ...d.config, teamNames };
+        return;
+      }
       case 'setReady': {
         requireStatus('lobby');
         const t = requireCaptain();
@@ -1191,6 +1224,27 @@ export class DraftRoom extends DurableObject<Env> {
     return { ok: true, member: only };
   }
 
+  /**
+   * Where a newcomer sits: the first of `teams` with room, otherwise the first whose absent member
+   * they may replace. If neither, `grace_not_elapsed` when a seat may still open by waiting.
+   */
+  private findSeat(
+    d: RoomData,
+    teams: readonly TeamSlot[],
+    now: number,
+    connected: Set<string>,
+  ): { ok: true; team: TeamSlot; replaced: Participant | null } | { ok: false; error: 'team_full' | 'grace_not_elapsed' } {
+    const free = teams.find((t) => !this.teamFull(d, t));
+    if (free) return { ok: true, team: free, replaced: null };
+    let error: 'team_full' | 'grace_not_elapsed' = 'team_full';
+    for (const team of teams) {
+      const seat = this.takeover(d, team, now, connected);
+      if (seat.ok) return { ok: true, team, replaced: seat.member };
+      if (seat.error === 'grace_not_elapsed') error = seat.error;
+    }
+    return { ok: false, error };
+  }
+
   private setCaptain(tx: Tx, team: TeamSlot, p: Participant, via: CaptainVia): void {
     tx.d.captains[team] = p.id;
     tx.d.captainDisconnectedAt[team] = null; // recomputed from sockets on commit
@@ -1280,6 +1334,16 @@ export class DraftRoom extends DurableObject<Env> {
 
   // ------------------------------------------------------------------------------------- views
 
+  /** The sides' current names; '' for a side without one (clients show a placeholder). */
+  private teamNames(d: RoomData): [string, string] {
+    const captainName = (t: TeamSlot): string | null => {
+      const id = d.captains[t];
+      const p = id === null ? undefined : this.participants().get(id);
+      return p && !p.removed ? p.name : null;
+    };
+    return currentTeamNames(d.config, [captainName('team1'), captainName('team2')]);
+  }
+
   private linksFrom(d: RoomData, inv: Map<InviteKind, { token: string }>): RoomLinks {
     const url = (k: InviteKind) => {
       const t = inv.get(k);
@@ -1319,6 +1383,7 @@ export class DraftRoom extends DurableObject<Env> {
     const status = roomStatus(d, state);
     const team = p.role === 'member' ? p.team : null;
     const grace = d.config.captainGraceSec * 1000;
+    const teamNames = this.teamNames(d);
     const showLinks = (p.role === 'staff' && d.config.mode === 'staffed') || (p.role === 'organizer' && status === 'lobby');
     return {
       roomId: d.roomId,
@@ -1341,7 +1406,7 @@ export class DraftRoom extends DurableObject<Env> {
         const since = d.captainDisconnectedAt[slot];
         return {
           slot,
-          name: d.config.teamNames[i]!,
+          name: teamNames[i]!,
           captainId: d.captains[slot],
           ready: d.ready[slot],
           captainDisconnectedAt: since,
@@ -1377,12 +1442,17 @@ export class DraftRoom extends DurableObject<Env> {
 
   // ------------------------------------------------------------------------------------- results, index, alarm
 
+  /**
+   * The shared result. It names no participant, except as the sides' names where those come from the
+   * players: they are told so before joining.
+   */
   buildResult(d: RoomData): ResultDoc {
     const state = this.stateOf(d)!;
     return {
       resultId: d.resultId!,
       roomTitle: d.config.title,
-      teamNames: d.config.teamNames,
+      teamNames: this.teamNames(d),
+      sideNames: sideNamesOf(d.config),
       startedAt: d.startedAt!,
       completedAt: d.completedAt!,
       expiresAt: d.completedAt! + LIFETIME_MS.result,
@@ -1493,15 +1563,25 @@ export class DraftRoom extends DurableObject<Env> {
     return { ok: true, value: { closed: true } };
   }
 
-  /** What the administrator's room list shows (no secrets, no participant names). */
-  adminInfo(): { title: string; teamNames: [string, string]; mode: RoomConfig['mode']; status: RoomStatus; members: number; connected: number; resultId: string | null } | null {
+  /** What the administrator's room page shows: no secrets, and participant names only as the sides' names. */
+  adminInfo(): {
+    title: string;
+    teamNames: [string, string];
+    sideNames: SideNames;
+    mode: RoomConfig['mode'];
+    status: RoomStatus;
+    members: number;
+    connected: number;
+    resultId: string | null;
+  } | null {
     const d = this.load();
     if (!d) return null;
     const connected = this.connected();
     const people = [...this.participants().values()].filter((p) => !p.removed);
     return {
       title: d.config.title,
-      teamNames: d.config.teamNames,
+      teamNames: this.teamNames(d),
+      sideNames: sideNamesOf(d.config),
       mode: d.config.mode,
       status: roomStatus(d, this.stateOf(d)),
       members: people.filter((p) => p.role === 'member').length,

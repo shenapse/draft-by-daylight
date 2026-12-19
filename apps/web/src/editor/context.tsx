@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { RulesetIssue, RulesetPreview, Ruleset, TeamSlot } from '@pb/core';
-import type { EditorState, EngineResult } from './model';
+import type { ConfigIssue, EditorState, EngineResult } from './model';
 
 export type SectionId = 'room' | 'pool' | 'sequence' | 'sets' | 'timer' | 'preview' | 'issues' | 'review';
 export const SECTION_IDS: readonly SectionId[] = ['room', 'pool', 'sequence', 'sets', 'timer', 'preview', 'issues', 'review'];
@@ -9,8 +9,11 @@ export const blockAnchor = (blockId: string) => `ed-block-${blockId}`;
 export const stepAnchor = (blockId: string, stepIndex: number) => `ed-step-${blockId}-${stepIndex}`;
 export const setAnchor = (setIndex: number) => `ed-set-${setIndex}`;
 
+/** create: a new room. edit: an existing room's lobby. template: a room template. */
+export type EditorMode = 'create' | 'edit' | 'template';
+
 export interface EditorCtx {
-  mode: 'create' | 'edit';
+  mode: EditorMode;
   state: EditorState;
   update: (f: (s: EditorState) => EditorState) => void;
   updateRuleset: (f: (r: Ruleset) => Ruleset) => void;
@@ -20,7 +23,11 @@ export interface EditorCtx {
   built: boolean;
   validation: EngineResult<RulesetIssue[]>;
   preview: EngineResult<RulesetPreview>;
-  /** Display name of a team (falls back to "Team 1"/"Team 2"). */
+  /** Problems of the room settings (a template may leave its title blank). */
+  roomIssues: ConfigIssue[];
+  /** Rooms could be created from this as it is, apart from a blank title. */
+  canSaveTemplate: boolean;
+  /** Display name of a team (falls back to "Team 1"/"Player 1"). */
   teamName: (t: TeamSlot) => string;
   /** Display name of a block of the effective ruleset. */
   blockName: (id: string) => string;
