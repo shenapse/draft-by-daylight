@@ -1,24 +1,15 @@
 // Client ↔ server contract: HTTP bodies, WebSocket messages, the per-viewer room view, results.
 import { z } from 'zod';
 import type { DraftHistoryEntry, DraftSet, DraftView } from './draft';
+import { ROOM_LIMITS, RoomConfigSchema, type RoomConfig, type SideNames } from './roomConfig';
 import type { Roster } from './roster';
 import { KillerPoolSchema, RulesetSchema, TeamSlotSchema, type Ruleset, type TeamSlot } from './ruleset';
+import { RoomTemplateSchema } from './template';
 
 export type Lang = 'en' | 'ja';
 export const LANGS: readonly Lang[] = ['en', 'ja'];
 
 // ----------------------------------------------------------------------------- constants
-
-export const ROOM_LIMITS = {
-  maxMembers: 16,
-  maxStaff: 4,
-  displayNameMax: 32,
-  titleMax: 80,
-  teamNameMax: 40,
-  captainGraceMinSec: 15,
-  captainGraceMaxSec: 300,
-  captainGraceDefaultSec: 60,
-} as const;
 
 export const LIFETIME_MS = {
   unstarted: 24 * 3600_000,
@@ -30,6 +21,8 @@ export const LIFETIME_MS = {
   result: 30 * 24 * 3600_000,
   /** Server-saved rulesets and killer pools: since last use (opened through a link, or updated). */
   savedConfig: 7 * 24 * 3600_000,
+  /** Server-saved room templates: since last use. Longer, so a regularly used link keeps working. */
+  savedTemplate: 30 * 24 * 3600_000,
 } as const;
 
 /** Room and result ids: 22 chars of base64url (128 bits). */
@@ -37,33 +30,7 @@ export const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 /** Link and session secrets: 64 hex chars (256 bits). */
 export const TOKEN_RE = /^[0-9a-f]{64}$/;
 
-// ----------------------------------------------------------------------------- room settings
-
-export const RoomConfigSchema = z.object({
-  title: z.string().trim().min(1).max(ROOM_LIMITS.titleMax),
-  teamNames: z.tuple([
-    z.string().trim().min(1).max(ROOM_LIMITS.teamNameMax),
-    z.string().trim().min(1).max(ROOM_LIMITS.teamNameMax),
-  ]),
-  /** staffed: the private link is a staff link with live powers. selfService: the private link only sets up the room before the start. */
-  mode: z.enum(['staffed', 'selfService']),
-  /** auto: starts when both captains are ready. staff: staff start it (staffed rooms only). */
-  startMode: z.enum(['auto', 'staff']),
-  /** perTeam: one invitation per team. open: one participant link; entrants choose a team. */
-  joinMode: z.enum(['perTeam', 'open']),
-  captainGraceSec: z.number().int().min(ROOM_LIMITS.captainGraceMinSec).max(ROOM_LIMITS.captainGraceMaxSec),
-  /**
-   * Most members a team may have; null or absent = no limit beyond the room's. Applies to entering a
-   * team, never removes anyone already in it. A team limited to one member makes that member its
-   * captain automatically, and a newcomer may take that member's place once they have been
-   * disconnected for longer than `captainGraceSec`.
-   */
-  maxTeamMembers: z.number().int().min(1).max(ROOM_LIMITS.maxMembers).nullable().optional(),
-});
-export type RoomConfig = z.infer<typeof RoomConfigSchema>;
-
-/** The per-team member limit, or null when only the room limit applies (rooms created before the setting have none). */
-export const teamMemberLimit = (c: RoomConfig): number | null => c.maxTeamMembers ?? null;
+// ----------------------------------------------------------------------------- creating and joining
 
 export const CreateRoomRequestSchema = z.object({
   config: RoomConfigSchema,
@@ -97,7 +64,10 @@ export type JoinRequest = z.infer<typeof JoinRequestSchema>;
 export interface LinkInfo {
   kind: 'team1' | 'team2' | 'open' | 'manage';
   roomTitle: string;
+  /** As in TeamView.name: '' for a side that has no name yet. */
   teamNames: [string, string];
+  /** `player`: the name given when joining is shown publicly, also in the shared result. */
+  sideNames: SideNames;
   mode: RoomConfig['mode'];
   status: RoomStatus;
 }
@@ -125,6 +95,7 @@ export interface ParticipantView {
 
 export interface TeamView {
   slot: TeamSlot;
+  /** The side's current name (see `SideNames`), or '' while it has none: clients show a translated placeholder. */
   name: string;
   captainId: string | null;
   ready: boolean;
@@ -242,6 +213,8 @@ export const CommandSchema = z.discriminatedUnion('type', [
   // lobby
   z.object({ type: z.literal('updateRoom'), config: RoomConfigSchema.optional(), ruleset: RulesetSchema.optional() }),
   z.object({ type: z.literal('chooseTeam'), team: TeamSlotSchema }),
+  /** A captain names their own team (lobby of rooms with `sideNames: 'captain'`). Keeps both ready. */
+  z.object({ type: z.literal('setTeamName'), name: z.string().trim().min(1).max(ROOM_LIMITS.teamNameMax) }),
   z.object({ type: z.literal('setReady'), ready: z.boolean() }),
   z.object({ type: z.literal('start'), force: z.boolean().optional() }),
   z.object({ type: z.literal('regenerateInvite'), which: z.enum(['team1', 'team2', 'open', 'manage']) }),
@@ -340,9 +313,9 @@ export const WS_CLOSE = {
 // ----------------------------------------------------------------------------- server-saved configurations
 
 /**
- * A ruleset or killer pool kept on the server for 7 days since last use. Each has two secret
- * links: a management link (open, update, delete, replace the copy link) and a read-only copy link
- * (open and copy into one's own editor). Links carry the secret in the fragment: /saved/:id#t=…
+ * A ruleset or killer pool (7 days since last use) or room template (30 days) kept on the server.
+ * Each has two secret links: a management link (open, update, delete, replace the copy link) and a
+ * read-only copy link (open, copy into one's own editor, create rooms from a template). Links carry the secret in the fragment: /saved/:id#t=…
  */
 export type SavedAccess = 'manage' | 'copy';
 
@@ -360,6 +333,7 @@ export type EditorHint = z.infer<typeof EditorHintSchema>;
 export const SavedContentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ruleset'), ruleset: RulesetSchema, editor: EditorHintSchema.optional() }),
   z.object({ kind: z.literal('pool'), pool: KillerPoolSchema }),
+  z.object({ kind: z.literal('template'), template: RoomTemplateSchema, editor: EditorHintSchema.optional() }),
 ]);
 export type SavedContent = z.infer<typeof SavedContentSchema>;
 export type SavedKind = SavedContent['kind'];
@@ -393,21 +367,31 @@ export interface SavedDoc {
   content: SavedContent;
   createdAt: number;
   updatedAt: number;
-  /** 7 days after this use. */
+  /** `savedLifetimeMs(kind)` after this use. */
   expiresAt: number;
   links: SavedLinks | null;
 }
 
 /** The display name of saved content. */
-export const savedName = (c: SavedContent): string => (c.kind === 'ruleset' ? c.ruleset.name : c.pool.name);
+export const savedName = (c: SavedContent): string =>
+  c.kind === 'ruleset' ? c.ruleset.name : c.kind === 'pool' ? c.pool.name : c.template.name;
+
+/** How long saved content is kept after its last use. */
+export const savedLifetimeMs = (kind: SavedKind): number => (kind === 'template' ? LIFETIME_MS.savedTemplate : LIFETIME_MS.savedConfig);
 
 // ----------------------------------------------------------------------------- results
 
-/** Shared, read-only result. No participant names, links, tentative choices or unrevealed requests. */
+/**
+ * Shared, read-only result. No links, tentative choices or unrevealed requests, and no participant
+ * names except where the sides are named after their players (`sideNames: 'player'`).
+ */
 export interface ResultDoc {
   resultId: string;
   roomTitle: string;
+  /** '' for a side that never got a name. */
   teamNames: [string, string];
+  /** Absent in results from before side names were configurable (`fixed`). */
+  sideNames?: SideNames;
   startedAt: number;
   completedAt: number;
   expiresAt: number;
