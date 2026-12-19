@@ -30,6 +30,19 @@ test('the editor limits team size, with a note for one member per team', async (
   await expect(max).toHaveCount(0);
 });
 
+test('shared link: a member switches teams in the lobby', async ({ browser, request }) => {
+  const room = await createRoom(request, { title: 'E2E switch', joinMode: 'open' });
+  const a = await joinAs(browser, room.links.open!, 'Switcher');
+  await a.page.getByRole('button', { name: L('en', 'room.lobby.join', { team: 'Alpha' }), exact: true }).click();
+  const to = (team: string) => a.page.getByRole('button', { name: L('en', 'room.lobby.switch', { team }), exact: true });
+  await to('Bravo').click();
+  await expect(a.page.getByRole('region', { name: 'Bravo' }).getByText('Switcher')).toBeVisible();
+  await expect(a.page.getByRole('region', { name: 'Alpha' }).getByText('Switcher')).toHaveCount(0);
+  await expect(to('Bravo')).toHaveCount(0);
+  await expect(to('Alpha')).toBeVisible();
+  await a.ctx.close();
+});
+
 test('one member per team: captain at once, full while present, taken over after the reconnect time', async ({ browser, request }) => {
   const room = await createRoom(request, { title: 'E2E solo teams', maxTeamMembers: 1, captainGraceSec: GRACE_SEC });
   const a = await joinAs(browser, room.links.team1!, 'Solo A');

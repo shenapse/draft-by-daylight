@@ -78,9 +78,53 @@ describe('self-service room', () => {
     expect(await x.cmd({ type: 'claimCaptain' }, { rev: null })).toMatchObject({ ok: false, error: 'no_team' });
     await x.ok({ type: 'chooseTeam', team: 'team2' }, { rev: null });
     expect(x.view.me.team).toBe('team2');
-    expect(await x.cmd({ type: 'chooseTeam', team: 'team1' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
     await x.ok({ type: 'claimCaptain' }, { rev: null });
     expect(x.view.teams[1].captainId).toBe(x.view.me.participantId);
+  });
+
+  it('open room: members switch teams until the start; a captain gives up the role and the ready mark', async () => {
+    const room = await createRoom({ joinMode: 'open', maxTeamMembers: 2 });
+    const [x, y, z] = (await Promise.all(['X', 'Y', 'Z'].map((n) => enter(room.roomId, room.tokens.open!, n)))) as [Client, Client, Client];
+    await x.ok({ type: 'chooseTeam', team: 'team1' }, { rev: null });
+    await x.ok({ type: 'claimCaptain' }, { rev: null });
+    await x.ok({ type: 'setReady', ready: true }, { rev: null });
+    const rev = x.view.revision;
+    await x.ok({ type: 'chooseTeam', team: 'team1' }, { rev: null });
+    expect(x.view).toMatchObject({ revision: rev, me: { team: 'team1', isCaptain: true } });
+
+    await x.ok({ type: 'chooseTeam', team: 'team2' }, { rev: null });
+    expect(x.view.me).toMatchObject({ team: 'team2', isCaptain: false });
+    expect(x.view.teams.map((t) => [t.captainId, t.ready])).toEqual([[null, false], [null, false]]);
+
+    // A full team takes nobody else; a member leaving does not unready the captain.
+    await y.ok({ type: 'chooseTeam', team: 'team2' }, { rev: null });
+    await z.ok({ type: 'chooseTeam', team: 'team1' }, { rev: null });
+    expect(await z.cmd({ type: 'chooseTeam', team: 'team2' }, { rev: null })).toMatchObject({ ok: false, error: 'team_full' });
+    await x.ok({ type: 'claimCaptain' }, { rev: null });
+    await x.ok({ type: 'setReady', ready: true }, { rev: null });
+    await y.ok({ type: 'chooseTeam', team: 'team1' }, { rev: null });
+    expect(y.view.teams[1]).toMatchObject({ captainId: x.view.me.participantId, ready: true });
+
+    await y.ok({ type: 'claimCaptain' }, { rev: null });
+    await y.ok({ type: 'setReady', ready: true }, { rev: null });
+    expect(y.view.status).toBe('drafting');
+    expect(await z.cmd({ type: 'chooseTeam', team: 'team2' }, { rev: null })).toMatchObject({ ok: false, error: 'wrong_status' });
+  });
+
+  it('a team invitation decides the team, and player seats are fixed: neither can switch', async () => {
+    const t = await setupTeams();
+    expect(await t.a.cmd({ type: 'chooseTeam', team: 'team2' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+    const room = await createRoom({ joinMode: 'open', sideNames: 'player', teamNames: ['', ''], maxTeamMembers: 1 });
+    const x = await enter(room.roomId, room.tokens.open!, 'X');
+    expect(await x.cmd({ type: 'chooseTeam', team: 'team2' }, { rev: null })).toMatchObject({ ok: false, error: 'forbidden' });
+  });
+
+  it('open room with one member per team: switching makes the member captain of the new team', async () => {
+    const room = await createRoom({ joinMode: 'open', maxTeamMembers: 1 });
+    const x = await enter(room.roomId, room.tokens.open!, 'X');
+    await x.ok({ type: 'chooseTeam', team: 'team1' }, { rev: null });
+    await x.ok({ type: 'chooseTeam', team: 'team2' }, { rev: null });
+    expect(x.view.teams.map((t) => t.captainId)).toEqual([null, x.view.me.participantId]);
   });
 
   it('lobby: organizer edits rules (clears ready), regenerates invites; members cannot', async () => {

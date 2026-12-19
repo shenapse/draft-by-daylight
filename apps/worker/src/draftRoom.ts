@@ -898,11 +898,27 @@ export class DraftRoom extends DurableObject<Env> {
         return;
       }
       case 'chooseTeam': {
-        if (p.role !== 'member' || p.team !== null) fail('forbidden');
+        if (p.role !== 'member') fail('forbidden');
+        // Changing sides is for shared-link rooms: a team invitation decides the team, and sides
+        // named after their players are seats.
+        const from = p.team;
+        if (from !== null && (d.config.joinMode !== 'open' || sideNamesOf(d.config) === 'player')) fail('forbidden');
         // Lobby only: joining a team mid-draft through the shared link would reveal that team's
         // tentative selection and private rights request to anyone holding the link.
         requireStatus('lobby');
+        if (from === cmd.team) {
+          tx.changed = false;
+          return;
+        }
         const joined = { ...p, team: cmd.team };
+        if (from !== null) {
+          // Only to a free place: taking over an absent member's seat is for those without a team.
+          if (this.teamFull(d, cmd.team)) fail('team_full');
+          if (d.captains[from] === p.id) {
+            d.captains[from] = null;
+            d.ready[from] = false;
+          }
+        }
         if (this.teamFull(d, cmd.team)) {
           const seat = this.takeover(d, cmd.team, tx.now, tx.connected);
           if (!seat.ok) fail(seat.error);
