@@ -9,9 +9,9 @@ import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamName } from '.
 import { ShareImageButton } from '../share/ShareImage';
 
 /**
- * Bottom of the center column: what this viewer can do now. Prompt for bans/picks (confirmation
- * opens in a modal window when a killer is selected), two options + confirm for choices and rights,
- * waiting text otherwise, undo, abandoning and finalization.
+ * Top of the main draft panel (above the killer pool): what this viewer can do now. Prompt for
+ * bans/picks (confirmation opens in a modal window when a killer is selected), two options +
+ * confirm for choices and rights, waiting text otherwise, abandoning and finalization.
  */
 export function ActionBar() {
   const m = useRoomModel();
@@ -26,19 +26,30 @@ export function ActionBar() {
     else if (p.type === 'confirmToss') main = <TossAction p={p} />;
     else main = <ChoiceAction p={p} />;
   }
+  if (!main && !m.onBehalfOf) return null;
   return (
-    <div className="flex flex-col gap-2 border-t border-border bg-surface px-3 py-2 lg:rounded-b-lg">
+    <div className="flex flex-col gap-2 rounded-t-lg border-b border-border bg-surface-2/40 px-3 py-2">
       {m.onBehalfOf && (
         <p className="rounded bg-warn/15 px-2 py-1 text-xs font-semibold text-warn" role="status">
           ⚠ {t_actingFor(m)}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{main}</div>
-        <UndoButton />
-        <AbandonButton />
-      </div>
+      {main && <div className="flex min-w-0 flex-wrap items-center gap-2">{main}</div>}
     </div>
+  );
+}
+
+/** Non-fixed footer at the very bottom of the page for secondary room controls (undo / abandon). */
+export function DraftFooter() {
+  const m = useRoomModel();
+  const last = canShowUndo(m);
+  const abandon = canShowAbandon(m);
+  if (!last && !abandon) return null;
+  return (
+    <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-3 py-1.5" data-testid="draft-footer">
+      {last && <UndoButton last={last} />}
+      {abandon && <AbandonButton />}
+    </footer>
   );
 }
 
@@ -353,10 +364,7 @@ export function lastUndoable(h: readonly DraftHistoryEntry[]): DraftHistoryEntry
   return null;
 }
 
-function UndoButton() {
-  const t = useT();
-  const m = useRoomModel();
-  const [open, setOpen] = useState(false);
+function canShowUndo(m: ReturnType<typeof useRoomModel>): DraftHistoryEntry | null {
   const { view } = m;
   if (view.status !== 'drafting' && view.status !== 'complete') return null;
   const last = view.draft ? lastUndoable(view.draft.history) : null;
@@ -364,6 +372,13 @@ function UndoButton() {
   const captain = m.isCaptain && !!m.myTeam;
   if (!m.isStaff && !captain) return null;
   if (!m.isStaff && view.undoRequest) return null;
+  return last;
+}
+
+function UndoButton({ last }: { last: DraftHistoryEntry }) {
+  const t = useT();
+  const m = useRoomModel();
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
@@ -438,14 +453,17 @@ export function UndoBanner() {
 
 // ----------------------------------------------------------------------------- abandon
 
+function canShowAbandon(m: ReturnType<typeof useRoomModel>): boolean {
+  const { view } = m;
+  if (view.status !== 'drafting' && view.status !== 'complete') return false;
+  return view.config.mode === 'selfService' && m.isCaptain && !!m.myTeam && !view.abandonRequest;
+}
+
 /** A captain of a self-service room asks to abandon (staff abandon from the staff controls). */
 function AbandonButton() {
   const t = useT();
   const m = useRoomModel();
   const [open, setOpen] = useState(false);
-  const { view } = m;
-  if (view.status !== 'drafting' && view.status !== 'complete') return null;
-  if (view.config.mode !== 'selfService' || !m.isCaptain || !m.myTeam || view.abandonRequest) return null;
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>

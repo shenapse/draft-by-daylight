@@ -72,6 +72,16 @@ test('phone: captain selects and confirms; staff controls reachable', async ({ b
     for (const p of all) await expect(remaining(p, 14)).toBeVisible();
     await expectNoHorizontalOverflow(a.page, 'after ban');
 
+    // ---- footer with undo sits below the sets row in normal flow (never fixed over content)
+    const footer = a.page.getByTestId('draft-footer');
+    await expect(footer).toBeVisible();
+    expect(await footer.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
+    const setsBox = await a.page.getByRole('region', { name: L('en', 'room.sets') }).boundingBox();
+    const footerBox = await footer.boundingBox();
+    expect(setsBox).not.toBeNull();
+    expect(footerBox).not.toBeNull();
+    expect(footerBox!.y).toBeGreaterThanOrEqual(setsBox!.y + setsBox!.height - 1);
+
     // ---- staff controls in the drawer: pause / resume, act for a team, participants
     const sp = staff.page;
     const openDrawer = sp.getByRole('button', { name: `⚙ ${L('en', 'room.staff.open')}` });

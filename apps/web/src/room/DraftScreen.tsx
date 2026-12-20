@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { TEAM_SLOTS, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
-import { AbandonBanner, ActionBar, SelectConfirmDialog, UndoBanner } from './ActionBar';
+import { AbandonBanner, ActionBar, DraftFooter, SelectConfirmDialog, UndoBanner } from './ActionBar';
 import { useRoomModel } from './context';
 import { describeRight, rightsBlock, sideText } from './describe';
 import { RoomHeader } from './Header';
@@ -55,17 +55,6 @@ export function DraftScreen() {
 
   useTabTitle();
 
-  // Mobile: the action bar is fixed to the bottom; reserve its height.
-  const barRef = useRef<HTMLDivElement>(null);
-  const [barH, setBarH] = useState(0);
-  useLayoutEffect(() => {
-    const el = barRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBarH(el.offsetHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   const teammateChoice = !m.isCaptain && m.myTeam && p?.type === 'select' && p.team === m.myTeam ? view.tentative : null;
 
   return (
@@ -80,6 +69,7 @@ export function DraftScreen() {
       <RightsBar />
       <div className="flex min-h-0 flex-1 flex-col p-2">
         <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-surface">
+          <ActionBar />
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
             {m.myTeam && <ClaimCaptain slot={m.myTeam} banner />}
             <AbandonBanner />
@@ -91,10 +81,6 @@ export function DraftScreen() {
             )}
             <KillerPool selectable={canSelect} selected={selected} onSelect={onSelect} teammateChoice={teammateChoice} />
           </div>
-          <div style={{ height: barH }} className="lg:hidden" aria-hidden />
-          <div ref={barRef} className="max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:shadow-[0_-8px_24px_rgb(0_0_0/0.5)]">
-            <ActionBar />
-          </div>
           <SelectConfirmDialog
             open={canSelect && confirmOpen}
             p={p?.type === 'select' ? p : null}
@@ -105,6 +91,7 @@ export function DraftScreen() {
         </section>
       </div>
       <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
+      <DraftFooter />
     </div>
   );
 }
