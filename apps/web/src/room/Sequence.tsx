@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   actingTeams,
   otherTeam,
@@ -46,6 +46,202 @@ interface SeqItem {
 const isKillerStep = (k: Kind) => k === 'ban' || k === 'pick' || k === 'random' || k === 'last';
 const isPickLike = (k: Kind) => k === 'pick' || k === 'last';
 
+type TimelineScale = 'compact' | 'normal' | 'comfortable' | 'spacious';
+
+interface ScaleStyle {
+  legend: string;
+  legendRow: string;
+  legendBadge: string;
+  legendArrow: string;
+  axisLabel: string;
+  list: string;
+  nodePad: string;
+  phaseBreak: string;
+  lane: string;
+  axis: string;
+  colBan: string;
+  colPick: string;
+  colEvent: string;
+  pickSlot: string;
+  pickTag: string;
+  pickNowLabel: string;
+  pickUpcoming: string;
+  banSlot: string;
+  banX: string;
+  banNow: string;
+  banUpcoming: string;
+  stepNum: string;
+  centerPick: string;
+  centerBan: string;
+  centerBanX: string;
+  centerUpcoming: string;
+  pill: string;
+  pillBadge: string;
+}
+
+const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
+  compact: {
+    legend: 'w-24 px-2 py-1.5 sm:w-32 lg:w-36 lg:px-3',
+    legendRow: 'h-9 gap-1.5 text-xs',
+    legendBadge: '!size-3.5 !text-[9px]',
+    legendArrow: 'text-[9px]',
+    axisLabel: 'h-5 text-[9px]',
+    list: 'px-2.5 py-1.5',
+    nodePad: 'px-0.5',
+    phaseBreak: 'ml-1.5 pl-2',
+    lane: 'h-9',
+    axis: 'h-5',
+    colBan: 'min-w-[2.25rem]',
+    colPick: 'min-w-[3.25rem]',
+    colEvent: 'min-w-[2.75rem]',
+    pickSlot: 'h-9 w-11 rounded border-[1.5px]',
+    pickTag: 'text-[8px]',
+    pickNowLabel: 'text-[9px]',
+    pickUpcoming: 'h-9 w-11 rounded border-[1.5px] text-[9px]',
+    banSlot: 'h-7 w-7 rounded',
+    banX: 'text-[10px]',
+    banNow: 'h-7 w-7 rounded text-[10px]',
+    banUpcoming: 'h-7 w-7 rounded text-[10px]',
+    stepNum: 'text-[10px]',
+    centerPick: 'h-7 w-10 rounded',
+    centerBan: 'h-6 w-7 rounded',
+    centerBanX: 'text-[9px]',
+    centerUpcoming: 'h-5 px-1.5 text-[9px]',
+    pill: 'px-1.5 py-0.5 text-[9px]',
+    pillBadge: '!size-2.5 !text-[7px]',
+  },
+  normal: {
+    legend: 'w-26 px-2.5 py-2 sm:w-34 lg:w-40 lg:px-3',
+    legendRow: 'h-11 gap-1.5 text-xs lg:gap-2 lg:text-sm',
+    legendBadge: '!size-3.5 !text-[9px] lg:!size-4 lg:!text-[10px]',
+    legendArrow: 'text-[10px]',
+    axisLabel: 'h-6 text-[10px]',
+    list: 'px-3 py-2',
+    nodePad: 'px-0.5 lg:px-1',
+    phaseBreak: 'ml-2 pl-2.5',
+    lane: 'h-11',
+    axis: 'h-6',
+    colBan: 'min-w-[2.75rem]',
+    colPick: 'min-w-[3.75rem]',
+    colEvent: 'min-w-[3.25rem]',
+    pickSlot: 'h-11 w-14 rounded-md border-2',
+    pickTag: 'text-[10px]',
+    pickNowLabel: 'text-[10px]',
+    pickUpcoming: 'h-11 w-14 rounded-md border-[1.5px] text-[11px]',
+    banSlot: 'h-9 w-9 rounded-md lg:h-10 lg:w-10',
+    banX: 'text-xs',
+    banNow: 'h-9 w-9 rounded-md text-xs lg:h-10 lg:w-10',
+    banUpcoming: 'h-9 w-9 rounded-md text-xs lg:h-10 lg:w-10',
+    stepNum: 'text-[11px]',
+    centerPick: 'h-9 w-12 rounded-md',
+    centerBan: 'h-8 w-9 rounded-md',
+    centerBanX: 'text-[11px]',
+    centerUpcoming: 'h-6 px-2 text-[11px]',
+    pill: 'px-2 py-1 text-[11px]',
+    pillBadge: '!size-3 !text-[8px]',
+  },
+  comfortable: {
+    legend: 'w-28 px-2.5 py-2.5 sm:w-36 lg:w-44 lg:px-3',
+    legendRow: 'h-14 gap-2 text-sm',
+    legendBadge: '!size-4 !text-[10px]',
+    legendArrow: 'text-[11px]',
+    axisLabel: 'h-7 text-[10px]',
+    list: 'px-3.5 py-2.5',
+    nodePad: 'px-1',
+    phaseBreak: 'ml-2.5 pl-3',
+    lane: 'h-14',
+    axis: 'h-7',
+    colBan: 'min-w-[3.5rem]',
+    colPick: 'min-w-[4.5rem]',
+    colEvent: 'min-w-[3.75rem]',
+    pickSlot: 'h-14 w-16 rounded-md border-2',
+    pickTag: 'text-[11px]',
+    pickNowLabel: 'text-xs',
+    pickUpcoming: 'h-14 w-16 rounded-md border-[1.5px] text-xs',
+    banSlot: 'h-12 w-12 rounded-md',
+    banX: 'text-sm',
+    banNow: 'h-12 w-12 rounded-md text-sm',
+    banUpcoming: 'h-12 w-12 rounded-md text-sm',
+    stepNum: 'text-xs',
+    centerPick: 'h-10 w-14 rounded-md',
+    centerBan: 'h-9 w-10 rounded-md',
+    centerBanX: 'text-xs',
+    centerUpcoming: 'h-7 px-2 text-xs',
+    pill: 'px-2.5 py-1 text-xs',
+    pillBadge: '!size-3 !text-[8px]',
+  },
+  spacious: {
+    legend: 'w-48 px-3.5 py-3',
+    legendRow: 'h-[4.25rem] gap-2 text-sm',
+    legendBadge: '!size-4 !text-[10px]',
+    legendArrow: 'text-xs',
+    axisLabel: 'h-7 text-[11px]',
+    list: 'px-4 py-3',
+    nodePad: 'px-1.5',
+    phaseBreak: 'ml-3 pl-3.5',
+    lane: 'h-[4.25rem]',
+    axis: 'h-7',
+    colBan: 'min-w-[4.125rem]',
+    colPick: 'min-w-[5.25rem]',
+    colEvent: 'min-w-[4.25rem]',
+    pickSlot: 'h-[4.125rem] w-[4.75rem] rounded-lg border-2',
+    pickTag: 'text-xs',
+    pickNowLabel: 'text-xs',
+    pickUpcoming: 'h-[4.125rem] w-[4.75rem] rounded-lg border-[1.5px] text-xs',
+    banSlot: 'h-[3.625rem] w-[3.625rem] rounded-lg',
+    banX: 'text-base',
+    banNow: 'h-[3.625rem] w-[3.625rem] rounded-lg text-base',
+    banUpcoming: 'h-[3.625rem] w-[3.625rem] rounded-lg text-base',
+    stepNum: 'text-xs',
+    centerPick: 'h-11 w-16 rounded-lg',
+    centerBan: 'h-10 w-12 rounded-lg',
+    centerBanX: 'text-sm',
+    centerUpcoming: 'h-7 px-2.5 text-xs',
+    pill: 'px-2.5 py-1 text-xs',
+    pillBadge: '!size-3.5 !text-[9px]',
+  },
+};
+
+/**
+ * Picks a balanced timeline size from the viewport dimensions and killer pool size:
+ * reallocates obvious spare vertical space below a small pool to the timeline, while staying
+ * compact for large pools and capping growth so the timeline never overwhelms the room.
+ */
+function pickTimelineScale(vw: number, vh: number, poolCount: number): TimelineScale {
+  const isDesktop = vw >= 1024;
+  // Matches KillerPool's `grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5`.
+  const poolInnerW = Math.max(200, vw - 36);
+  const cols = Math.max(2, Math.floor((poolInnerW + 6) / 90));
+  const poolRows = Math.max(1, Math.ceil(poolCount / cols));
+  const poolNeededH = poolRows * 108 + 56;
+  const chromeH = isDesktop ? 336 : 276;
+  const baseTimelineH = isDesktop ? 128 : 104;
+  const spareY = vh - chromeH - poolNeededH - baseTimelineH;
+
+  if (!isDesktop) {
+    // Mobile/tablet: keep pool above the fold; only scale up when the pool clearly leaves room.
+    if (vw >= 768 && spareY >= 140) return 'comfortable';
+    if (spareY >= 30) return 'normal';
+    return 'compact';
+  }
+  if (spareY >= 260) return 'spacious';
+  if (spareY >= 100) return 'comfortable';
+  if (spareY >= 0) return 'normal';
+  return 'compact';
+}
+
+function useTimelineScale(poolCount: number): TimelineScale {
+  const [vp, setVp] = useState(() =>
+    typeof window === 'undefined' ? { w: 1366, h: 768 } : { w: window.innerWidth, h: window.innerHeight },
+  );
+  useEffect(() => {
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return pickTimelineScale(vp.w, vp.h, poolCount);
+}
+
 /**
  * Always-visible Dota-style horizontal timeline above the killer pool.
  * Top lane = Team 1, center axis = step numbers & neutral/undecided events, bottom lane = Team 2.
@@ -57,6 +253,8 @@ export function SequenceStrip() {
   const { view, d, teamNames } = m;
   const draft = view.draft;
   const preview = usePreview(view.ruleset);
+  const scale = useTimelineScale(view.ruleset.pool.length);
+  const sz = SCALE_STYLES[scale];
   // An abandoned draft has no current or upcoming turn: only what was done.
   const ended = view.status === 'abandoned';
   const items = useMemo(() => {
@@ -79,46 +277,41 @@ export function SequenceStrip() {
     const node = el?.children[focusIdx] as HTMLElement | undefined;
     if (!el || !node) return;
     el.scrollTo({ left: node.offsetLeft - el.clientWidth / 2 + node.clientWidth / 2, behavior: 'smooth' });
-  }, [focusIdx, items.length]);
+  }, [focusIdx, items.length, scale]);
 
   if (!draft) return null;
   const acting = view.status === 'drafting' ? actingTeams(draft.pending) : [];
 
   return (
-    <nav aria-label={t('room.seq.label')} className="flex border-b border-border bg-surface" data-testid="sequence">
+    <nav aria-label={t('room.seq.label')} className="flex border-b border-border bg-surface" data-testid="sequence" data-scale={scale}>
       {/* Left team legend */}
-      <div
-        aria-hidden
-        className="flex w-24 shrink-0 flex-col justify-between border-r border-border px-2 py-1.5 sm:w-32 lg:w-36 lg:px-3 lg:py-2 2xl:w-44 2xl:py-2.5"
-      >
-        <div className="flex h-9 min-w-0 items-center gap-1.5 text-xs font-bold lg:h-11 lg:gap-2 lg:text-sm 2xl:h-14">
-          <TeamBadge slot="team1" className="!size-3.5 !text-[9px] lg:!size-4 lg:!text-[10px]" />
+      <div aria-hidden className={`flex shrink-0 flex-col justify-between border-r border-border ${sz.legend}`}>
+        <div className={`flex min-w-0 items-center font-bold ${sz.legendRow}`}>
+          <TeamBadge slot="team1" className={sz.legendBadge} />
           <span className="truncate text-team1">{teamNames[0]}</span>
-          {acting.includes('team1') && <span className="ml-auto shrink-0 text-[9px] text-team1 lg:text-[11px]">◀</span>}
+          {acting.includes('team1') && <span className={`ml-auto shrink-0 text-team1 ${sz.legendArrow}`}>◀</span>}
         </div>
-        <div className="flex h-5 items-center text-[9px] font-semibold tracking-wider text-faint uppercase lg:h-6 lg:text-[10px] 2xl:h-7">
-          {t('room.seq.order')}
-        </div>
-        <div className="flex h-9 min-w-0 items-center gap-1.5 text-xs font-bold lg:h-11 lg:gap-2 lg:text-sm 2xl:h-14">
-          <TeamBadge slot="team2" className="!size-3.5 !text-[9px] lg:!size-4 lg:!text-[10px]" />
+        <div className={`flex items-center font-semibold tracking-wider text-faint uppercase ${sz.axisLabel}`}>{t('room.seq.order')}</div>
+        <div className={`flex min-w-0 items-center font-bold ${sz.legendRow}`}>
+          <TeamBadge slot="team2" className={sz.legendBadge} />
           <span className="truncate text-team2">{teamNames[1]}</span>
-          {acting.includes('team2') && <span className="ml-auto shrink-0 text-[9px] text-team2 lg:text-[11px]">◀</span>}
+          {acting.includes('team2') && <span className={`ml-auto shrink-0 text-team2 ${sz.legendArrow}`}>◀</span>}
         </div>
       </div>
 
       {/* Horizontal timeline */}
-      <ol ref={scroller} className="flex min-w-0 flex-1 items-stretch overflow-x-auto px-2.5 py-1.5 lg:px-3 lg:py-2 2xl:px-4 2xl:py-2.5 [scrollbar-width:thin]">
+      <ol ref={scroller} className={`flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:thin] ${sz.list}`}>
         {items.map((x, i) => {
           const prev = i > 0 ? items[i - 1] : null;
           const phaseBreak = !!(i > 0 && x.block && prev?.block && x.block !== prev.block);
-          return <TimelineNode key={x.key} item={x} phaseBreak={phaseBreak} />;
+          return <TimelineNode key={x.key} item={x} phaseBreak={phaseBreak} sz={sz} />;
         })}
       </ol>
     </nav>
   );
 }
 
-function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: boolean }) {
+function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: boolean; sz: ScaleStyle }) {
   const t = useT();
   const { roster, d } = useRoomModel();
   const isNow = x.state === 'current';
@@ -126,11 +319,7 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
   // Team-assigned killer steps sit in the top (team1) or bottom (team2) lane.
   // Neutral/undecided killer steps and non-killer events sit on the center axis.
   const laneSlot = killerStep && x.team !== null ? x.team : null;
-  const colWidth = !killerStep
-    ? 'min-w-[2.75rem] lg:min-w-[3.25rem] 2xl:min-w-[3.75rem]'
-    : isPickLike(x.kind)
-      ? 'min-w-[3.25rem] lg:min-w-[3.875rem] 2xl:min-w-[4.5rem]'
-      : 'min-w-[2.25rem] lg:min-w-[2.875rem] 2xl:min-w-[3.5rem]';
+  const colWidth = !killerStep ? sz.colEvent : isPickLike(x.kind) ? sz.colPick : sz.colBan;
 
   const setTag = x.setIndex !== undefined ? t('room.seq.setTag', { n: x.setIndex + 1 }) : null;
 
@@ -138,10 +327,10 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
     if (isPickLike(x.kind)) {
       if (x.killer) {
         return (
-          <div className="relative h-9 w-11 overflow-hidden rounded border-[1.5px] border-pick bg-surface-2 lg:h-11 lg:w-14 lg:rounded-md lg:border-2 2xl:h-14 2xl:w-16">
+          <div className={`relative overflow-hidden border-pick bg-surface-2 ${sz.pickSlot}`}>
             <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none" />
             {setTag && (
-              <span className="absolute top-0.5 left-0.5 rounded-[2px] bg-bg/85 px-1 text-[8px] leading-tight font-extrabold text-pick-text lg:text-[10px] 2xl:text-[11px]">
+              <span className={`absolute top-0.5 left-0.5 rounded-[2px] bg-bg/85 px-1 leading-tight font-extrabold text-pick-text ${sz.pickTag}`}>
                 {setTag}
               </span>
             )}
@@ -150,14 +339,14 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
       }
       if (isNow) {
         return (
-          <div className="flex h-9 w-11 flex-col items-center justify-center rounded border-2 border-fg bg-pick/20 leading-none shadow-[0_0_10px_rgb(48_164_108/0.5)] lg:h-11 lg:w-14 lg:rounded-md 2xl:h-14 2xl:w-16">
-            <span className="text-[9px] font-extrabold tracking-wide text-fg uppercase lg:text-[10px] 2xl:text-xs">{t('room.seq.pick')}</span>
-            {setTag && <span className="text-[8px] font-bold text-pick-text lg:text-[10px]">{setTag}</span>}
+          <div className={`flex flex-col items-center justify-center border-2 border-fg bg-pick/20 leading-none shadow-[0_0_10px_rgb(48_164_108/0.5)] ${sz.pickSlot}`}>
+            <span className={`font-extrabold tracking-wide text-fg uppercase ${sz.pickNowLabel}`}>{t('room.seq.pick')}</span>
+            {setTag && <span className={`font-bold text-pick-text ${sz.pickTag}`}>{setTag}</span>}
           </div>
         );
       }
       return (
-        <div className="flex h-9 w-11 items-center justify-center rounded border-[1.5px] border-dashed border-pick/65 bg-pick/8 text-[9px] font-bold text-pick-text lg:h-11 lg:w-14 lg:rounded-md lg:text-[11px] 2xl:h-14 2xl:w-16 2xl:text-xs">
+        <div className={`flex items-center justify-center border-dashed border-pick/65 bg-pick/8 font-bold text-pick-text ${sz.pickUpcoming}`}>
           {setTag ?? t('room.seq.pick')}
         </div>
       );
@@ -166,11 +355,11 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
     // Ban (small slot)
     if (x.killer) {
       return (
-        <div className="relative h-7 w-7 overflow-hidden rounded border border-border bg-surface-2 lg:h-10 lg:w-10 lg:rounded-md 2xl:h-12 2xl:w-12">
+        <div className={`relative overflow-hidden border border-border bg-surface-2 ${sz.banSlot}`}>
           <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none brightness-75 grayscale" />
           <span
             aria-hidden
-            className="absolute right-0.5 -bottom-0.5 text-[10px] leading-none font-black text-ban drop-shadow-[0_1px_2px_rgb(0_0_0)] lg:text-xs 2xl:text-sm"
+            className={`absolute right-0.5 -bottom-0.5 leading-none font-black text-ban drop-shadow-[0_1px_2px_rgb(0_0_0)] ${sz.banX}`}
           >
             ✕
           </span>
@@ -179,16 +368,14 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
     }
     if (isNow) {
       return (
-        <div className="flex h-7 w-7 items-center justify-center rounded border-2 border-fg bg-ban/20 text-[10px] font-extrabold text-fg shadow-[0_0_10px_rgb(229_72_77/0.5)] lg:h-10 lg:w-10 lg:rounded-md lg:text-xs 2xl:h-12 2xl:w-12 2xl:text-sm">
+        <div className={`flex items-center justify-center border-2 border-fg bg-ban/20 font-extrabold text-fg shadow-[0_0_10px_rgb(229_72_77/0.5)] ${sz.banNow}`}>
           ✕
         </div>
       );
     }
     const teamDash = x.team === 'team1' ? 'border-team1/50' : 'border-team2/50';
     return (
-      <div
-        className={`flex h-7 w-7 items-center justify-center rounded border border-dashed text-[10px] text-faint lg:h-10 lg:w-10 lg:rounded-md lg:text-xs 2xl:h-12 2xl:w-12 2xl:text-sm ${teamDash}`}
-      >
+      <div className={`flex items-center justify-center border border-dashed text-faint ${sz.banUpcoming} ${teamDash}`}>
         ✕
       </div>
     );
@@ -199,7 +386,7 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
     if (laneSlot) {
       return (
         <span
-          className={`relative z-10 font-mono text-[10px] leading-none font-semibold lg:text-[11px] 2xl:text-xs ${
+          className={`relative z-10 font-mono leading-none font-semibold ${sz.stepNum} ${
             isNow ? 'rounded bg-fg px-1 py-0.5 font-extrabold text-bg' : 'bg-surface px-1 text-faint'
           }`}
         >
@@ -214,21 +401,18 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
         // Past randomBan or uncredited lastKiller
         if (isPickLike(x.kind)) {
           return (
-            <div className="relative z-10 h-7 w-10 overflow-hidden rounded border border-pick bg-surface-2 lg:h-9 lg:w-12 lg:rounded-md 2xl:h-10 2xl:w-14">
+            <div className={`relative z-10 overflow-hidden border border-pick bg-surface-2 ${sz.centerPick}`}>
               <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none" />
               {setTag && (
-                <span className="absolute top-0 left-0.5 rounded-[2px] bg-bg/85 px-0.5 text-[8px] font-bold text-pick-text lg:text-[9px]">{setTag}</span>
+                <span className={`absolute top-0 left-0.5 rounded-[2px] bg-bg/85 px-0.5 font-bold text-pick-text ${sz.pickTag}`}>{setTag}</span>
               )}
             </div>
           );
         }
         return (
-          <div className="relative z-10 h-6 w-7 overflow-hidden rounded border border-border bg-surface-2 lg:h-8 lg:w-9 lg:rounded-md 2xl:h-9 2xl:w-10">
+          <div className={`relative z-10 overflow-hidden border border-border bg-surface-2 ${sz.centerBan}`}>
             <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none brightness-75 grayscale" />
-            <span
-              aria-hidden
-              className="absolute right-0.5 -bottom-0.5 text-[9px] font-black text-ban drop-shadow-[0_1px_2px_rgb(0_0_0)] lg:text-[11px]"
-            >
+            <span aria-hidden className={`absolute right-0.5 -bottom-0.5 font-black text-ban drop-shadow-[0_1px_2px_rgb(0_0_0)] ${sz.centerBanX}`}>
               ✕
             </span>
           </div>
@@ -239,7 +423,7 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
       if (isPickLike(x.kind)) {
         const prefix = x.kind === 'last' ? t('room.seq.shortLast') : roleShort;
         return (
-          <div className="relative z-10 flex h-5 items-center justify-center gap-0.5 rounded border-[1.5px] border-dashed border-pick/65 bg-surface px-1.5 text-[9px] font-bold whitespace-nowrap text-pick-text lg:h-6 lg:px-2 lg:text-[11px] 2xl:h-7 2xl:text-xs">
+          <div className={`relative z-10 flex items-center justify-center gap-0.5 rounded border-[1.5px] border-dashed border-pick/65 bg-surface font-bold whitespace-nowrap text-pick-text ${sz.centerUpcoming}`}>
             {prefix && <span>{prefix}</span>}
             <span>{setTag ?? t('room.seq.pick')}</span>
           </div>
@@ -248,7 +432,7 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
       // Upcoming undecided ban or randomBan
       const banPrefix = x.kind === 'random' ? t('room.seq.shortRandom') : roleShort;
       return (
-        <div className="relative z-10 flex h-5 items-center justify-center rounded border border-dashed border-border-strong bg-surface px-1 text-[9px] font-bold whitespace-nowrap text-muted lg:h-6 lg:px-1.5 lg:text-[11px] 2xl:h-7 2xl:text-xs">
+        <div className={`relative z-10 flex items-center justify-center rounded border border-dashed border-border-strong bg-surface font-bold whitespace-nowrap text-muted ${sz.centerUpcoming}`}>
           {banPrefix ? `${banPrefix}✕` : '✕'}
         </div>
       );
@@ -262,10 +446,8 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
         : 'border border-dashed border-border-strong bg-surface text-muted';
     const prefix = x.kind === 'rights' ? '★ ' : '';
     return (
-      <span
-        className={`relative z-10 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold whitespace-nowrap lg:px-2 lg:py-1 lg:text-[11px] 2xl:px-2.5 2xl:text-xs ${pillTone}`}
-      >
-        {x.team && <TeamBadge slot={x.team} className="!size-2.5 !text-[7px] lg:!size-3 lg:!text-[8px]" />}
+      <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone}`}>
+        {x.team && <TeamBadge slot={x.team} className={sz.pillBadge} />}
         <span>
           {prefix}
           {x.label}
@@ -278,12 +460,12 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
     <li
       title={x.title}
       aria-current={isNow ? 'step' : undefined}
-      className={`relative flex shrink-0 flex-col items-center justify-between px-0.5 lg:px-1 ${colWidth} ${
-        phaseBreak ? 'ml-1.5 border-l border-border-strong pl-2 lg:ml-2 lg:pl-2.5' : ''
+      className={`relative flex shrink-0 flex-col items-center justify-between ${sz.nodePad} ${colWidth} ${
+        phaseBreak ? `border-l border-border-strong ${sz.phaseBreak}` : ''
       }`}
     >
       {/* Top lane (Team 1) */}
-      <div className="relative flex h-9 items-center justify-center lg:h-11 2xl:h-14">
+      <div className={`relative flex items-center justify-center ${sz.lane}`}>
         {laneSlot === 'team1' && (
           <>
             {renderTeamSlot()}
@@ -296,12 +478,12 @@ function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: bool
       </div>
 
       {/* Center axis */}
-      <div className="relative flex h-5 w-full items-center justify-center before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-border lg:h-6 2xl:h-7">
+      <div className={`relative flex w-full items-center justify-center before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-border ${sz.axis}`}>
         {renderCenterNode()}
       </div>
 
       {/* Bottom lane (Team 2) */}
-      <div className="relative flex h-9 items-center justify-center lg:h-11 2xl:h-14">
+      <div className={`relative flex items-center justify-center ${sz.lane}`}>
         {laneSlot === 'team2' && (
           <>
             <span
