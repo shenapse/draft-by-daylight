@@ -102,8 +102,8 @@ test('opening coin toss: everyone sees who gets what, both captains confirm; sou
     await expect(revealA.getByRole('button')).toHaveCount(1);
     await expect(revealA.getByTestId('confirm-toss-team1')).toBeVisible();
     await expect(revealB.getByTestId('confirm-toss-team2')).toBeVisible();
-    await expect(a.page.getByTestId('confirm-select')).toHaveCount(0);
-    await expect(b.page.getByTestId('confirm-select')).toHaveCount(0);
+    await expect(a.page.getByTestId('select-prompt')).toHaveCount(0);
+    await expect(b.page.getByTestId('select-prompt')).toHaveCount(0);
     await revealA.getByTestId('confirm-toss-team1').click();
     await expect(revealB.getByTestId('toss-outcome-team1')).toHaveAttribute('data-confirmed', 'true');
     await expect(revealB).toBeVisible();
@@ -120,7 +120,7 @@ test('opening coin toss: everyone sees who gets what, both captains confirm; sou
     await expect(revealA).toHaveCount(0);
     await expect(revealB).toHaveCount(0);
     const first = winner === 'team1' ? a : b;
-    await expect(first.page.getByTestId('confirm-select')).toBeVisible();
+    await expect(first.page.getByTestId('select-prompt')).toBeVisible();
   } finally {
     await closeAll(people);
   }

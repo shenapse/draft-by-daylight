@@ -4,16 +4,16 @@ import { actingTeams, otherTeam, type DraftHistoryEntry, type PendingItem, type 
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, rightsBlock, sideText, teamName } from './describe';
-import { Button, ConfirmDialog, CopyButton, TeamName } from './ui';
+import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, mapName, rightsBlock, sideText, teamName } from './describe';
+import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamName } from './ui';
 import { ShareImageButton } from '../share/ShareImage';
 
 /**
- * Bottom of the center column: what this viewer can do now. Select-then-confirm for bans/picks,
- * two options + confirm for choices and rights, waiting text otherwise, undo, abandoning and
- * finalization.
+ * Bottom of the center column: what this viewer can do now. Prompt for bans/picks (confirmation
+ * opens in a modal window when a killer is selected), two options + confirm for choices and rights,
+ * waiting text otherwise, undo, abandoning and finalization.
  */
-export function ActionBar({ selected, clearSelection }: { selected: string | null; clearSelection: () => void }) {
+export function ActionBar() {
   const m = useRoomModel();
   const { view } = m;
   const p = view.draft?.pending ?? null;
@@ -21,7 +21,7 @@ export function ActionBar({ selected, clearSelection }: { selected: string | nul
   if (view.status === 'abandoned') main = <AbandonedPanel />;
   else if (view.status === 'complete' || view.status === 'finalized') main = <FinalizePanel />;
   else if (p) {
-    if (p.type === 'select') main = <SelectAction p={p} selected={selected} clearSelection={clearSelection} />;
+    if (p.type === 'select') main = <SelectAction p={p} />;
     else if (p.type === 'rights') main = <RightsAction p={p} />;
     else if (p.type === 'confirmToss') main = <TossAction p={p} />;
     else main = <ChoiceAction p={p} />;
@@ -56,18 +56,9 @@ function Waiting({ teams, what }: { teams: TeamSlot[]; what: string }) {
   );
 }
 
-function SelectAction({
-  p,
-  selected,
-  clearSelection,
-}: {
-  p: Extract<PendingItem, { type: 'select' }>;
-  selected: string | null;
-  clearSelection: () => void;
-}) {
+function SelectAction({ p }: { p: Extract<PendingItem, { type: 'select' }> }) {
   const t = useT();
   const m = useRoomModel();
-  const [busy, setBusy] = useState(false);
   const isBan = p.kind === 'ban';
   if (!m.actorTeam) {
     const mine = m.myTeam === p.team;
@@ -84,34 +75,101 @@ function SelectAction({
       />
     );
   }
-  const name = selected ? killerName(m.d, selected) : null;
-  const label = name
-    ? isBan
-      ? t('room.confirm.ban', { killer: name })
-      : t('room.confirm.pick', { killer: name, set: (p.setIndex ?? 0) + 1 })
-    : t(isBan ? 'room.selectToBan' : 'room.selectToPick');
   return (
-    <>
-      <span className="text-sm text-muted">{name ? t('room.selected', { killer: name }) : t('room.selectHint')}</span>
-      <Button
-        size="lg"
-        variant={isBan ? 'danger' : 'primary'}
-        className={`ml-auto max-sm:w-full ${!isBan && name ? '!bg-pick !text-black' : ''}`}
-        data-testid="confirm-select"
-        disabled={!selected}
-        busy={busy}
-        onClick={async () => {
-          if (!selected) return;
-          setBusy(true);
-          const r = await m.send({ type: 'act', action: { kind: 'select', killer: selected }, onBehalfOf: m.onBehalfOf });
-          setBusy(false);
-          if (r.ok) clearSelection();
-        }}
-      >
-        {name ? (isBan ? '✕ ' : '✓ ') : ''}
-        {label}
-      </Button>
-    </>
+    <span className="text-sm text-muted" data-testid="select-prompt">
+      {t('room.selectHint')}
+    </span>
+  );
+}
+
+/** Confirmation window shown when the acting captain (or staff) selects a killer in the pool. */
+export function SelectConfirmDialog({
+  open,
+  p,
+  selected,
+  onCancel,
+  onConfirmed,
+}: {
+  open: boolean;
+  p: Extract<PendingItem, { type: 'select' }> | null;
+  selected: string | null;
+  onCancel: () => void;
+  onConfirmed: () => void;
+}) {
+  const t = useT();
+  const m = useRoomModel();
+  const [busy, setBusy] = useState(false);
+
+  const active = open && !!p && !!selected && !!m.actorTeam;
+  const isBan = p?.kind === 'ban';
+  const set = (p?.setIndex ?? 0) + 1;
+  const name = selected ? killerName(m.d, selected) : '';
+  const map = selected ? mapName(m.d, m.view.ruleset.killerMaps[selected] ?? null) : null;
+  const title = isBan ? t('room.selectConfirm.banTitle') : t('room.selectConfirm.pickTitle', { set });
+  const confirmLabel = isBan ? t('room.confirm.ban', { killer: name }) : t('room.confirm.pick', { killer: name, set });
+
+  return (
+    <Dialog
+      open={active}
+      onClose={onCancel}
+      locked={busy}
+      title={title}
+      testId="select-confirm-dialog"
+      className={`shadow-2xl backdrop:bg-black/75 ${isBan ? 'border-ban/70' : 'border-pick/70'}`}
+      footer={
+        <>
+          <Button disabled={busy} onClick={onCancel}>
+            {t('btn.cancel')}
+          </Button>
+          <Button
+            size="lg"
+            variant={isBan ? 'danger' : 'primary'}
+            className={`max-sm:w-full ${!isBan ? '!bg-pick !text-black hover:!bg-pick/90' : ''}`}
+            data-testid="confirm-select"
+            busy={busy}
+            onClick={async () => {
+              if (!selected) return;
+              setBusy(true);
+              const r = await m.send({ type: 'act', action: { kind: 'select', killer: selected }, onBehalfOf: m.onBehalfOf });
+              setBusy(false);
+              if (r.ok) onConfirmed();
+            }}
+          >
+            {isBan ? '✕ ' : '✓ '}
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {selected && (
+        <div className="flex flex-col gap-3">
+          {m.onBehalfOf && (
+            <p className="rounded bg-warn/15 px-2.5 py-1.5 text-xs font-semibold text-warn" role="status">
+              ⚠ {t_actingFor(m)}
+            </p>
+          )}
+          <div
+            className={`flex items-center gap-3.5 rounded-lg border p-3 ${
+              isBan ? 'border-ban/40 bg-ban/10' : 'border-pick/40 bg-pick/10'
+            }`}
+          >
+            <Portrait roster={m.roster} slug={selected} lang={m.d.lang} className="size-16 text-xl" />
+            <div className="min-w-0 flex-1">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-bold uppercase ${
+                  isBan ? 'bg-ban text-white' : 'bg-pick text-black'
+                }`}
+              >
+                {isBan ? `✕ ${t('room.selectConfirm.banBadge')}` : `✓ ${t('room.selectConfirm.pickBadge', { set })}`}
+              </span>
+              <p className="mt-1 truncate text-lg font-bold text-fg">{name}</p>
+              {map && <p className="truncate text-xs text-muted">{map}</p>}
+            </div>
+          </div>
+          <p className="text-xs text-muted">{t('room.selectConfirm.note')}</p>
+        </div>
+      )}
+    </Dialog>
   );
 }
 

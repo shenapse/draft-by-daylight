@@ -14,6 +14,8 @@ import {
   L,
   remaining,
   revision,
+  selectConfirmDialog,
+  selectPrompt,
   setReady,
   step,
   submitRight,
@@ -56,14 +58,16 @@ test('phone: captain selects and confirms; staff controls reachable', async ({ b
     await sync(all);
     await expect.poll(() => turnOf(a)).toBe('select');
 
-    // ---- select a killer by tapping, then confirm from the fixed action bar
+    // ---- select a killer by tapping, then confirm from the confirmation dialog
     const rev = await revision(a);
     const tile = availableTiles(a).first();
+    await expect(confirmSelect(a)).toHaveCount(0);
     await tile.tap();
-    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(selectConfirmDialog(a)).toBeVisible();
     await expect(confirmSelect(a)).toBeInViewport();
     await expect(confirmSelect(a)).toBeEnabled();
     await confirmSelect(a).tap();
+    await expect(confirmSelect(a)).toHaveCount(0);
     await expect.poll(() => revision(a)).toBeGreaterThan(rev);
     for (const p of all) await expect(remaining(p, 14)).toBeVisible();
     await expectNoHorizontalOverflow(a.page, 'after ban');
@@ -77,10 +81,10 @@ test('phone: captain selects and confirms; staff controls reachable', async ({ b
     await expect(drawer).toBeVisible();
     await drawer.getByRole('button', { name: `⏸ ${L('en', 'room.staff.pause')}` }).tap();
     await expect(b.page.getByText(L('ja', 'room.pausedByStaff'))).toBeVisible();
-    await expect(confirmSelect(b)).toHaveCount(0);
+    await expect(selectPrompt(b)).toHaveCount(0);
     await drawer.getByRole('button', { name: `▶ ${L('en', 'room.staff.resume')}` }).tap();
     await expect(b.page.getByText(L('ja', 'room.pausedByStaff'))).toHaveCount(0);
-    await expect(confirmSelect(b)).toBeVisible();
+    await expect(selectPrompt(b)).toBeVisible();
 
     // Act for Bravo from the drawer, then ban on its behalf.
     await drawer.getByRole('radiogroup', { name: L('en', 'room.staff.actFor') }).getByRole('radio', { name: 'Bravo' }).tap();

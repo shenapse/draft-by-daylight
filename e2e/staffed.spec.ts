@@ -97,10 +97,10 @@ test('staffed room: force start, act for a team, pause, remove, regenerate, rest
     await expect.poll(() => turnOf(actor)).toBe('select');
     await sp.getByRole('button', { name: `⏸ ${L('en', 'room.staff.pause')}` }).click();
     for (const p of [a, b]) await expect(p.page.getByText(L('en', 'room.pausedByStaff'))).toBeVisible();
-    await expect(actor.page.getByTestId('confirm-select')).toHaveCount(0);
+    await expect(actor.page.getByTestId('select-prompt')).toHaveCount(0);
     await sp.getByRole('button', { name: `▶ ${L('en', 'room.staff.resume')}` }).click();
     for (const p of [a, b]) await expect(p.page.getByText(L('en', 'room.pausedByStaff'))).toHaveCount(0);
-    await expect(actor.page.getByTestId('confirm-select')).toBeVisible();
+    await expect(actor.page.getByTestId('select-prompt')).toBeVisible();
 
     // ---- remove Rex
     await sp.getByRole('button', { name: L('en', 'room.staff.participants'), exact: true }).click();

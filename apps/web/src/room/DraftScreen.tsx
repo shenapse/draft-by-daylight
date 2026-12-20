@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TEAM_SLOTS, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
-import { AbandonBanner, ActionBar, UndoBanner } from './ActionBar';
+import { AbandonBanner, ActionBar, SelectConfirmDialog, UndoBanner } from './ActionBar';
 import { useRoomModel } from './context';
 import { describeRight, rightsBlock, sideText } from './describe';
 import { RoomHeader } from './Header';
@@ -22,20 +22,36 @@ export function DraftScreen() {
   const p = draft?.pending ?? null;
 
   // Local selection belongs to one pending item: a new turn (even the same team's) needs a fresh one.
-  const [sel, setSel] = useState<{ key: string; killer: string } | null>(null);
+  const [sel, setSel] = useState<{ key: string; killer: string | null } | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const canSelect = !!m.actorTeam && p?.type === 'select';
   const fromServer = m.isCaptain && canSelect && view.tentative && draft?.available.includes(view.tentative) ? view.tentative : null;
   const selected = canSelect ? (sel?.key === m.pKey ? sel.killer : fromServer) : null;
   const onSelect = useCallback(
     (killer: string) => {
       setSel({ key: m.pKey, killer });
+      setConfirmOpen(true);
       // Teammates see the captain's tentative choice. Staff choices stay local.
       if (!m.onBehalfOf) void m.send({ type: 'tentative', killer }, { quiet: true });
     },
     [m],
   );
-  const clearSelection = useCallback(() => setSel(null), []);
-  useEffect(() => setSel((s) => (s && s.key !== m.pKey ? null : s)), [m.pKey]);
+  const cancelSelection = useCallback(() => {
+    setConfirmOpen(false);
+    setSel({ key: m.pKey, killer: null });
+    if (!m.onBehalfOf) void m.send({ type: 'tentative', killer: null }, { quiet: true });
+  }, [m]);
+  const clearSelection = useCallback(() => {
+    setConfirmOpen(false);
+    setSel(null);
+  }, []);
+  useEffect(() => {
+    setSel((s) => (s && s.key !== m.pKey ? null : s));
+    setConfirmOpen(false);
+  }, [m.pKey]);
+  useEffect(() => {
+    if (!canSelect) setConfirmOpen(false);
+  }, [canSelect]);
 
   useTabTitle();
 
@@ -77,8 +93,15 @@ export function DraftScreen() {
           </div>
           <div style={{ height: barH }} className="lg:hidden" aria-hidden />
           <div ref={barRef} className="max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:shadow-[0_-8px_24px_rgb(0_0_0/0.5)]">
-            <ActionBar selected={selected} clearSelection={clearSelection} />
+            <ActionBar />
           </div>
+          <SelectConfirmDialog
+            open={canSelect && confirmOpen}
+            p={p?.type === 'select' ? p : null}
+            selected={selected}
+            onCancel={cancelSelection}
+            onConfirmed={clearSelection}
+          />
         </section>
       </div>
       <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
