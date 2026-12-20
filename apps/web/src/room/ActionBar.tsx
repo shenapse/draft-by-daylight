@@ -4,41 +4,130 @@ import { actingTeams, otherTeam, type DraftHistoryEntry, type PendingItem, type 
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, rightsBlock, sideText, teamName } from './describe';
-import { Button, ConfirmDialog, CopyButton, TeamName } from './ui';
+import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, mapName, rightsBlock, sideText, teamName } from './describe';
+import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamName } from './ui';
 import { ShareImageButton } from '../share/ShareImage';
 
 /**
- * Bottom of the center column: what this viewer can do now. Select-then-confirm for bans/picks,
- * two options + confirm for choices and rights, waiting text otherwise, undo, abandoning and
- * finalization.
+ * Top of the main draft panel (above the killer pool): what this viewer can do now. Prompt for
+ * bans/picks (confirmation opens in a modal window when a killer is selected), two options +
+ * confirm for choices and rights, waiting text otherwise, abandoning and finalization.
  */
-export function ActionBar({ selected, clearSelection }: { selected: string | null; clearSelection: () => void }) {
+export function ActionBar() {
+  const t = useT();
   const m = useRoomModel();
   const { view } = m;
   const p = view.draft?.pending ?? null;
+  const isPromptOverlay =
+    view.status === 'drafting' && !!m.actorTeam && !!p && (p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'rights');
+  const [minimized, setMinimized] = useState(false);
+
+  // Re-open the decision window whenever a new non-pick/ban turn arrives (or staff starts acting for a team).
+  useEffect(() => setMinimized(false), [m.pKey, m.actorTeam]);
+
   let main: ReactNode = null;
   if (view.status === 'abandoned') main = <AbandonedPanel />;
   else if (view.status === 'complete' || view.status === 'finalized') main = <FinalizePanel />;
   else if (p) {
-    if (p.type === 'select') main = <SelectAction p={p} selected={selected} clearSelection={clearSelection} />;
-    else if (p.type === 'rights') main = <RightsAction p={p} />;
+    if (p.type === 'select') main = <SelectAction p={p} />;
     else if (p.type === 'confirmToss') main = <TossAction p={p} />;
+    else if (isPromptOverlay) {
+      const txt = describePending(m.d, p);
+      main = (
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <span className="animate-pulse rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-white">{t('room.yourTurn')}</span>
+          <span className="text-sm font-semibold text-fg">{txt.action}</span>
+          {minimized && (
+            <Button size="sm" variant="primary" className="ml-auto" onClick={() => setMinimized(false)} data-testid="action-prompt-open">
+              {t('room.actionModal.open')}
+            </Button>
+          )}
+        </div>
+      );
+    } else if (p.type === 'rights') main = <RightsAction p={p} />;
     else main = <ChoiceAction p={p} />;
   }
+  if (!main && !m.onBehalfOf) return null;
+
+  const showOverlay = isPromptOverlay && !minimized && !!p && (p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'rights');
+  const canConfirmFinalize =
+    view.status === 'complete' &&
+    (view.finalize.requires === 'staff' ? m.isStaff && !view.finalize.confirmed.staff : m.isCaptain && !!m.myTeam && !view.finalize.confirmed[m.myTeam]);
+  const highlighted = isPromptOverlay || canConfirmFinalize;
+
   return (
-    <div className="flex flex-col gap-2 border-t border-border bg-surface px-3 py-2 lg:rounded-b-lg">
-      {m.onBehalfOf && (
-        <p className="rounded bg-warn/15 px-2 py-1 text-xs font-semibold text-warn" role="status">
-          ⚠ {t_actingFor(m)}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{main}</div>
-        <UndoButton />
-        <AbandonButton />
+    <>
+      <div
+        className={`flex flex-col gap-2 rounded-t-lg border-b px-3 py-2 ${
+          highlighted ? 'border-accent/60 bg-accent/12' : 'border-border bg-surface-2/40'
+        }`}
+      >
+        {m.onBehalfOf && !showOverlay && (
+          <p className="rounded bg-warn/15 px-2 py-1 text-xs font-semibold text-warn" role="status">
+            ⚠ {t_actingFor(m)}
+          </p>
+        )}
+        {main && <div className="flex min-w-0 flex-wrap items-center gap-2">{main}</div>}
       </div>
+      {showOverlay && <ActionPromptOverlay p={p} onPeek={() => setMinimized(true)} />}
+    </>
+  );
+}
+
+/**
+ * Centered attention-drawing card for non-pick/ban actions (chooseFirst, chooseSide, rights),
+ * matching TossReveal (never blocks header/room controls around it) while letting the user peek
+ * at the full board at any time.
+ */
+function ActionPromptOverlay({
+  p,
+  onPeek,
+}: {
+  p: Extract<PendingItem, { type: 'chooseFirst' | 'chooseSide' | 'rights' }>;
+  onPeek: () => void;
+}) {
+  const t = useT();
+  const m = useRoomModel();
+  const txt = describePending(m.d, p);
+  return (
+    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center p-4">
+      <section
+        aria-label={txt.action}
+        data-testid="action-prompt-modal"
+        className="pointer-events-auto flex max-h-[90dvh] w-[min(32rem,100%)] flex-col gap-3 overflow-y-auto rounded-xl border-2 border-accent/85 bg-surface/98 p-5 shadow-[0_0_36px_rgb(109_74_255/0.3),0_20px_50px_rgb(0_0_0/0.75)]"
+        style={{ animation: 'pb-pop-in .22s ease-out' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 animate-pulse rounded bg-accent px-2 py-0.5 text-xs font-bold text-white">{t('room.yourTurn')}</span>
+            {txt.phase && <span className="truncate text-xs font-medium text-muted">{txt.phase}</span>}
+          </div>
+          <Button size="sm" variant="ghost" onClick={onPeek} data-testid="action-prompt-peek">
+            {t('room.actionModal.peek')}
+          </Button>
+        </div>
+        {m.onBehalfOf && (
+          <p className="rounded bg-warn/15 px-2.5 py-1.5 text-xs font-semibold text-warn" role="status">
+            ⚠ {t_actingFor(m)}
+          </p>
+        )}
+        {p.type === 'rights' ? <RightsAction p={p} inModal /> : <ChoiceAction p={p} inModal />}
+      </section>
     </div>
+  );
+}
+
+/** Non-fixed footer at the very bottom of the page for secondary room controls (undo / abandon). */
+export function DraftFooter() {
+  const m = useRoomModel();
+  const last = canShowUndo(m);
+  const abandon = canShowAbandon(m);
+  if (!last && !abandon) return null;
+  return (
+    <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-3 py-1.5" data-testid="draft-footer">
+      {last && <UndoButton last={last} />}
+      {abandon && <AbandonButton />}
+    </footer>
   );
 }
 
@@ -56,18 +145,9 @@ function Waiting({ teams, what }: { teams: TeamSlot[]; what: string }) {
   );
 }
 
-function SelectAction({
-  p,
-  selected,
-  clearSelection,
-}: {
-  p: Extract<PendingItem, { type: 'select' }>;
-  selected: string | null;
-  clearSelection: () => void;
-}) {
+function SelectAction({ p }: { p: Extract<PendingItem, { type: 'select' }> }) {
   const t = useT();
   const m = useRoomModel();
-  const [busy, setBusy] = useState(false);
   const isBan = p.kind === 'ban';
   if (!m.actorTeam) {
     const mine = m.myTeam === p.team;
@@ -84,34 +164,101 @@ function SelectAction({
       />
     );
   }
-  const name = selected ? killerName(m.d, selected) : null;
-  const label = name
-    ? isBan
-      ? t('room.confirm.ban', { killer: name })
-      : t('room.confirm.pick', { killer: name, set: (p.setIndex ?? 0) + 1 })
-    : t(isBan ? 'room.selectToBan' : 'room.selectToPick');
   return (
-    <>
-      <span className="text-sm text-muted">{name ? t('room.selected', { killer: name }) : t('room.selectHint')}</span>
-      <Button
-        size="lg"
-        variant={isBan ? 'danger' : 'primary'}
-        className={`ml-auto max-sm:w-full ${!isBan && name ? '!bg-pick !text-black' : ''}`}
-        data-testid="confirm-select"
-        disabled={!selected}
-        busy={busy}
-        onClick={async () => {
-          if (!selected) return;
-          setBusy(true);
-          const r = await m.send({ type: 'act', action: { kind: 'select', killer: selected }, onBehalfOf: m.onBehalfOf });
-          setBusy(false);
-          if (r.ok) clearSelection();
-        }}
-      >
-        {name ? (isBan ? '✕ ' : '✓ ') : ''}
-        {label}
-      </Button>
-    </>
+    <span className="text-sm text-muted" data-testid="select-prompt">
+      {t('room.selectHint')}
+    </span>
+  );
+}
+
+/** Confirmation window shown when the acting captain (or staff) selects a killer in the pool. */
+export function SelectConfirmDialog({
+  open,
+  p,
+  selected,
+  onCancel,
+  onConfirmed,
+}: {
+  open: boolean;
+  p: Extract<PendingItem, { type: 'select' }> | null;
+  selected: string | null;
+  onCancel: () => void;
+  onConfirmed: () => void;
+}) {
+  const t = useT();
+  const m = useRoomModel();
+  const [busy, setBusy] = useState(false);
+
+  const active = open && !!p && !!selected && !!m.actorTeam;
+  const isBan = p?.kind === 'ban';
+  const set = (p?.setIndex ?? 0) + 1;
+  const name = selected ? killerName(m.d, selected) : '';
+  const map = selected ? mapName(m.d, m.view.ruleset.killerMaps[selected] ?? null) : null;
+  const title = isBan ? t('room.selectConfirm.banTitle') : t('room.selectConfirm.pickTitle', { set });
+  const confirmLabel = isBan ? t('room.confirm.ban', { killer: name }) : t('room.confirm.pick', { killer: name, set });
+
+  return (
+    <Dialog
+      open={active}
+      onClose={onCancel}
+      locked={busy}
+      title={title}
+      testId="select-confirm-dialog"
+      className={`shadow-2xl backdrop:bg-black/75 ${isBan ? 'border-ban/70' : 'border-pick/70'}`}
+      footer={
+        <>
+          <Button disabled={busy} onClick={onCancel}>
+            {t('btn.cancel')}
+          </Button>
+          <Button
+            size="lg"
+            variant={isBan ? 'danger' : 'primary'}
+            className={`max-sm:w-full ${!isBan ? '!bg-pick !text-black hover:!bg-pick/90' : ''}`}
+            data-testid="confirm-select"
+            busy={busy}
+            onClick={async () => {
+              if (!selected) return;
+              setBusy(true);
+              const r = await m.send({ type: 'act', action: { kind: 'select', killer: selected }, onBehalfOf: m.onBehalfOf });
+              setBusy(false);
+              if (r.ok) onConfirmed();
+            }}
+          >
+            {isBan ? '✕ ' : '✓ '}
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {selected && (
+        <div className="flex flex-col gap-3">
+          {m.onBehalfOf && (
+            <p className="rounded bg-warn/15 px-2.5 py-1.5 text-xs font-semibold text-warn" role="status">
+              ⚠ {t_actingFor(m)}
+            </p>
+          )}
+          <div
+            className={`flex items-center gap-3.5 rounded-lg border p-3 ${
+              isBan ? 'border-ban/40 bg-ban/10' : 'border-pick/40 bg-pick/10'
+            }`}
+          >
+            <Portrait roster={m.roster} slug={selected} lang={m.d.lang} className="size-16 text-xl" />
+            <div className="min-w-0 flex-1">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-bold uppercase ${
+                  isBan ? 'bg-ban text-white' : 'bg-pick text-black'
+                }`}
+              >
+                {isBan ? `✕ ${t('room.selectConfirm.banBadge')}` : `✓ ${t('room.selectConfirm.pickBadge', { set })}`}
+              </span>
+              <p className="mt-1 truncate text-lg font-bold text-fg">{name}</p>
+              {map && <p className="truncate text-xs text-muted">{map}</p>}
+            </div>
+          </div>
+          <p className="text-xs text-muted">{t('room.selectConfirm.note')}</p>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -144,7 +291,7 @@ function TossAction({ p }: { p: Extract<PendingItem, { type: 'confirmToss' }> })
 }
 
 /** chooseFirst / chooseSide: pick one of the two teams, then confirm. */
-function ChoiceAction({ p }: { p: Extract<PendingItem, { type: 'chooseFirst' | 'chooseSide' }> }) {
+function ChoiceAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 'chooseFirst' | 'chooseSide' }>; inModal?: boolean }) {
   const t = useT();
   const m = useRoomModel();
   const [choice, setChoice] = useState<TeamSlot | null>(null);
@@ -156,9 +303,9 @@ function ChoiceAction({ p }: { p: Extract<PendingItem, { type: 'chooseFirst' | '
   const optLabel = (s: TeamSlot) =>
     isFirst ? t('room.choice.first', { team: teamName(m.d, s) }) : t('room.choice.side', { team: teamName(m.d, s) });
   return (
-    <div className="flex w-full flex-col gap-2" data-testid="action-choice">
-      <p className="text-sm font-semibold">{what}</p>
-      <div role="radiogroup" aria-label={what} className="flex flex-wrap gap-2">
+    <div className={`flex w-full flex-col ${inModal ? 'gap-3' : 'gap-2'}`} data-testid="action-choice">
+      <p className={inModal ? 'text-base font-bold text-fg' : 'text-sm font-semibold'}>{what}</p>
+      <div role="radiogroup" aria-label={what} className={inModal ? 'flex flex-col gap-2.5' : 'flex flex-wrap gap-2'}>
         {(['team1', 'team2'] as const).map((s) => (
           <button
             key={s}
@@ -166,7 +313,9 @@ function ChoiceAction({ p }: { p: Extract<PendingItem, { type: 'chooseFirst' | '
             role="radio"
             aria-checked={choice === s}
             onClick={() => setChoice(s)}
-            className={`flex min-w-[10rem] flex-1 items-center gap-2 rounded-md border px-3 py-2 text-left text-sm ${
+            className={`flex items-center gap-2.5 rounded-lg border px-3.5 text-left text-sm transition ${
+              inModal ? 'w-full py-3' : 'min-w-[10rem] flex-1 py-2'
+            } ${
               choice === s ? 'border-fg bg-surface-3 ring-2 ring-fg' : 'border-border-strong bg-surface-2 hover:bg-surface-3'
             }`}
           >
@@ -178,7 +327,7 @@ function ChoiceAction({ p }: { p: Extract<PendingItem, { type: 'chooseFirst' | '
         <Button
           size="lg"
           variant="primary"
-          className="max-sm:w-full"
+          className={inModal ? 'mt-1 w-full' : 'max-sm:w-full'}
           data-testid="confirm-choice"
           disabled={!choice}
           busy={busy}
@@ -201,7 +350,7 @@ function ChoiceAction({ p }: { p: Extract<PendingItem, { type: 'chooseFirst' | '
 }
 
 /** Private request of one of two rights. Shows who has submitted, never what. */
-function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
+function RightsAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 'rights' }>; inModal?: boolean }) {
   const t = useT();
   const m = useRoomModel();
   const [choice, setChoice] = useState<0 | 1 | null>(null);
@@ -212,17 +361,21 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
   const rights = block.rights.map((r) => describeRight(m.d, r));
   const mine = m.view.draft?.mySubmission ?? null;
   return (
-    <div className="flex w-full flex-col gap-2" data-testid="action-rights">
+    <div className={`flex w-full flex-col ${inModal ? 'gap-3' : 'gap-2'}`} data-testid="action-rights">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="font-semibold text-sm">{p.round === 2 ? sideText(m.d, 'room.rights.round2') : t('room.rights.title')}</span>
-        {(['team1', 'team2'] as const).map((s) => (
-          <span key={s} className="inline-flex items-center gap-1">
-            <TeamName slot={s} names={m.teamNames} />
-            <span className={p.submitted[s] ? 'text-pick' : 'text-muted'}>
-              {p.submitted[s] ? `✓ ${t('room.rights.submitted')}` : `… ${t('room.rights.notYet')}`}
+        <span className={inModal ? 'text-base font-bold text-fg' : 'text-sm font-semibold'}>
+          {p.round === 2 ? sideText(m.d, 'room.rights.round2') : t('room.rights.title')}
+        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {(['team1', 'team2'] as const).map((s) => (
+            <span key={s} className="inline-flex items-center gap-1">
+              <TeamName slot={s} names={m.teamNames} />
+              <span className={p.submitted[s] ? 'text-pick' : 'text-muted'}>
+                {p.submitted[s] ? `✓ ${t('room.rights.submitted')}` : `… ${t('room.rights.notYet')}`}
+              </span>
             </span>
-          </span>
-        ))}
+          ))}
+        </div>
       </div>
       {m.myTeam && mine !== null && !m.onBehalfOf && (
         <p className="text-sm">
@@ -232,7 +385,7 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
       {m.actorTeam ? (
         <>
           <p className="text-xs text-muted">{sideText(m.d, 'room.rights.help')}</p>
-          <div role="radiogroup" aria-label={t('room.rights.title')} className="flex flex-wrap gap-2">
+          <div role="radiogroup" aria-label={t('room.rights.title')} className={inModal ? 'flex flex-col gap-2.5' : 'flex flex-wrap gap-2'}>
             {rights.map((r, i) => (
               <button
                 key={i}
@@ -240,7 +393,9 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
                 role="radio"
                 aria-checked={choice === i}
                 onClick={() => setChoice(i as 0 | 1)}
-                className={`flex min-w-[12rem] flex-1 items-center gap-2 rounded-md border px-3 py-2 text-left text-sm ${
+                className={`flex items-center gap-2.5 rounded-lg border px-3.5 text-left text-sm transition ${
+                  inModal ? 'w-full py-3' : 'min-w-[12rem] flex-1 py-2'
+                } ${
                   choice === i ? 'border-fg bg-surface-3 ring-2 ring-fg' : 'border-border-strong bg-surface-2 hover:bg-surface-3'
                 }`}
               >
@@ -248,7 +403,7 @@ function RightsAction({ p }: { p: Extract<PendingItem, { type: 'rights' }> }) {
                 {r}
               </button>
             ))}
-            <Button size="lg" variant="primary" className="max-sm:w-full" disabled={choice === null} onClick={() => setConfirm(true)}>
+            <Button size="lg" variant="primary" className={inModal ? 'mt-1 w-full' : 'max-sm:w-full'} disabled={choice === null} onClick={() => setConfirm(true)}>
               {t('room.rights.submit')}
             </Button>
           </div>
@@ -295,10 +450,7 @@ export function lastUndoable(h: readonly DraftHistoryEntry[]): DraftHistoryEntry
   return null;
 }
 
-function UndoButton() {
-  const t = useT();
-  const m = useRoomModel();
-  const [open, setOpen] = useState(false);
+function canShowUndo(m: ReturnType<typeof useRoomModel>): DraftHistoryEntry | null {
   const { view } = m;
   if (view.status !== 'drafting' && view.status !== 'complete') return null;
   const last = view.draft ? lastUndoable(view.draft.history) : null;
@@ -306,6 +458,13 @@ function UndoButton() {
   const captain = m.isCaptain && !!m.myTeam;
   if (!m.isStaff && !captain) return null;
   if (!m.isStaff && view.undoRequest) return null;
+  return last;
+}
+
+function UndoButton({ last }: { last: DraftHistoryEntry }) {
+  const t = useT();
+  const m = useRoomModel();
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
@@ -380,14 +539,17 @@ export function UndoBanner() {
 
 // ----------------------------------------------------------------------------- abandon
 
+function canShowAbandon(m: ReturnType<typeof useRoomModel>): boolean {
+  const { view } = m;
+  if (view.status !== 'drafting' && view.status !== 'complete') return false;
+  return view.config.mode === 'selfService' && m.isCaptain && !!m.myTeam && !view.abandonRequest;
+}
+
 /** A captain of a self-service room asks to abandon (staff abandon from the staff controls). */
 function AbandonButton() {
   const t = useT();
   const m = useRoomModel();
   const [open, setOpen] = useState(false);
-  const { view } = m;
-  if (view.status !== 'drafting' && view.status !== 'complete') return null;
-  if (view.config.mode !== 'selfService' || !m.isCaptain || !m.myTeam || view.abandonRequest) return null;
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>

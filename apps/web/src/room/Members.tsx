@@ -162,7 +162,7 @@ function MemberActionsDialog({ p, onClose }: { p: ParticipantView; onClose: () =
 }
 
 /** "Claim captain" for a teammate when the team has no captain or the captain has been gone for the grace period. */
-export function ClaimCaptain({ slot }: { slot: TeamSlot }) {
+export function ClaimCaptain({ slot, banner }: { slot: TeamSlot; banner?: boolean }) {
   const t = useT();
   const m = useRoomModel();
   const now = useNow(500);
@@ -174,6 +174,29 @@ export function ClaimCaptain({ slot }: { slot: TeamSlot }) {
   if (!captainGone) return null;
   const left = team.captainId && team.claimableAt ? team.claimableAt - serverTime(m, now) : 0;
   const waiting = left > 0;
+  if (banner) {
+    return (
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warn/50 bg-warn/10 px-3 py-1.5 text-xs"
+      >
+        <span className="font-medium text-warn">{team.captainId ? t('room.captainAway') : t('room.claim')}</span>
+        <Button
+          size="sm"
+          variant="secondary"
+          busy={busy}
+          disabled={waiting}
+          onClick={async () => {
+            setBusy(true);
+            await m.send({ type: 'claimCaptain' });
+            setBusy(false);
+          }}
+        >
+          <span aria-hidden>♛</span> {waiting ? t('room.claimIn', { time: fmtClock(left) }) : t('room.claim')}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="space-y-1">
       {team.captainId && <p className="text-xs text-warn">{t('room.captainAway')}</p>}

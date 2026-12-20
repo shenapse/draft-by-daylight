@@ -34,6 +34,9 @@ export function Dialog({
   children,
   footer,
   wide,
+  locked,
+  className = '',
+  testId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,6 +44,10 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Prevent Escape / close button dismissal while an action is in flight. */
+  locked?: boolean;
+  className?: string;
+  testId?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -57,16 +64,21 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      data-testid={testId}
       aria-labelledby={titleId}
       // React propagates `close`/`cancel` from nested dialogs through the component tree: only
       // handle this dialog's own events, or closing a child dialog would close this one too.
-      onClose={(e) => e.target === e.currentTarget && openRef.current && onClose()}
+      onClose={(e) => {
+        if (e.target !== e.currentTarget || !openRef.current) return;
+        if (locked) e.currentTarget.showModal();
+        else onClose();
+      }}
       onCancel={(e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        if (!locked) onClose();
       }}
-      className={`m-auto max-h-[90dvh] w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-border-strong bg-surface p-0 text-fg backdrop:bg-black/60 ${wide ? 'max-w-5xl' : 'max-w-md'}`}
+      className={`m-auto max-h-[90dvh] w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-border-strong bg-surface p-0 text-fg backdrop:bg-black/60 ${wide ? 'max-w-5xl' : 'max-w-md'} ${className}`}
     >
       {open && (
         <div className="flex max-h-[90dvh] flex-col">
@@ -74,7 +86,7 @@ export function Dialog({
             <h2 id={titleId} className="text-base font-semibold">
               {title}
             </h2>
-            <Button variant="ghost" size="sm" onClick={onClose} aria-label={t('btn.close')}>
+            <Button variant="ghost" size="sm" disabled={locked} onClick={onClose} aria-label={t('btn.close')}>
               ✕
             </Button>
           </div>

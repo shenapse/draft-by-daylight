@@ -1,6 +1,7 @@
-// Draws a finished draft as a PNG to post on social media: the sets, the bans and the killer pool they
-// came from, and optionally the draft log. Canvas 2D only, so it needs no library. Text comes from describe.ts, so the image says
-// what the result page says, in the viewer's language. Participant names never appear, except as the sides' own names.
+// Draws a finished draft as a PNG to post on social media: the sets, a 2-lane draft timeline,
+// the killer pool they came from, and optionally the text draft log. Canvas 2D only, so it needs
+// no library. Text comes from describe.ts, so the image says what the result page says, in the
+// viewer's language. Participant names never appear, except as the sides' own names.
 import { finalDraftEntries, sortByLocalName, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
 import { describeDraftEntry, fmtDateTime, killerName, mapName, teamName, type DescribeCtx } from '../room/describe';
 
@@ -32,13 +33,18 @@ const C = {
   surface2: '#1f232c',
   surface3: '#282d38',
   border: 'rgba(255,255,255,0.12)',
+  borderStrong: 'rgba(255,255,255,0.24)',
   fg: '#e8eaee',
+  fgSoft: '#c4c9d4',
   muted: '#9aa1ad',
   faint: '#6b7280',
   team1: '#3b9eff',
   team2: '#ff8a3d',
   ban: '#e5484d',
+  banStrong: '#c9353b',
+  banBorder: 'rgba(229,72,77,0.52)',
   pick: '#30a46c',
+  pickText: '#6fdca6',
   warn: '#f5d90a',
 };
 const FONT_FAMILY = `'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', 'Meiryo', ui-sans-serif, system-ui, sans-serif`;
@@ -72,9 +78,16 @@ export async function drawResultImage(input: ResultImageInput, mode: ResultImage
 
 // ----------------------------------------------------------------------------- data
 
-interface BanItem {
-  killer: string;
-  name: string;
+type TimelineKind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override';
+
+interface TimelineItem {
+  kind: TimelineKind;
+  team: TeamSlot | null;
+  label: string;
+  killer?: string;
+  setIndex?: number;
+  block?: string | null;
+  orderNum?: number;
 }
 
 /** A killer of the pool the teams drafted from, and what became of it. */
@@ -97,12 +110,14 @@ interface Model {
   title: string;
   date: string;
   sets: readonly DraftSet[];
-  bans: Record<TeamSlot, BanItem[]>;
-  randomBans: BanItem[];
+  timeline: TimelineItem[];
   pool: PoolItem[];
   log: LogItem[];
   url: string | null;
 }
+
+const isKillerStep = (k: TimelineKind) => k === 'ban' || k === 'pick' || k === 'random' || k === 'last';
+const isPickLike = (k: TimelineKind) => k === 'pick' || k === 'last';
 
 function logTeam(e: DraftHistoryEntry): TeamSlot | null {
   switch (e.type) {
@@ -123,6 +138,69 @@ function logTeam(e: DraftHistoryEntry): TeamSlot | null {
   }
 }
 
+function buildTimeline(d: DescribeCtx, entries: readonly DraftHistoryEntry[]): TimelineItem[] {
+  const { t } = d;
+  const items: TimelineItem[] = [];
+  for (const e of entries) {
+    switch (e.type) {
+      case 'ban':
+        items.push(
+          e.random || !e.team
+            ? { kind: 'random', team: null, label: t('room.seq.random'), killer: e.killer, block: e.phaseId }
+            : { kind: 'ban', team: e.team, label: t('room.seq.ban'), killer: e.killer, block: e.phaseId },
+        );
+        break;
+      case 'pick':
+        items.push({
+          kind: 'pick',
+          team: e.team,
+          label: t('room.seq.pickSet', { n: e.setIndex + 1 }),
+          killer: e.killer,
+          setIndex: e.setIndex,
+          block: e.phaseId,
+        });
+        break;
+      case 'lastKiller':
+        items.push({
+          kind: 'last',
+          team: e.team,
+          label: t('room.seq.lastSet', { n: e.setIndex + 1 }),
+          killer: e.killer,
+          setIndex: e.setIndex,
+          block: e.phaseId,
+        });
+        break;
+      case 'side':
+        items.push({
+          kind: 'side',
+          team: e.killerFirst,
+          label: t('room.seq.sideSet', { n: e.setIndex + 1 }),
+          setIndex: e.setIndex,
+        });
+        break;
+      case 'first':
+        items.push({ kind: 'first', team: e.team, label: t('room.seq.first'), block: e.phaseId });
+        break;
+      case 'toss':
+        items.push({ kind: 'toss', team: e.winner, label: t('room.seq.toss') });
+        break;
+      case 'rightsResolved':
+        items.push({ kind: 'rights', team: null, label: `★ ${t('room.seq.rights')}`, block: e.blockId });
+        break;
+      case 'override':
+        items.push({ kind: 'override', team: null, label: t('room.seq.override'), setIndex: e.setIndex });
+        break;
+      case 'rightsRevealed':
+        break;
+    }
+  }
+  let n = 0;
+  for (const item of items) {
+    if (isKillerStep(item.kind)) item.orderNum = ++n;
+  }
+  return items;
+}
+
 /** The whole pool in the order the room shows it, each killer marked as the draft ended. */
 function buildPool(d: DescribeCtx, entries: readonly DraftHistoryEntry[], sets: readonly DraftSet[]): PoolItem[] {
   const use = new Map<string, PoolItem['use']>();
@@ -136,18 +214,12 @@ function buildPool(d: DescribeCtx, entries: readonly DraftHistoryEntry[], sets: 
 function buildModel(input: ResultImageInput): Model {
   const { d } = input;
   const entries = finalDraftEntries(input.history);
-  const ban = (killer: string): BanItem => ({ killer, name: killerName(d, killer) });
-  const bans = entries.flatMap((e) => (e.type === 'ban' ? [e] : []));
   return {
     d,
     title: input.title,
     date: fmtDateTime(d.lang, input.completedAt),
     sets: input.sets,
-    bans: {
-      team1: bans.filter((b) => b.team === 'team1' && !b.random).map((b) => ban(b.killer)),
-      team2: bans.filter((b) => b.team === 'team2' && !b.random).map((b) => ban(b.killer)),
-    },
-    randomBans: bans.filter((b) => b.random || !b.team).map((b) => ban(b.killer)),
+    timeline: buildTimeline(d, entries),
     pool: buildPool(d, entries, input.sets),
     log: entries.map((e, i) => ({
       n: i + 1,
@@ -164,7 +236,7 @@ function buildModel(input: ResultImageInput): Model {
 interface Images {
   /** Killer art for set cards: the tall portrait, else the square icon. */
   portrait: Map<string, HTMLImageElement>;
-  /** Square killer icons for bans and the pool. */
+  /** Square killer icons for the timeline and the pool. */
   icon: Map<string, HTMLImageElement>;
   map: Map<string, HTMLImageElement>;
 }
@@ -194,9 +266,15 @@ async function loadImages(m: Model, roster: RosterIndex): Promise<Images> {
     }
     if (s.map) add(out.map, s.map, roster.map(s.map)?.image);
   }
-  for (const b of [...m.bans.team1, ...m.bans.team2, ...m.randomBans, ...m.pool]) {
-    const k = roster.killer(b.killer);
-    add(out.icon, b.killer, k?.icon || k?.portrait);
+  for (const item of m.timeline) {
+    if (item.killer) {
+      const k = roster.killer(item.killer);
+      add(out.icon, item.killer, k?.icon || k?.portrait);
+    }
+  }
+  for (const p of m.pool) {
+    const k = roster.killer(p.killer);
+    add(out.icon, p.killer, k?.icon || k?.portrait);
   }
   await Promise.all(jobs);
   return out;
@@ -334,7 +412,7 @@ function paint(ctx: CanvasRenderingContext2D, m: Model, img: Images, mode: Resul
   y += 28;
 
   y = paintSets(ctx, m, img, y, draw);
-  y = paintBans(ctx, m, img, y + 22, draw);
+  y = paintTimeline(ctx, m, img, y + 22, draw);
   y = paintPool(ctx, m, img, y + 22, draw);
   if (mode === 'detailed' && m.log.length) y = paintLog(ctx, m, y + 22, draw);
 
@@ -382,11 +460,29 @@ function paintTeams(ctx: CanvasRenderingContext2D, d: DescribeCtx, x: number, y:
   }
 }
 
+// ---- section header
+
+function sectionTitle(ctx: CanvasRenderingContext2D, text: string, y: number, draw: boolean, rightReserve = 0): number {
+  if (draw) {
+    const label = text.toUpperCase();
+    ctx.font = font(14, 700);
+    ctx.fillStyle = C.muted;
+    ctx.fillText(label, PAD, y + 14);
+    const labelW = ctx.measureText(label).width;
+    const lineX = PAD + labelW + 12;
+    const lineEnd = PAD + CONTENT - (rightReserve > 0 ? rightReserve + 14 : 0);
+    if (lineEnd > lineX + 12) {
+      ctx.fillStyle = C.border;
+      ctx.fillRect(lineX, y + 9, lineEnd - lineX, 1);
+    }
+  }
+  return y + 24;
+}
+
 // ---- sets
 
-const CARD_MAX_W = 236;
-const CARD_GAP = 16;
-const CARD_TEXT_H = 92;
+const CARD_MAX_W = 188;
+const CARD_GAP = 14;
 
 function setColumns(n: number): number {
   if (n <= 5) return Math.max(1, n);
@@ -394,13 +490,26 @@ function setColumns(n: number): number {
   return Math.ceil(n / rows);
 }
 
+function setCardTextHeight(m: Model): number {
+  let maxLines = 0;
+  for (const s of m.sets) {
+    let lines = 0;
+    if (mapName(m.d, s.map)) lines++;
+    if (s.killerFirst) lines++;
+    if (s.overridden) lines++;
+    if (lines > maxLines) maxLines = lines;
+  }
+  return maxLines === 0 ? 0 : 12 + maxLines * 20;
+}
+
 function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
   const n = m.sets.length;
   if (!n) return top;
   const cols = setColumns(n);
   const cardW = Math.min(CARD_MAX_W, (CONTENT - CARD_GAP * (cols - 1)) / cols);
-  const artH = Math.round(cardW * 0.78);
-  const cardH = artH + CARD_TEXT_H;
+  const artH = Math.round(cardW * 0.54);
+  const textH = setCardTextHeight(m);
+  const cardH = artH + textH;
   const rows = Math.ceil(n / cols);
   if (draw) {
     m.sets.forEach((s, i) => {
@@ -408,18 +517,18 @@ function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
       const inRow = row === rows - 1 ? n - row * cols : cols;
       const rowW = inRow * cardW + (inRow - 1) * CARD_GAP;
       const x = PAD + (CONTENT - rowW) / 2 + (i - row * cols) * (cardW + CARD_GAP);
-      paintSetCard(ctx, m, img, s, x, top + row * (cardH + CARD_GAP), cardW, artH);
+      paintSetCard(ctx, m, img, s, x, top + row * (cardH + CARD_GAP), cardW, artH, textH);
     });
   }
   return top + rows * cardH + (rows - 1) * CARD_GAP;
 }
 
-function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: DraftSet, x: number, y: number, w: number, artH: number) {
+function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: DraftSet, x: number, y: number, w: number, artH: number, textH: number) {
   const { d } = m;
   const t = d.t;
-  const h = artH + CARD_TEXT_H;
+  const h = artH + textH;
   ctx.save();
-  roundRect(ctx, x, y, w, h, 12);
+  roundRect(ctx, x, y, w, h, 10);
   ctx.fillStyle = C.surface2;
   ctx.fill();
   ctx.clip();
@@ -437,7 +546,7 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
   const portrait = s.killer ? img.portrait.get(s.killer) : undefined;
   if (portrait) {
     // Portraits are tall, full-body cutouts: keep the head and shoulders.
-    cover(ctx, portrait, x + w * 0.04, y + 6, w * 0.92, artH - 6, portrait.naturalHeight > portrait.naturalWidth * 1.2 ? 0.04 : 0.5);
+    cover(ctx, portrait, x + w * 0.06, y + 5, w * 0.88, artH - 5, portrait.naturalHeight > portrait.naturalWidth * 1.2 ? 0.04 : 0.35);
   } else {
     ctx.fillStyle = C.muted;
     ctx.font = font(Math.round(w / 5), 700);
@@ -445,169 +554,393 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
     ctx.fillText(s.killer ? initials(d.roster.killer(s.killer)?.name ?? s.killer) : '—', x + w / 2, y + artH / 2 + w / 14);
     ctx.textAlign = 'left';
   }
-  const fade = ctx.createLinearGradient(0, y + artH * 0.55, 0, y + artH);
-  fade.addColorStop(0, 'rgba(31,35,44,0)');
-  fade.addColorStop(1, C.surface2);
-  ctx.fillStyle = fade;
-  ctx.fillRect(x, y, w, artH);
+  if (textH > 0) {
+    const fade = ctx.createLinearGradient(0, y + artH * 0.55, 0, y + artH);
+    fade.addColorStop(0, 'rgba(31,35,44,0)');
+    fade.addColorStop(1, C.surface2);
+    ctx.fillStyle = fade;
+    ctx.fillRect(x, y, w, artH);
+  }
 
-  // Top stripe in the picking team's color.
+  // Top stripe in the picking team's color (identifies the picking team without a text label).
   ctx.fillStyle = teamColor(s.pickedBy);
   ctx.fillRect(x, y, w, 5);
 
-  // "Set 1" tag; the picking team's name on the right.
-  ctx.font = font(13, 700);
+  // "Set 1" tag.
+  ctx.font = font(11.5, 700);
   const tag = t('room.setN', { n: s.index + 1 });
-  const tagW = ctx.measureText(tag).width + 16;
-  roundRect(ctx, x + 10, y + 14, tagW, 24, 6);
-  ctx.fillStyle = 'rgba(15,17,21,0.82)';
+  const tagW = ctx.measureText(tag).width + 12;
+  roundRect(ctx, x + 8, y + 12, tagW, 20, 5);
+  ctx.fillStyle = 'rgba(15,17,21,0.84)';
   ctx.fill();
   ctx.fillStyle = C.fg;
-  ctx.fillText(tag, x + 18, y + 31);
-  if (s.pickedBy) {
-    ctx.font = font(12, 700);
-    const name = fit(ctx, `${teamName(d, s.pickedBy)} ${t('room.set.picked')}`, w - tagW - 40);
-    const nw = ctx.measureText(name).width + 14;
-    roundRect(ctx, x + w - 10 - nw, y + 15, nw, 22, 6);
-    ctx.fillStyle = teamColor(s.pickedBy);
-    ctx.fill();
-    ctx.fillStyle = C.bg;
-    ctx.fillText(name, x + w - 10 - nw + 7, y + 30);
-  }
+  ctx.fillText(tag, x + 14, y + 26);
 
-  // Killer, map, who starts on killer.
-  const tx = x + 14;
-  const tw = w - 28;
-  let ty = y + artH + 8;
-  ctx.font = font(20, 700);
-  ctx.fillStyle = C.fg;
-  ctx.fillText(fit(ctx, s.killer ? killerName(d, s.killer) : '—', tw), tx, ty + 12);
-  ty += 32;
-  const map = mapName(d, s.map);
-  ctx.font = font(14, 400);
-  ctx.fillStyle = C.muted;
-  if (map) ctx.fillText(fit(ctx, map, tw), tx, ty);
-  ty += 24;
-  if (s.killerFirst) {
-    ctx.font = font(13, 500);
-    ctx.fillStyle = C.faint;
-    const label = t('room.set.killerFirstLabel');
-    ctx.fillText(label, tx, ty);
-    const lw = ctx.measureText(label).width + 6;
-    ctx.font = font(14, 700);
-    ctx.fillStyle = teamColor(s.killerFirst);
-    ctx.fillText(fit(ctx, teamName(d, s.killerFirst), tw - lw), tx + lw, ty);
-  }
-  if (s.overridden) {
-    ctx.font = font(12, 600);
-    ctx.fillStyle = C.warn;
-    ctx.fillText(fit(ctx, `* ${t('room.set.overridden')}`, tw), tx, ty + 18);
+  // Map and starting side (killer name omitted for a compact card).
+  if (textH > 0) {
+    const tx = x + 12;
+    const tw = w - 24;
+    let ty = y + artH + 17;
+    const map = mapName(d, s.map);
+    if (map) {
+      ctx.font = font(13, 600);
+      ctx.fillStyle = C.fgSoft;
+      ctx.fillText(fit(ctx, map, tw), tx, ty);
+      ty += 20;
+    }
+    if (s.killerFirst) {
+      ctx.font = font(11.5, 500);
+      ctx.fillStyle = C.faint;
+      const label = t('room.set.killerFirstLabel');
+      ctx.fillText(label, tx, ty);
+      const lw = ctx.measureText(label).width + 5;
+      ctx.font = font(12.5, 700);
+      ctx.fillStyle = teamColor(s.killerFirst);
+      ctx.fillText(fit(ctx, teamName(d, s.killerFirst), tw - lw), tx + lw, ty);
+      ty += 20;
+    }
+    if (s.overridden) {
+      ctx.font = font(11, 600);
+      ctx.fillStyle = C.warn;
+      ctx.fillText(fit(ctx, `* ${t('room.set.overridden')}`, tw), tx, ty);
+    }
   }
   ctx.restore();
 
   ctx.strokeStyle = C.border;
   ctx.lineWidth = 1;
-  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 12);
+  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 10);
   ctx.stroke();
 }
 
-// ---- bans
+// ---- draft timeline (2-lane Dota-style strip matching Sequence.tsx)
 
-const BAN_ICON = 32;
-const BAN_ROW = BAN_ICON + 8;
+const TL_LEGEND_W = 156;
+const TL_PAD_X = 14;
+const TL_PAD_Y = 12;
+const TL_LANE_H = 62;
+const TL_AXIS_H = 30;
+const TL_ROW_H = TL_PAD_Y * 2 + TL_LANE_H * 2 + TL_AXIS_H;
+const TL_ROW_GAP = 12;
+const TL_BAN_SIZE = 48;
+const TL_PICK_W = 64;
+const TL_PICK_H = 56;
+const TL_NODE_GAP = 7;
+const TL_PHASE_GAP = 16;
 
-/** Lay out ban chips (icon and name) left to right, wrapping inside `width`. Returns the rows' height. */
-function paintBanChips(ctx: CanvasRenderingContext2D, img: Images, list: BanItem[], x: number, y: number, width: number, draw: boolean): number {
-  if (!list.length) {
-    if (draw) {
-      ctx.font = font(15, 400);
-      ctx.fillStyle = C.faint;
-      ctx.fillText('—', x, y + 22);
-    }
-    return BAN_ROW;
-  }
-  ctx.font = font(14, 600);
-  let cx = x;
-  let cy = y;
-  for (const b of list) {
-    const name = fit(ctx, b.name, width - BAN_ICON - 10);
-    const chipW = BAN_ICON + 8 + ctx.measureText(name).width + 16;
-    if (cx > x && cx + chipW > x + width) {
-      cx = x;
-      cy += BAN_ROW;
-    }
-    if (draw) paintBanChip(ctx, img, b, name, cx, cy);
-    cx += chipW;
-  }
-  return cy - y + BAN_ROW;
+interface MeasuredNode {
+  item: TimelineItem;
+  w: number;
+  phaseBreak: boolean;
 }
 
-function paintBanChip(ctx: CanvasRenderingContext2D, img: Images, b: BanItem, name: string, x: number, y: number) {
-  const icon = img.icon.get(b.killer);
-  ctx.save();
-  roundRect(ctx, x, y, BAN_ICON, BAN_ICON, 6);
+function measureTimelineNode(ctx: CanvasRenderingContext2D, item: TimelineItem, prev: TimelineItem | null): MeasuredNode {
+  const phaseBreak = !!(prev && item.block && prev.block && item.block !== prev.block);
+  if (isKillerStep(item.kind)) {
+    return { item, w: isPickLike(item.kind) ? TL_PICK_W + 4 : TL_BAN_SIZE + 4, phaseBreak };
+  }
+  ctx.font = font(11, 700);
+  const dotW = item.team ? 12 : 0;
+  const w = Math.max(48, Math.ceil(ctx.measureText(item.label).width) + 18 + dotW);
+  return { item, w, phaseBreak };
+}
+
+function rowWidth(nodes: readonly MeasuredNode[]): number {
+  let w = 0;
+  nodes.forEach((n, i) => {
+    if (i > 0) w += TL_NODE_GAP + (n.phaseBreak ? TL_PHASE_GAP : 0);
+    w += n.w;
+  });
+  return w;
+}
+
+/** Split timeline nodes into balanced rows that fit within `maxW`, preferring phase breaks. */
+function packTimelineRows(nodes: readonly MeasuredNode[], maxW: number): MeasuredNode[][] {
+  if (!nodes.length) return [];
+  const total = rowWidth(nodes);
+  if (total <= maxW) return [[...nodes]];
+
+  const rowCount = Math.ceil(total / maxW);
+  const target = total / rowCount;
+  const rows: MeasuredNode[][] = [];
+  let cur: MeasuredNode[] = [];
+  let curW = 0;
+
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i]!;
+    const add = cur.length === 0 ? n.w : TL_NODE_GAP + (n.phaseBreak ? TL_PHASE_GAP : 0) + n.w;
+    const wouldOverflow = cur.length > 0 && curW + add > maxW;
+    const nearTargetBreak = cur.length > 0 && n.phaseBreak && curW >= target * 0.72 && rows.length < rowCount - 1;
+    if (wouldOverflow || nearTargetBreak) {
+      rows.push(cur);
+      cur = [{ ...n, phaseBreak: false }];
+      curW = n.w;
+    } else {
+      cur.push(cur.length === 0 ? { ...n, phaseBreak: false } : n);
+      curW += add;
+    }
+  }
+  if (cur.length) rows.push(cur);
+  return rows;
+}
+
+function paintTimeline(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
+  if (!m.timeline.length) return top - 22;
+  const y0 = sectionTitle(ctx, m.d.t('result.image.timeline'), top, draw) + 4;
+  const measured = m.timeline.map((item, i) => measureTimelineNode(ctx, item, i > 0 ? m.timeline[i - 1]! : null));
+  const trackW = CONTENT - TL_LEGEND_W - TL_PAD_X * 2;
+  const rows = packTimelineRows(measured, trackW);
+
+  if (draw) {
+    rows.forEach((row, ri) => {
+      paintTimelineRow(ctx, m, img, row, PAD, y0 + ri * (TL_ROW_H + TL_ROW_GAP));
+    });
+  }
+  return y0 + rows.length * TL_ROW_H + (rows.length - 1) * TL_ROW_GAP;
+}
+
+function paintTimelineRow(ctx: CanvasRenderingContext2D, m: Model, img: Images, row: readonly MeasuredNode[], x: number, y: number) {
+  const { d } = m;
+  const { t } = d;
+  const topLaneY = y + TL_PAD_Y;
+  const axisY = topLaneY + TL_LANE_H;
+  const axisMidY = axisY + TL_AXIS_H / 2;
+  const botLaneY = axisY + TL_AXIS_H;
+
+  // Row surface container
+  roundRect(ctx, x, y, CONTENT, TL_ROW_H, 10);
+  ctx.fillStyle = C.surface;
+  ctx.fill();
+  ctx.strokeStyle = C.border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Left team legend
+  const legendRight = x + TL_LEGEND_W;
+  ctx.fillStyle = C.border;
+  ctx.fillRect(legendRight, y + 1, 1, TL_ROW_H - 2);
+
+  const legendPad = 14;
+  const legendTextW = TL_LEGEND_W - legendPad * 2 - 20;
+  // Team 1 (top lane)
+  ctx.fillStyle = C.team1;
+  roundRect(ctx, x + legendPad, topLaneY + TL_LANE_H / 2 - 6.5, 13, 13, 3);
+  ctx.fill();
+  ctx.font = font(14, 700);
+  ctx.fillText(fit(ctx, teamName(d, 'team1'), legendTextW), x + legendPad + 19, topLaneY + TL_LANE_H / 2 + 5);
+
+  // Center axis label ("ORDER")
+  ctx.font = font(10.5, 600);
+  ctx.fillStyle = C.faint;
+  ctx.fillText(t('room.seq.order').toUpperCase(), x + legendPad, axisMidY + 4);
+
+  // Team 2 (bottom lane)
+  ctx.fillStyle = C.team2;
+  roundRect(ctx, x + legendPad, botLaneY + TL_LANE_H / 2 - 6.5, 13, 13, 3);
+  ctx.fill();
+  ctx.font = font(14, 700);
+  ctx.fillText(fit(ctx, teamName(d, 'team2'), legendTextW), x + legendPad + 19, botLaneY + TL_LANE_H / 2 + 5);
+
+  // Track center axis line
+  const trackX = legendRight + TL_PAD_X;
+  const trackEnd = x + CONTENT - TL_PAD_X;
+  ctx.fillStyle = C.border;
+  ctx.fillRect(trackX, Math.round(axisMidY), trackEnd - trackX, 1);
+
+  // Nodes
+  let cx = trackX;
+  for (let i = 0; i < row.length; i++) {
+    const node = row[i]!;
+    if (i > 0) {
+      cx += TL_NODE_GAP;
+      if (node.phaseBreak) {
+        const divX = cx + Math.floor(TL_PHASE_GAP / 2);
+        ctx.fillStyle = C.borderStrong;
+        ctx.fillRect(divX, y + 10, 1, TL_ROW_H - 20);
+        cx += TL_PHASE_GAP;
+      }
+    }
+    paintTimelineNode(ctx, m, img, node.item, cx, node.w, topLaneY, axisMidY, botLaneY);
+    cx += node.w;
+  }
+}
+
+function paintTimelineNode(
+  ctx: CanvasRenderingContext2D,
+  m: Model,
+  img: Images,
+  item: TimelineItem,
+  x: number,
+  w: number,
+  topLaneY: number,
+  axisMidY: number,
+  botLaneY: number,
+) {
+  const midX = x + w / 2;
+  const killerStep = isKillerStep(item.kind);
+  const laneSlot = killerStep && item.team !== null ? item.team : null;
+
+  if (laneSlot) {
+    const laneY = laneSlot === 'team1' ? topLaneY : botLaneY;
+    const isPick = isPickLike(item.kind);
+    const slotW = isPick ? TL_PICK_W : TL_BAN_SIZE;
+    const slotH = isPick ? TL_PICK_H : TL_BAN_SIZE;
+    const sx = midX - slotW / 2;
+    const sy = laneY + (TL_LANE_H - slotH) / 2;
+
+    // Connector tick from slot to center axis
+    ctx.fillStyle = isPick ? C.pick : C.borderStrong;
+    if (laneSlot === 'team1') {
+      ctx.fillRect(midX - 0.75, sy + slotH, 1.5, axisMidY - (sy + slotH) - 7);
+    } else {
+      ctx.fillRect(midX - 0.75, axisMidY + 7, 1.5, sy - (axisMidY + 7));
+    }
+
+    // Slot icon
+    if (isPick) {
+      paintTimelinePickSlot(ctx, m, img, item.killer, sx, sy, slotW, slotH);
+    } else {
+      paintTimelineBanSlot(ctx, m, img, item.killer, sx, sy, slotW, slotH, false);
+    }
+
+    // Step number on center axis
+    if (item.orderNum !== undefined) {
+      const numStr = String(item.orderNum);
+      ctx.font = font(11, 700);
+      const nw = ctx.measureText(numStr).width + 10;
+      ctx.fillStyle = C.surface;
+      ctx.fillRect(midX - nw / 2, axisMidY - 8, nw, 16);
+      ctx.fillStyle = C.faint;
+      ctx.textAlign = 'center';
+      ctx.fillText(numStr, midX, axisMidY + 4);
+      ctx.textAlign = 'left';
+    }
+    return;
+  }
+
+  // Center-axis killer step (random ban or unassigned last killer)
+  if (killerStep) {
+    if (isPickLike(item.kind)) {
+      const sw = 58;
+      const sh = 48;
+      paintTimelinePickSlot(ctx, m, img, item.killer, midX - sw / 2, axisMidY - sh / 2, sw, sh);
+    } else {
+      const sz = 44;
+      paintTimelineBanSlot(ctx, m, img, item.killer, midX - sz / 2, axisMidY - sz / 2, sz, sz, true);
+    }
+    return;
+  }
+
+  // Non-killer event pill (toss, rights, first, side, override)
+  const pillH = 24;
+  const py = axisMidY - pillH / 2;
+  roundRect(ctx, x, py, w, pillH, 12);
   ctx.fillStyle = C.surface3;
+  ctx.fill();
+  ctx.strokeStyle = C.border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  let tx = x + 9;
+  if (item.team) {
+    ctx.fillStyle = teamColor(item.team);
+    ctx.beginPath();
+    ctx.arc(tx + 4, axisMidY, 4, 0, Math.PI * 2);
+    ctx.fill();
+    tx += 12;
+  }
+  ctx.font = font(11, 700);
+  ctx.fillStyle = C.muted;
+  ctx.fillText(item.label, tx, axisMidY + 4);
+}
+
+function paintTimelinePickSlot(
+  ctx: CanvasRenderingContext2D,
+  m: Model,
+  img: Images,
+  killer: string | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  const icon = killer ? img.icon.get(killer) : undefined;
+  ctx.save();
+  roundRect(ctx, x, y, w, h, 8);
+  ctx.fillStyle = C.surface2;
   ctx.fill();
   ctx.clip();
   if (icon) {
-    ctx.globalAlpha = 0.55;
-    ctx.filter = 'grayscale(1)';
-    cover(ctx, icon, x, y, BAN_ICON, BAN_ICON);
-    ctx.filter = 'none';
-    ctx.globalAlpha = 1;
+    cover(ctx, icon, x, y, w, h);
+  } else if (killer) {
+    ctx.fillStyle = C.muted;
+    ctx.font = font(16, 700);
+    ctx.textAlign = 'center';
+    ctx.fillText(initials(m.d.roster.killer(killer)?.name ?? killer), x + w / 2, y + h / 2 + 6);
+    ctx.textAlign = 'left';
   }
   ctx.restore();
-  // A red slash marks the ban without relying on gray alone.
-  ctx.strokeStyle = C.ban;
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x + 7, y + BAN_ICON - 7);
-  ctx.lineTo(x + BAN_ICON - 7, y + 7);
+
+  ctx.strokeStyle = C.pick;
+  ctx.lineWidth = 2.5;
+  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 8);
   ctx.stroke();
-  ctx.font = font(14, 600);
-  ctx.fillStyle = C.fg;
-  ctx.fillText(name, x + BAN_ICON + 8, y + BAN_ICON / 2 + 5);
 }
 
-function sectionTitle(ctx: CanvasRenderingContext2D, text: string, y: number, draw: boolean): number {
-  if (draw) {
+/** Draw a crisp glyph with a dark outline so it stays readable over any portrait without a box. */
+function drawOutlinedGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: number, y: number, size: number, color: string) {
+  ctx.save();
+  ctx.font = font(size, 900);
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = 'rgba(15,17,21,0.92)';
+  ctx.strokeText(glyph, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(glyph, x, y);
+  ctx.restore();
+}
+
+/** Ban slot in the timeline: desaturated with face visible, crisp red ✕ in the corner (no box, no slash). */
+function paintTimelineBanSlot(
+  ctx: CanvasRenderingContext2D,
+  m: Model,
+  img: Images,
+  killer: string | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  random: boolean,
+) {
+  const icon = killer ? img.icon.get(killer) : undefined;
+  ctx.save();
+  roundRect(ctx, x, y, w, h, 7);
+  ctx.fillStyle = C.surface2;
+  ctx.fill();
+  ctx.clip();
+  if (icon) {
+    ctx.globalAlpha = 0.7;
+    ctx.filter = 'grayscale(1)';
+    cover(ctx, icon, x, y, w, h);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+  } else if (killer) {
+    ctx.fillStyle = C.faint;
     ctx.font = font(14, 700);
-    ctx.fillStyle = C.muted;
-    ctx.fillText(text.toUpperCase(), PAD, y + 14);
-    ctx.fillStyle = C.border;
-    ctx.fillRect(PAD + ctx.measureText(text.toUpperCase()).width + 12, y + 9, CONTENT - ctx.measureText(text.toUpperCase()).width - 12, 1);
+    ctx.textAlign = 'center';
+    ctx.fillText(initials(m.d.roster.killer(killer)?.name ?? killer), x + w / 2, y + h / 2 + 5);
+    ctx.textAlign = 'left';
   }
-  return y + 24;
-}
+  ctx.restore();
 
-function paintBans(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
-  const { d } = m;
-  const t = d.t;
-  if (!m.bans.team1.length && !m.bans.team2.length && !m.randomBans.length) return top - 28;
-  let y = sectionTitle(ctx, t('result.bans'), top, draw);
-  const colW = (CONTENT - 32) / 2;
-  let colH = 0;
-  (['team1', 'team2'] as const).forEach((slot, i) => {
-    const x = PAD + i * (colW + 32);
-    if (draw) {
-      ctx.font = font(16, 700);
-      ctx.fillStyle = teamColor(slot);
-      ctx.fillText(fit(ctx, teamName(d, slot), colW), x, y + 15);
-    }
-    colH = Math.max(colH, 24 + paintBanChips(ctx, img, m.bans[slot], x, y + 24, colW, draw));
-  });
-  y += colH;
-  if (m.randomBans.length) {
-    y += 12;
-    if (draw) {
-      ctx.font = font(16, 700);
-      ctx.fillStyle = C.muted;
-      ctx.fillText(t('result.randomBans'), PAD, y + 16);
-    }
-    y += 24 + paintBanChips(ctx, img, m.randomBans, PAD, y + 24, CONTENT, draw);
-  }
-  return y;
+  ctx.strokeStyle = random ? C.borderStrong : C.banBorder;
+  ctx.lineWidth = 1.25;
+  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 7);
+  ctx.stroke();
+
+  // Crisp red ✕ (or ⚄ for random ban) in the bottom-right corner without a background box.
+  drawOutlinedGlyph(ctx, random ? '⚄' : '✕', x + w - 7, y + h - 3, random ? 13 : 14, random ? C.fg : C.ban);
 }
 
 // ---- pool
@@ -617,11 +950,51 @@ const POOL_GAP = 8;
 const POOL_ICON = 60;
 const POOL_LINE = 14;
 /** Icon, then up to two lines of name. */
-const POOL_TILE_H = POOL_ICON + 14 + POOL_LINE * 2;
+const POOL_TILE_H = POOL_ICON + 12 + POOL_LINE * 2;
+
+function paintPoolLegend(ctx: CanvasRenderingContext2D, m: Model, y: number, draw: boolean): number {
+  const { t } = m.d;
+  const pickLabel = t('room.pool.picked');
+  const banLabel = t('room.pool.banned');
+
+  const pickSwatchW = 14;
+  const banMarkW = 12;
+  ctx.font = font(12, 600);
+  const pickTextW = ctx.measureText(pickLabel).width;
+  const banTextW = ctx.measureText(banLabel).width;
+  const totalW = pickSwatchW + 6 + pickTextW + 16 + banMarkW + 5 + banTextW;
+
+  if (draw) {
+    let cx = PAD + CONTENT - totalW;
+    // Picked legend: green solid frame swatch + label
+    roundRect(ctx, cx + 1, y + 2, pickSwatchW - 2, 12, 3);
+    ctx.strokeStyle = C.pick;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    cx += pickSwatchW + 6;
+    ctx.font = font(12, 600);
+    ctx.fillStyle = C.muted;
+    ctx.fillText(pickLabel, cx, y + 13);
+    cx += pickTextW + 16;
+
+    // Banned legend: red ✕ (no box) + label
+    ctx.font = font(13, 900);
+    ctx.fillStyle = C.ban;
+    ctx.textAlign = 'center';
+    ctx.fillText('✕', cx + banMarkW / 2, y + 13.5);
+    ctx.textAlign = 'left';
+    cx += banMarkW + 5;
+    ctx.font = font(12, 600);
+    ctx.fillStyle = C.muted;
+    ctx.fillText(banLabel, cx, y + 13);
+  }
+  return totalW;
+}
 
 function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
   if (!m.pool.length) return top - 22;
-  const y = sectionTitle(ctx, `${m.d.t('room.pool.label')} (${m.pool.length})`, top, draw) + 4;
+  const legendW = paintPoolLegend(ctx, m, top, draw);
+  const y = sectionTitle(ctx, `${m.d.t('room.pool.label')} (${m.pool.length})`, top, draw, legendW) + 6;
   const tileW = (CONTENT - POOL_GAP * (POOL_COLS - 1)) / POOL_COLS;
   if (draw) {
     m.pool.forEach((p, i) => {
@@ -633,64 +1006,71 @@ function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   return y + rows * POOL_TILE_H + (rows - 1) * POOL_GAP;
 }
 
-/** One killer of the pool: banned ones grayed and struck through, picked ones framed, with a tag for either. */
+/**
+ * One killer of the pool:
+ * - Picked: full color, thick solid green frame (no set badge), bold white name.
+ * - Banned: desaturated (face still visible, no red slash), dashed team-color frame, crisp red ✕ in the corner, faint name.
+ * - Unused: full color at slightly softer opacity, subtle neutral frame, no badge.
+ */
 function paintPoolTile(ctx: CanvasRenderingContext2D, m: Model, img: Images, p: PoolItem, x: number, y: number, w: number) {
-  const { t } = m.d;
   const banned = p.use?.kind === 'ban';
+  const picked = p.use?.kind === 'pick';
   const ix = x + (w - POOL_ICON) / 2;
   const icon = img.icon.get(p.killer);
+
   ctx.save();
   roundRect(ctx, ix, y, POOL_ICON, POOL_ICON, 8);
   ctx.fillStyle = C.surface3;
   ctx.fill();
   ctx.clip();
   if (banned) {
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.62;
     ctx.filter = 'grayscale(1)';
+  } else if (!picked) {
+    ctx.globalAlpha = 0.78;
   }
   if (icon) {
     cover(ctx, icon, ix, y, POOL_ICON, POOL_ICON);
   } else {
-    ctx.fillStyle = C.muted;
+    ctx.fillStyle = banned ? C.faint : C.muted;
     ctx.font = font(18, 700);
     ctx.textAlign = 'center';
     ctx.fillText(initials(m.d.roster.killer(p.killer)?.name ?? p.killer), x + w / 2, y + POOL_ICON / 2 + 6);
   }
   ctx.restore();
 
-  if (banned) {
-    ctx.strokeStyle = C.ban;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(ix + 12, y + POOL_ICON - 12);
-    ctx.lineTo(ix + POOL_ICON - 12, y + 12);
-    ctx.stroke();
-  }
-  if (p.use) {
-    const color = teamColor(p.use.team);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = banned ? 1.5 : 3;
+  if (picked) {
+    // Thick solid green frame (green alone distinguishes picks cleanly from bans).
+    ctx.strokeStyle = C.pick;
+    ctx.lineWidth = 3;
     roundRect(ctx, ix, y, POOL_ICON, POOL_ICON, 8);
     ctx.stroke();
-    // Tag over the bottom edge, in the team's color (gray for a random ban).
-    const tag = p.use.kind === 'ban' ? t('room.pool.banned') : t('room.setN', { n: p.use.set + 1 });
-    ctx.font = font(11, 700);
-    const label = fit(ctx, tag, w - 12);
-    const tw = ctx.measureText(label).width + 12;
-    roundRect(ctx, x + (w - tw) / 2, y + POOL_ICON - 10, tw, 17, 5);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.fillStyle = C.bg;
-    ctx.fillText(label, x + (w - tw) / 2 + 6, y + POOL_ICON + 2.5);
+  } else if (banned && p.use?.kind === 'ban') {
+    // Dashed team-color frame (gray for random bans) so the banning team reads across the whole tile.
+    ctx.save();
+    ctx.strokeStyle = p.use.team ? teamColor(p.use.team) : C.muted;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    roundRect(ctx, ix + 0.5, y + 0.5, POOL_ICON - 1, POOL_ICON - 1, 8);
+    ctx.stroke();
+    ctx.restore();
+
+    // Crisp red ✕ (or ⚄ for random ban) alone in the bottom-right corner.
+    drawOutlinedGlyph(ctx, p.use.team ? '✕' : '⚄', ix + POOL_ICON - 9, y + POOL_ICON - 4, p.use.team ? 16 : 14, p.use.team ? C.ban : C.fg);
+  } else {
+    // Unused killer: quiet neutral border.
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, ix + 0.5, y + 0.5, POOL_ICON - 1, POOL_ICON - 1, 8);
+    ctx.stroke();
   }
 
-  ctx.font = font(12, p.use?.kind === 'pick' ? 700 : 500);
-  ctx.fillStyle = banned ? C.faint : C.fg;
+  ctx.font = font(12, picked ? 700 : 500);
+  ctx.fillStyle = banned ? C.faint : picked ? C.fg : C.fgSoft;
   ctx.textAlign = 'center';
   const lines = wrap(ctx, p.name, w);
   const shown = lines.length > 2 ? [lines[0]!, fit(ctx, lines.slice(1).join(' '), w)] : lines;
-  shown.forEach((l, i) => ctx.fillText(l, x + w / 2, y + POOL_ICON + 21 + i * POOL_LINE));
+  shown.forEach((l, i) => ctx.fillText(l, x + w / 2, y + POOL_ICON + 16 + i * POOL_LINE));
   ctx.textAlign = 'left';
 }
 

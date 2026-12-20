@@ -62,6 +62,7 @@ test('self-service: a captain asks to abandon, the other declines, then agrees',
       await expect(p.page.getByText(`✕ ${L('en', 'room.abandon.done')}`)).toBeVisible();
       await expect(p.page.locator('a[href*="/result/"]')).toHaveCount(0);
       await expect(p.page.getByRole('alert')).toHaveCount(0);
+      await expect(p.page.getByTestId('select-prompt')).toHaveCount(0);
       await expect(p.page.getByTestId('confirm-select')).toHaveCount(0);
       await expectNoRawKeys(p.page);
     }

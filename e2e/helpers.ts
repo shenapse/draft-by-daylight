@@ -166,6 +166,8 @@ export async function setReady(p: Person): Promise<void> {
 
 export const pool = (p: Person) => p.page.getByRole('list', { name: L(p.lang, 'room.pool.label') });
 export const availableTiles = (p: Person) => pool(p).getByRole('button', { disabled: false });
+export const selectPrompt = (p: Person) => p.page.getByTestId('select-prompt');
+export const selectConfirmDialog = (p: Person) => p.page.getByTestId('select-confirm-dialog');
 export const confirmSelect = (p: Person) => p.page.getByTestId('confirm-select');
 export const remaining = (p: Person, n: number, total = 15) => p.page.getByText(L(p.lang, 'room.pool.remaining', { n, total }), { exact: true });
 
@@ -176,7 +178,7 @@ export const tossConfirms = (p: Person) => p.page.getByTestId('toss-reveal').get
 
 /** What this viewer can do right now (rendered from the current view). */
 export async function turnOf(p: Person): Promise<Turn> {
-  if (await confirmSelect(p).count()) return 'select';
+  if (await selectPrompt(p).count()) return 'select';
   if (await p.page.getByTestId('action-choice').getByRole('radio').count()) return 'choice';
   if (await p.page.getByTestId('action-rights').getByRole('radio').count()) return 'rights';
   if (await tossConfirms(p).count()) return 'toss';
@@ -189,9 +191,10 @@ export async function selectAndConfirm(p: Person, killer?: string): Promise<stri
   const label = (await tile.getAttribute('aria-label')) ?? '';
   const rev = await revision(p);
   await tile.click();
-  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await expect(selectConfirmDialog(p)).toBeVisible();
   await expect(confirmSelect(p)).toBeEnabled();
   await confirmSelect(p).click();
+  await expect(confirmSelect(p)).toHaveCount(0);
   await applied(p, rev);
   return label;
 }
