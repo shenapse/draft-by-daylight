@@ -512,6 +512,7 @@ export const roomEn = {
   'result.image.close': 'Close',
   'result.image.hint': 'For social media and community posts. The image is in the language you are viewing, and never shows participant names.',
   'result.image.hint.player': 'For social media and community posts. The image is in the language you are viewing and shows the players’ names.',
+  'result.image.timeline': 'Draft timeline',
   'result.image.log': 'Draft log',
 };
 
@@ -1025,5 +1026,6 @@ export const roomJa: Record<keyof typeof roomEn, string> = {
   'result.image.close': '閉じる',
   'result.image.hint': 'SNSやコミュニティへの投稿用です。画像は表示中の言語で作成され、参加者の表示名は含まれません。',
   'result.image.hint.player': 'SNSやコミュニティへの投稿用です。画像は表示中の言語で作成され、プレイヤーの表示名が含まれます。',
+  'result.image.timeline': 'ドラフトタイムライン',
   'result.image.log': 'ドラフトの流れ',
 };
