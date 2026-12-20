@@ -165,7 +165,7 @@ test('self-service room: editor → captains → draft → undo → finalize →
 
     // ---- both captains confirm
     await confirmFinalize(a);
-    await expect(b.page.getByText(`✓ ${L('en', 'room.finalize.confirmed')}`)).toBeVisible();
+    await expect(b.page.getByText(`✓ ${L('en', 'room.finalize.confirmed')}`).first()).toBeVisible();
     await expectStatus([a, b], 'complete');
     await confirmFinalize(b);
     await expectStatus([a, b], 'finalized');

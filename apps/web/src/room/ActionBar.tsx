@@ -7,6 +7,7 @@ import { useRoomModel } from './context';
 import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, mapName, rightsBlock, sideText, teamName } from './describe';
 import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamName } from './ui';
 import { ShareImageButton } from '../share/ShareImage';
+import { SetsRow } from './SetsPanel';
 
 /**
  * Top of the main draft panel (above the killer pool): what this viewer can do now. Prompt for
@@ -649,7 +650,16 @@ export function FinalizePanel() {
   const t = useT();
   const m = useRoomModel();
   const { view } = m;
-  const [open, setOpen] = useState(false);
+  const fin = view.finalize;
+  const mayConfirm =
+    view.status === 'complete' &&
+    (fin.requires === 'staff' ? m.isStaff && !fin.confirmed.staff : m.isCaptain && !!m.myTeam && !fin.confirmed[m.myTeam]);
+  // Opens by itself whenever this viewer becomes able to confirm (draft completed, or completed
+  // again after an undo); staff overrides while complete do not reopen it.
+  const [open, setOpen] = useState(mayConfirm);
+  useEffect(() => {
+    if (mayConfirm) setOpen(true);
+  }, [mayConfirm]);
   if (view.status === 'finalized') {
     const url = view.resultId ? `${location.origin}/result/${view.resultId}` : null;
     return (
@@ -685,40 +695,103 @@ export function FinalizePanel() {
     f.requires === 'staff' ? m.isStaff && !f.confirmed.staff : m.isCaptain && !!m.myTeam && !f.confirmed[m.myTeam];
   return (
     <div className="flex w-full flex-wrap items-center gap-2">
+      {canConfirm && <span className="animate-pulse rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-white">{t('room.yourTurn')}</span>}
       {f.requires === 'staff' ? (
         <span className="text-sm text-muted">{t('room.finalize.staffMust')}</span>
       ) : (
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="text-muted">{sideText(m.d, 'room.finalize.captainsMust')}</span>
-          {(['team1', 'team2'] as const).map((s) => (
-            <span key={s} className="inline-flex items-center gap-1">
-              <TeamName slot={s} names={m.teamNames} />
-              <span className={f.confirmed[s] ? 'text-pick' : 'text-muted'}>
-                {f.confirmed[s] ? `✓ ${t('room.finalize.confirmed')}` : `… ${t('room.finalize.notYet')}`}
-              </span>
-            </span>
-          ))}
-        </span>
+        <FinalizeStatus />
       )}
       {canConfirm && (
-        <Button size="lg" variant="primary" className="ml-auto max-sm:w-full" onClick={() => setOpen(true)}>
+        <Button size="lg" variant="primary" className="ml-auto max-sm:w-full" onClick={() => setOpen(true)} data-testid="finalize-open">
           {t('room.finalize.button')}
         </Button>
       )}
-      <ConfirmDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t('room.finalize.title')}
-        body={
-          <>
-            <p>{t('room.finalize.body')}</p>
-            <p className="font-semibold text-warn">⚠ {t('room.finalize.permanent')}</p>
-            {f.requires === 'captains' && <p className="text-muted">{sideText(m.d, 'room.finalize.bothNote')}</p>}
-          </>
-        }
-        confirmLabel={t('room.finalize.button')}
-        onConfirm={() => m.send({ type: 'confirmFinalize' })}
-      />
+      <FinalizeConfirmDialog open={canConfirm && open} onClose={() => setOpen(false)} />
     </div>
+  );
+}
+
+/** Per-team confirmation state when both captains must confirm. */
+function FinalizeStatus() {
+  const t = useT();
+  const m = useRoomModel();
+  const f = m.view.finalize;
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className="text-muted">{sideText(m.d, 'room.finalize.captainsMust')}</span>
+      {(['team1', 'team2'] as const).map((s) => (
+        <span key={s} className="inline-flex items-center gap-1">
+          <TeamName slot={s} names={m.teamNames} />
+          <span className={f.confirmed[s] ? 'text-pick' : 'text-muted'}>
+            {f.confirmed[s] ? `✓ ${t('room.finalize.confirmed')}` : `… ${t('room.finalize.notYet')}`}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Final-result confirmation window, opened automatically when the draft completes (like the
+ * pick/ban confirmation): the decided sets, the permanence warning and one button to confirm.
+ * "View board" closes it; the action bar keeps a button to reopen it.
+ */
+function FinalizeConfirmDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
+  const m = useRoomModel();
+  const { view } = m;
+  const f = view.finalize;
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      locked={busy}
+      wide
+      title={t('room.finalize.title')}
+      testId="finalize-confirm-dialog"
+      className="!max-w-3xl border-accent/70 shadow-2xl backdrop:bg-black/75"
+      footer={
+        <>
+          <Button disabled={busy} onClick={onClose}>
+            {t('room.actionModal.peek')}
+          </Button>
+          <Button
+            size="lg"
+            variant="primary"
+            className="max-sm:w-full"
+            data-testid="confirm-finalize"
+            busy={busy}
+            onClick={async () => {
+              setBusy(true);
+              const r = await m.send({ type: 'confirmFinalize' });
+              setBusy(false);
+              if (r.ok) onClose();
+            }}
+          >
+            ✓ {t('room.finalize.button')}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-sm">{t('room.finalize.body')}</p>
+        <SetsRow
+          sets={view.draft?.sets ?? null}
+          d={m.d}
+          roster={m.roster}
+          setCount={view.ruleset.setCount}
+          sides={view.ruleset.sides}
+          large
+        />
+        {f.requires === 'captains' && (
+          <div className="rounded border border-border bg-surface-2/50 px-2.5 py-1.5">
+            <FinalizeStatus />
+          </div>
+        )}
+        <p className="rounded bg-warn/15 px-2.5 py-1.5 text-sm font-semibold text-warn">⚠ {t('room.finalize.permanent')}</p>
+        {f.requires === 'captains' && <p className="text-xs text-muted">{sideText(m.d, 'room.finalize.bothNote')}</p>}
+      </div>
+    </Dialog>
   );
 }

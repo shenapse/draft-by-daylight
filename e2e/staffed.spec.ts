@@ -133,6 +133,10 @@ test('staffed room: force start, act for a team, pause, remove, regenerate, rest
     // ---- the whole draft, then a staff override of set 1
     await runDraft(live, { rightFor: (p) => (p === a ? 0 : 1) });
     await expectStatus(live, 'complete');
+    // The final-result window opens by itself for staff; close it to use the staff tools first.
+    const finalizeWin = sp.getByTestId('finalize-confirm-dialog');
+    await expect(finalizeWin).toBeVisible();
+    await finalizeWin.getByRole('button', { name: L('en', 'room.actionModal.peek'), exact: true }).click();
     await sp.getByRole('button', { name: `✎ ${L('en', 'room.staff.override')}` }).click();
     const ov = sp.getByRole('dialog', { name: L('en', 'room.staff.override') });
     await ov.getByRole('combobox').nth(1).selectOption({ index: 1 });
