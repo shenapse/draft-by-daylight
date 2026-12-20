@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import {
+  actingTeams,
   otherTeam,
   previewRuleset,
   roleTeam,
@@ -81,6 +82,7 @@ export function SequenceStrip() {
   }, [focusIdx, items.length]);
 
   if (!draft) return null;
+  const acting = view.status === 'drafting' ? actingTeams(draft.pending) : [];
 
   return (
     <nav aria-label={t('room.seq.label')} className="flex border-b border-border bg-surface" data-testid="sequence">
@@ -89,11 +91,13 @@ export function SequenceStrip() {
         <div className="flex h-8 min-w-0 items-center gap-1.5 text-xs font-bold">
           <TeamBadge slot="team1" className="!size-3.5 !text-[9px]" />
           <span className="truncate text-team1">{teamNames[0]}</span>
+          {acting.includes('team1') && <span className="ml-auto shrink-0 text-[9px] text-team1">◀</span>}
         </div>
         <div className="flex h-5 items-center text-[9px] font-semibold tracking-wider text-faint uppercase">{t('room.seq.order')}</div>
         <div className="flex h-8 min-w-0 items-center gap-1.5 text-xs font-bold">
           <TeamBadge slot="team2" className="!size-3.5 !text-[9px]" />
           <span className="truncate text-team2">{teamNames[1]}</span>
+          {acting.includes('team2') && <span className="ml-auto shrink-0 text-[9px] text-team2">◀</span>}
         </div>
       </div>
 

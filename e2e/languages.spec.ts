@@ -23,10 +23,12 @@ import {
   type Person,
 } from './helpers';
 
-/** Opens the History and Rules drawers, checking each for raw keys. */
+/** Opens the Members (when present), History and Rules drawers, checking each for raw keys. */
 async function checkDrawers(page: Page, lang: Lang) {
-  for (const key of ['room.history', 'room.rules'] as const) {
-    await page.getByRole('button', { name: L(lang, key), exact: true }).click();
+  for (const key of ['room.members', 'room.history', 'room.rules'] as const) {
+    const btn = page.getByRole('button', { name: L(lang, key), exact: true });
+    if (key === 'room.members' && (await btn.count()) === 0) continue;
+    await btn.click();
     const drawer = page.getByRole('dialog', { name: L(lang, key) });
     await expect(drawer).toBeVisible();
     await expectNoRawKeys(page);
@@ -96,12 +98,12 @@ test('Japanese and English captains share one room; no raw i18n keys anywhere', 
     // Same acting team and the same bans per team on both screens.
     const banCounts = async (p: Person) =>
       Promise.all(
-        (['Alpha', 'ブラボー'] as const).map(async (team) => {
-          for (let n = 0; n <= 10; n++) {
-            if (await p.page.getByRole('region', { name: team }).getByText(L(p.lang, 'room.bansCount', { n })).count()) return n;
-          }
-          return -1;
-        }),
+        (['Alpha', 'ブラボー'] as const).map((team) =>
+          p.page
+            .getByRole('list', { name: L(p.lang, 'room.pool.label') })
+            .getByRole('button', { name: new RegExp(L(p.lang, 'room.pool.bannedBy', { team })) })
+            .count(),
+        ),
       );
     const [jaBans, enBans] = await Promise.all([banCounts(ja), banCounts(en)]);
     expect(jaBans).toEqual(enBans);

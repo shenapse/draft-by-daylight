@@ -24,6 +24,7 @@ export const roomEn = {
   'room.noTeamYet': 'No team yet',
   'room.noTeamYet.player': 'No seat yet',
   'room.staffList': 'Staff and organizer',
+  'room.members': 'Members',
   'room.history': 'History',
   'room.history.empty': 'Nothing has happened yet.',
   'room.history.downloadJson': 'Download JSON',
@@ -243,8 +244,6 @@ export const roomEn = {
   'room.pool.captainChoiceShort': 'Captain',
   'room.pool.noMatch': 'No killer matches your search.',
 
-  'room.bansCount': 'Bans ({n})',
-  'room.picksCount': 'Picks ({n})',
   'room.rightsHeld': 'Rights held',
   'room.set.killerFirst': '{team} starts on killer',
   'room.set.killerFirstLabel': 'Killer first:',
@@ -533,6 +532,7 @@ export const roomJa: Record<keyof typeof roomEn, string> = {
   'room.noTeamYet': 'チーム未選択',
   'room.noTeamYet.player': '席未選択',
   'room.staffList': 'スタッフ・主催者',
+  'room.members': 'メンバー',
   'room.history': '履歴',
   'room.history.empty': 'まだ履歴はありません。',
   'room.history.downloadJson': 'JSONでダウンロード',
@@ -752,8 +752,6 @@ export const roomJa: Record<keyof typeof roomEn, string> = {
   'room.pool.captainChoiceShort': '選択中',
   'room.pool.noMatch': '該当するキラーがいません。',
 
-  'room.bansCount': 'バン（{n}）',
-  'room.picksCount': 'ピック（{n}）',
   'room.rightsHeld': '獲得した権利',
   'room.set.killerFirst': '{team}が第1試合のキラー側',
   'room.set.killerFirstLabel': '先キラー：',

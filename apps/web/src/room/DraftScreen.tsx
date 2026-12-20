@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { TEAM_SLOTS, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { AbandonBanner, ActionBar, UndoBanner } from './ActionBar';
 import { useRoomModel } from './context';
-import { sideText } from './describe';
+import { describeRight, rightsBlock, sideText } from './describe';
 import { RoomHeader } from './Header';
+import { ClaimCaptain } from './Members';
 import { KillerPool } from './Pool';
 import { SequenceStrip } from './Sequence';
 import { SetsRow } from './SetsPanel';
 import { StaffBar } from './StaffPanel';
-import { TeamPanel } from './TeamPanel';
 import { TopBar } from './TopBar';
 import { TeamName } from './ui';
 
@@ -60,10 +61,11 @@ export function DraftScreen() {
       )}
       <TopBar />
       <SequenceStrip />
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 p-2 sm:grid-cols-2 lg:grid-cols-[15rem_minmax(0,1fr)_15rem] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_17rem]">
-        <TeamPanel slot="team1" className="order-2 lg:order-1" />
-        <section className="order-1 flex min-h-0 flex-col rounded-lg border border-border bg-surface sm:col-span-2 lg:order-2 lg:col-span-1">
+      <RightsBar />
+      <div className="flex min-h-0 flex-1 flex-col p-2">
+        <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-surface">
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+            {m.myTeam && <ClaimCaptain slot={m.myTeam} banner />}
             <AbandonBanner />
             <UndoBanner />
             {m.onBehalfOf === undefined && m.isStaff && m.actingFor && p && 'team' in p && p.team !== m.actingFor && (
@@ -78,9 +80,44 @@ export function DraftScreen() {
             <ActionBar selected={selected} clearSelection={clearSelection} />
           </div>
         </section>
-        <TeamPanel slot="team2" className="order-3" />
       </div>
       <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
+    </div>
+  );
+}
+
+/** Slim strip showing rights held by each team once resolved. Hidden when no rights are held. */
+function RightsBar() {
+  const t = useT();
+  const m = useRoomModel();
+  const { view, d } = m;
+  const draft = view.draft;
+  if (!draft) return null;
+  const byTeam: Record<TeamSlot, string[]> = { team1: [], team2: [] };
+  for (const r of Object.values(draft.rights)) {
+    const b = rightsBlock(view.ruleset, r.blockId);
+    if (!b) continue;
+    for (const i of [0, 1] as const) {
+      byTeam[r.holders[i]].push(describeRight(d, b.rights[i]));
+    }
+  }
+  if (!byTeam.team1.length && !byTeam.team2.length) return null;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-surface-2/60 px-3 py-1 text-xs"
+      data-testid="rights-bar"
+    >
+      {TEAM_SLOTS.map((slot) =>
+        byTeam[slot].length > 0 ? (
+          <div key={slot} className="flex min-w-0 items-center gap-1.5">
+            <TeamName slot={slot} names={m.teamNames} className="shrink-0" />
+            <span className="sr-only">{t('room.rightsHeld')}:</span>
+            <span className="truncate text-muted">
+              {byTeam[slot].map((h) => `★ ${h}`).join(' · ')}
+            </span>
+          </div>
+        ) : null,
+      )}
     </div>
   );
 }

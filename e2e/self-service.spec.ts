@@ -145,7 +145,10 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await b.page.reload();
     await expect(screen(b)).toHaveAttribute('data-status', 'drafting');
     await expect(b.page.getByText(L('en', 'room.me', { name: NAME_B, role: L('en', 'room.role.captain') }))).toBeVisible();
-    await expect(b.page.getByRole('region', { name: TEAMS[1] }).getByText(L('en', 'room.yourTeam'))).toBeVisible();
+    await b.page.getByRole('button', { name: L('en', 'room.members'), exact: true }).click();
+    const membersDrawer = b.page.getByRole('dialog', { name: L('en', 'room.members') });
+    await expect(membersDrawer.getByRole('region', { name: TEAMS[1] }).getByText(L('en', 'room.yourTeam'))).toBeVisible();
+    await membersDrawer.getByRole('button', { name: L('en', 'btn.close') }).click();
 
     // ---- the rest of the draft
     await runDraft([a, b]);
