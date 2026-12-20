@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   otherTeam,
   previewRuleset,
@@ -7,6 +7,7 @@ import {
   type DraftView,
   type PendingItem,
   type PreviewItem,
+  type Role,
   type Ruleset,
   type TeamSlot,
 } from '@pb/core';
@@ -14,7 +15,6 @@ import type { TFn } from '../i18n';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { blockLabel, describeDraftEntry, describePending, killerName, sideText, type DescribeCtx } from './describe';
-import { useSeqView } from './seqView';
 import { Portrait, TeamBadge, teamIdx } from './ui';
 
 type Kind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override';
@@ -34,22 +34,40 @@ interface SeqItem {
   killer?: string;
   /** The phase or rights block the turn belongs to, where known. */
   block?: string | null;
+  /** 0-based set index for picks, lastKiller and side steps. */
+  setIndex?: number;
+  /** Role when the acting team is not yet decided (upcoming ban/pick). */
+  role?: Role;
+  /** 1-based step number for killer selection turns (ban/pick/random/last). */
+  orderNum?: number;
 }
 
+const isKillerStep = (k: Kind) => k === 'ban' || k === 'pick' || k === 'random' || k === 'last';
+const isPickLike = (k: Kind) => k === 'pick' || k === 'last';
+
 /**
- * Past (history), current (pending) and upcoming (preview) turns above the pool, shown the way this
- * browser chose: hidden (the default), as one lane per team, or as a strip with killer portraits.
+ * Always-visible Dota-style horizontal timeline above the killer pool.
+ * Top lane = Team 1, center axis = step numbers & neutral/undecided events, bottom lane = Team 2.
+ * Small slots = bans, large slots = picks / last killer.
  */
 export function SequenceStrip() {
   const t = useT();
   const m = useRoomModel();
-  const { view, d } = m;
-  const [mode] = useSeqView();
+  const { view, d, teamNames } = m;
   const draft = view.draft;
   const preview = usePreview(view.ruleset);
   // An abandoned draft has no current or upcoming turn: only what was done.
   const ended = view.status === 'abandoned';
-  const items = useMemo(() => (draft ? buildItems(d, ended ? { ...draft, pending: null } : draft, preview) : []), [d, draft, preview, ended]);
+  const items = useMemo(() => {
+    if (!draft) return [];
+    const list = buildItems(d, ended ? { ...draft, pending: null } : draft, preview);
+    let n = 0;
+    for (const item of list) {
+      if (isKillerStep(item.kind)) item.orderNum = ++n;
+    }
+    return list;
+  }, [d, draft, preview, ended]);
+
   const scroller = useRef<HTMLOListElement>(null);
   const currentIdx = items.findIndex((x) => x.state === 'current');
   const focusIdx = currentIdx >= 0 ? currentIdx : items.filter((x) => x.state === 'past').length - 1;
@@ -60,23 +78,225 @@ export function SequenceStrip() {
     const node = el?.children[focusIdx] as HTMLElement | undefined;
     if (!el || !node) return;
     el.scrollTo({ left: node.offsetLeft - el.clientWidth / 2 + node.clientWidth / 2, behavior: 'smooth' });
-  }, [focusIdx, items.length, mode]);
+  }, [focusIdx, items.length]);
 
-  if (!draft || mode === 'off') return null;
+  if (!draft) return null;
+
   return (
-    <nav aria-label={t('room.seq.label')} className="border-b border-border bg-surface" data-testid="sequence" data-view={mode}>
-      {mode === 'lanes' ? <Lanes items={items} scroller={scroller} /> : <PortraitStrip items={items} scroller={scroller} />}
+    <nav aria-label={t('room.seq.label')} className="flex border-b border-border bg-surface" data-testid="sequence">
+      {/* Left team legend */}
+      <div aria-hidden className="flex w-20 shrink-0 flex-col justify-between border-r border-border px-2 py-1.5 sm:w-28 sm:px-2.5">
+        <div className="flex h-8 min-w-0 items-center gap-1.5 text-xs font-bold">
+          <TeamBadge slot="team1" className="!size-3.5 !text-[9px]" />
+          <span className="truncate text-team1">{teamNames[0]}</span>
+        </div>
+        <div className="flex h-5 items-center text-[9px] font-semibold tracking-wider text-faint uppercase">{t('room.seq.order')}</div>
+        <div className="flex h-8 min-w-0 items-center gap-1.5 text-xs font-bold">
+          <TeamBadge slot="team2" className="!size-3.5 !text-[9px]" />
+          <span className="truncate text-team2">{teamNames[1]}</span>
+        </div>
+      </div>
+
+      {/* Horizontal timeline */}
+      <ol ref={scroller} className="flex min-w-0 flex-1 items-stretch overflow-x-auto px-2.5 py-1.5 [scrollbar-width:thin]">
+        {items.map((x, i) => {
+          const prev = i > 0 ? items[i - 1] : null;
+          const phaseBreak = !!(i > 0 && x.block && prev?.block && x.block !== prev.block);
+          return <TimelineNode key={x.key} item={x} phaseBreak={phaseBreak} />;
+        })}
+      </ol>
     </nav>
   );
 }
 
-type ListProps = { items: SeqItem[]; scroller: RefObject<HTMLOListElement | null> };
+function TimelineNode({ item: x, phaseBreak }: { item: SeqItem; phaseBreak: boolean }) {
+  const t = useT();
+  const { roster, d } = useRoomModel();
+  const isNow = x.state === 'current';
+  const killerStep = isKillerStep(x.kind);
+  // Team-assigned killer steps sit in the top (team1) or bottom (team2) lane.
+  // Neutral/undecided killer steps and non-killer events sit on the center axis.
+  const laneSlot = killerStep && x.team !== null ? x.team : null;
+  const colWidth = !killerStep ? 'min-w-[2.5rem]' : isPickLike(x.kind) ? 'min-w-[3.25rem]' : 'min-w-[2.125rem]';
 
-const isBan = (k: Kind) => k === 'ban' || k === 'random';
-const labelTone = (k: Kind) => (isBan(k) ? 'text-ban' : k === 'pick' || k === 'last' ? 'text-pick' : '');
-const teamBorder = (team: TeamSlot | null) => (team === 'team1' ? 'border-l-team1' : team === 'team2' ? 'border-l-team2' : 'border-l-faint');
-const stateLook = (s: SeqItem['state']) =>
-  s === 'current' ? 'bg-surface-3 ring-2 ring-fg' : s === 'past' ? 'bg-surface-2 opacity-70' : 'border border-dashed border-border bg-transparent text-muted';
+  const setTag = x.setIndex !== undefined ? t('room.seq.setTag', { n: x.setIndex + 1 }) : null;
+
+  const renderTeamSlot = () => {
+    if (isPickLike(x.kind)) {
+      if (x.killer) {
+        return (
+          <div className="relative h-8 w-11 overflow-hidden rounded border-[1.5px] border-pick bg-surface-2">
+            <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none" />
+            {setTag && (
+              <span className="absolute top-0.5 left-0.5 rounded-[2px] bg-bg/85 px-1 text-[8px] leading-tight font-extrabold text-pick-text">
+                {setTag}
+              </span>
+            )}
+          </div>
+        );
+      }
+      if (isNow) {
+        return (
+          <div className="flex h-8 w-11 flex-col items-center justify-center rounded border-2 border-fg bg-pick/20 leading-none shadow-[0_0_10px_rgb(48_164_108/0.5)]">
+            <span className="text-[9px] font-extrabold tracking-wide text-fg uppercase">{t('room.seq.pick')}</span>
+            {setTag && <span className="text-[8px] font-bold text-pick-text">{setTag}</span>}
+          </div>
+        );
+      }
+      return (
+        <div className="flex h-8 w-11 items-center justify-center rounded border-[1.5px] border-dashed border-pick/65 bg-pick/8 text-[9px] font-bold text-pick-text">
+          {setTag ?? t('room.seq.pick')}
+        </div>
+      );
+    }
+
+    // Ban (small slot)
+    if (x.killer) {
+      return (
+        <div className="relative h-6 w-7 overflow-hidden rounded border border-border bg-surface-2">
+          <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none brightness-75 grayscale" />
+          <span
+            aria-hidden
+            className="absolute right-0.5 -bottom-0.5 text-[9px] leading-none font-black text-ban drop-shadow-[0_1px_2px_rgb(0_0_0)]"
+          >
+            ✕
+          </span>
+        </div>
+      );
+    }
+    if (isNow) {
+      return (
+        <div className="flex h-6 w-7 items-center justify-center rounded border-2 border-fg bg-ban/20 text-[9px] font-extrabold text-fg shadow-[0_0_10px_rgb(229_72_77/0.5)]">
+          ✕
+        </div>
+      );
+    }
+    const teamDash = x.team === 'team1' ? 'border-team1/50' : 'border-team2/50';
+    return (
+      <div className={`flex h-6 w-7 items-center justify-center rounded border border-dashed text-[9px] text-faint ${teamDash}`}>
+        ✕
+      </div>
+    );
+  };
+
+  const renderCenterNode = () => {
+    // Team-assigned killer step: show step number on the axis.
+    if (laneSlot) {
+      return (
+        <span
+          className={`relative z-10 font-mono text-[9px] leading-none font-semibold ${
+            isNow ? 'rounded bg-fg px-1 py-0.5 font-extrabold text-bg' : 'bg-surface px-1 text-faint'
+          }`}
+        >
+          {x.orderNum}
+        </span>
+      );
+    }
+
+    // Center-axis killer step (randomBan, unassigned lastKiller, or upcoming step whose team isn't known yet).
+    if (killerStep) {
+      if (x.killer) {
+        // Past randomBan or uncredited lastKiller
+        if (isPickLike(x.kind)) {
+          return (
+            <div className="relative z-10 h-6 w-10 overflow-hidden rounded border border-pick bg-surface-2">
+              <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none" />
+              {setTag && (
+                <span className="absolute top-0 left-0.5 rounded-[2px] bg-bg/85 px-0.5 text-[8px] font-bold text-pick-text">{setTag}</span>
+              )}
+            </div>
+          );
+        }
+        return (
+          <div className="relative z-10 h-5 w-7 overflow-hidden rounded border border-border bg-surface-2">
+            <Portrait roster={roster} slug={x.killer} lang={d.lang} className="size-full rounded-none brightness-75 grayscale" />
+            <span aria-hidden className="absolute right-0.5 -bottom-0.5 text-[8px] font-black text-ban drop-shadow-[0_1px_2px_rgb(0_0_0)]">
+              ✕
+            </span>
+          </div>
+        );
+      }
+
+      const roleShort = x.role === 'first' ? t('room.seq.shortFirst') : x.role === 'second' ? t('room.seq.shortSecond') : null;
+      if (isPickLike(x.kind)) {
+        const prefix = x.kind === 'last' ? t('room.seq.shortLast') : roleShort;
+        return (
+          <div className="relative z-10 flex h-5 items-center justify-center gap-0.5 rounded border-[1.5px] border-dashed border-pick/65 bg-surface px-1.5 text-[9px] font-bold whitespace-nowrap text-pick-text">
+            {prefix && <span>{prefix}</span>}
+            <span>{setTag ?? t('room.seq.pick')}</span>
+          </div>
+        );
+      }
+      // Upcoming undecided ban or randomBan
+      const banPrefix = x.kind === 'random' ? t('room.seq.shortRandom') : roleShort;
+      return (
+        <div className="relative z-10 flex h-5 items-center justify-center rounded border border-dashed border-border-strong bg-surface px-1 text-[9px] font-bold whitespace-nowrap text-muted">
+          {banPrefix ? `${banPrefix}✕` : '✕'}
+        </div>
+      );
+    }
+
+    // Non-killer event (rights, toss, first, side, override)
+    const pillTone = isNow
+      ? 'border-2 border-fg bg-surface-3 text-fg shadow-[0_0_8px_rgb(255_255_255/0.2)]'
+      : x.state === 'past'
+        ? 'border border-border bg-surface-3/80 text-muted opacity-70'
+        : 'border border-dashed border-border-strong bg-surface text-muted';
+    const prefix = x.kind === 'rights' ? '★ ' : '';
+    return (
+      <span className={`relative z-10 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold whitespace-nowrap ${pillTone}`}>
+        {x.team && <TeamBadge slot={x.team} className="!size-2.5 !text-[7px]" />}
+        <span>
+          {prefix}
+          {x.label}
+        </span>
+      </span>
+    );
+  };
+
+  return (
+    <li
+      title={x.title}
+      aria-current={isNow ? 'step' : undefined}
+      className={`relative flex shrink-0 flex-col items-center justify-between px-0.5 ${colWidth} ${
+        phaseBreak ? 'ml-1.5 border-l border-border-strong pl-2' : ''
+      }`}
+    >
+      {/* Top lane (Team 1) */}
+      <div className="relative flex h-8 items-center justify-center">
+        {laneSlot === 'team1' && (
+          <>
+            {renderTeamSlot()}
+            <span
+              aria-hidden
+              className={`absolute -bottom-1 left-1/2 -translate-x-1/2 ${isNow ? 'h-1.5 w-0.5 bg-fg' : 'h-1.5 w-px bg-border-strong'}`}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Center axis */}
+      <div className="relative flex h-5 w-full items-center justify-center before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-border">
+        {renderCenterNode()}
+      </div>
+
+      {/* Bottom lane (Team 2) */}
+      <div className="relative flex h-8 items-center justify-center">
+        {laneSlot === 'team2' && (
+          <>
+            <span
+              aria-hidden
+              className={`absolute -top-1 left-1/2 -translate-x-1/2 ${isNow ? 'h-1.5 w-0.5 bg-fg' : 'h-1.5 w-px bg-border-strong'}`}
+            />
+            {renderTeamSlot()}
+          </>
+        )}
+      </div>
+
+      <SrState x={x} />
+    </li>
+  );
+}
 
 function SrState({ x }: { x: SeqItem }) {
   const t = useT();
@@ -84,126 +304,6 @@ function SrState({ x }: { x: SeqItem }) {
     <span className="sr-only">
       {x.state === 'past' ? t('room.seq.done') : x.state === 'current' ? t('room.seq.now') : t('room.seq.next')}: {x.title}
     </span>
-  );
-}
-
-/** One horizontal strip; banned and picked killers show as portraits. */
-function PortraitStrip({ items, scroller }: ListProps) {
-  const { roster, d } = useRoomModel();
-  return (
-    <ol ref={scroller} className="flex gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:thin]">
-      {items.map((x) => (
-        <li
-          key={x.key}
-          title={x.title}
-          aria-current={x.state === 'current' ? 'step' : undefined}
-          className={`relative flex min-h-[4.25rem] shrink-0 flex-col justify-center rounded border-l-4 text-[11px] leading-tight ${teamBorder(x.team)} ${
-            x.killer ? 'w-16 items-center gap-0.5 bg-surface-2 px-0.5 py-1' : `w-[5.5rem] px-1.5 py-0.5 ${stateLook(x.state)}`
-          }`}
-        >
-          {x.killer ? (
-            <>
-              <Portrait roster={roster} slug={x.killer} lang={d.lang} className={`size-10 ${isBan(x.kind) ? 'grayscale' : 'ring-2 ring-pick'}`} />
-              <span className={`max-w-full truncate text-[10px] font-bold tracking-wide uppercase ${labelTone(x.kind)}`}>{x.label}</span>
-            </>
-          ) : (
-            <>
-              <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
-                {x.team && <TeamBadge slot={x.team} className="!size-3 !text-[8px]" />}
-                <span className={`truncate font-bold tracking-wide uppercase ${labelTone(x.kind)}`}>{x.label}</span>
-              </span>
-              <span className="truncate">{x.detail}</span>
-            </>
-          )}
-          <SrState x={x} />
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-const LANES: readonly (TeamSlot | null)[] = ['team1', null, 'team2'];
-
-/** One row per team plus a neutral row (random bans, rights, turns whose team is not known yet); one column per turn. */
-function Lanes({ items, scroller }: ListProps) {
-  const t = useT();
-  const { d, teamNames } = useRoomModel();
-  // A labelled divider where the phase or rights block changes; the label spans the block's columns.
-  const groups = useMemo(() => {
-    const out: { label: string; span: number }[] = [];
-    let last: string | null = null;
-    let open: { label: string; span: number } | null = null;
-    for (const x of items) {
-      if (x.block && x.block !== last) {
-        last = x.block;
-        open = { label: blockLabel(d, x.block), span: 1 };
-        out.push(open);
-      } else {
-        if (open) open.span++;
-        out.push({ label: '', span: 0 });
-      }
-    }
-    return out;
-  }, [items, d]);
-  const detail = (x: SeqItem) => {
-    if (x.killer) return killerName(d, x.killer).replace(/^The\s+/i, '');
-    if (x.state === 'current') return t('room.seq.now');
-    // The lane already names the team.
-    return x.team && x.detail === teamNames[teamIdx(x.team)] ? '' : x.detail;
-  };
-  return (
-    <div className="flex">
-      <div aria-hidden className="flex w-20 shrink-0 flex-col gap-1 border-r border-border py-1.5 pr-2 pl-2 sm:w-28 sm:pl-3">
-        <div className="h-4" />
-        {LANES.map((lane) => (
-          <div key={lane ?? 'neutral'} className="flex h-9 min-w-0 items-center gap-1.5 text-xs font-bold">
-            {lane ? (
-              <>
-                <TeamBadge slot={lane} />
-                <span className={`truncate ${lane === 'team1' ? 'text-team1' : 'text-team2'}`}>{teamNames[teamIdx(lane)]}</span>
-              </>
-            ) : (
-              <span className="truncate text-[11px] font-semibold tracking-wide text-muted uppercase">{t('room.seq.neutral')}</span>
-            )}
-          </div>
-        ))}
-      </div>
-      <ol ref={scroller} className="flex min-w-0 flex-1 overflow-x-auto py-1.5 pr-2 [scrollbar-width:thin]">
-        {items.map((x, i) => {
-          const g = groups[i] ?? { label: '', span: 0 };
-          return (
-            <li
-              key={x.key}
-              title={x.title}
-              aria-current={x.state === 'current' ? 'step' : undefined}
-              className={`relative flex w-20 shrink-0 flex-col gap-1 ${g.label && i > 0 ? 'ml-1 border-l border-border-strong' : ''}`}
-            >
-              <span
-                aria-hidden
-                className="h-4 truncate pl-1 text-[10px] font-bold tracking-wide text-muted uppercase"
-                style={g.label ? { width: `${g.span * 5}rem` } : undefined}
-              >
-                {g.label}
-              </span>
-              {LANES.map((lane) => (
-                <div key={lane ?? 'neutral'} className={`flex h-9 pl-1 ${lane === 'team1' ? 'bg-team1/8' : lane === 'team2' ? 'bg-team2/8' : ''}`}>
-                  {x.team === lane && (
-                    <div
-                      aria-hidden
-                      className={`flex w-full min-w-0 flex-col justify-center rounded border-l-4 px-1.5 text-[11px] leading-tight ${teamBorder(x.team)} ${stateLook(x.state)}`}
-                    >
-                      <span className={`truncate font-bold tracking-wide uppercase ${labelTone(x.kind)}`}>{x.label}</span>
-                      <span className="truncate">{detail(x)}</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-              <SrState x={x} />
-            </li>
-          );
-        })}
-      </ol>
-    </div>
   );
 }
 
@@ -231,19 +331,44 @@ function pastItem(d: DescribeCtx, e: DraftHistoryEntry, i: number): SeqItem | nu
         ? { ...base, kind: 'random', label: label(t, 'random'), team: null, detail: killerName(d, e.killer), killer: e.killer, block: e.phaseId }
         : { ...base, kind: 'ban', label: label(t, 'ban'), team: e.team, detail: killerName(d, e.killer), killer: e.killer, block: e.phaseId };
     case 'pick':
-      return { ...base, kind: 'pick', label: label(t, 'pick', e.setIndex), team: e.team, detail: killerName(d, e.killer), killer: e.killer, block: e.phaseId };
+      return {
+        ...base,
+        kind: 'pick',
+        label: label(t, 'pick', e.setIndex),
+        team: e.team,
+        detail: killerName(d, e.killer),
+        killer: e.killer,
+        block: e.phaseId,
+        setIndex: e.setIndex,
+      };
     case 'lastKiller':
-      return { ...base, kind: 'last', label: label(t, 'last', e.setIndex), team: e.team, detail: killerName(d, e.killer), killer: e.killer, block: e.phaseId };
+      return {
+        ...base,
+        kind: 'last',
+        label: label(t, 'last', e.setIndex),
+        team: e.team,
+        detail: killerName(d, e.killer),
+        killer: e.killer,
+        block: e.phaseId,
+        setIndex: e.setIndex,
+      };
     case 'side':
-      return { ...base, kind: 'side', label: label(t, 'side', e.setIndex), team: e.killerFirst, detail: d.teamNames[e.killerFirst === 'team1' ? 0 : 1] };
+      return {
+        ...base,
+        kind: 'side',
+        label: label(t, 'side', e.setIndex),
+        team: e.killerFirst,
+        detail: d.teamNames[teamIdx(e.killerFirst)],
+        setIndex: e.setIndex,
+      };
     case 'first':
       return { ...base, kind: 'first', label: label(t, 'first'), team: e.team, detail: blockLabel(d, e.phaseId), block: e.phaseId };
     case 'toss':
-      return { ...base, kind: 'toss', label: label(t, 'toss'), team: e.winner, detail: d.teamNames[e.winner === 'team1' ? 0 : 1] };
+      return { ...base, kind: 'toss', label: label(t, 'toss'), team: e.winner, detail: d.teamNames[teamIdx(e.winner)] };
     case 'rightsResolved':
       return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: blockLabel(d, e.blockId), block: e.blockId };
     case 'override':
-      return { ...base, kind: 'override', label: label(t, 'override'), team: null, detail: t('room.setN', { n: e.setIndex + 1 }) };
+      return { ...base, kind: 'override', label: label(t, 'override'), team: null, detail: t('room.setN', { n: e.setIndex + 1 }), setIndex: e.setIndex };
     case 'rightsRevealed':
       return null;
   }
@@ -260,19 +385,20 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
         kind: p.kind,
         label: label(t, p.kind, p.kind === 'pick' ? p.setIndex : undefined),
         team: p.team,
-        detail: d.teamNames[p.team === 'team1' ? 0 : 1],
+        detail: d.teamNames[teamIdx(p.team)],
         block: p.phaseId,
+        setIndex: p.kind === 'pick' ? p.setIndex : undefined,
       };
     case 'chooseFirst':
-      return { ...base, kind: 'first', label: label(t, 'first'), team: p.team, detail: d.teamNames[p.team === 'team1' ? 0 : 1], block: p.phaseId };
+      return { ...base, kind: 'first', label: label(t, 'first'), team: p.team, detail: d.teamNames[teamIdx(p.team)], block: p.phaseId };
     case 'chooseSide':
-      return { ...base, kind: 'side', label: label(t, 'side', p.setIndex), team: p.team, detail: d.teamNames[p.team === 'team1' ? 0 : 1] };
+      return { ...base, kind: 'side', label: label(t, 'side', p.setIndex), team: p.team, detail: d.teamNames[teamIdx(p.team)], setIndex: p.setIndex };
     case 'rights':
       return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: sideText(d, 'room.bothTeams'), block: p.blockId };
     case 'confirmToss': {
       // A rights clash toss belongs to its rights block; a phase toss to its phase.
       const id = p.purpose === 'side' ? undefined : p.key.split(':')[1];
-      return { ...base, kind: 'toss', label: label(t, 'toss'), team: p.winner, detail: d.teamNames[p.winner === 'team1' ? 0 : 1], block: id };
+      return { ...base, kind: 'toss', label: label(t, 'toss'), team: p.winner, detail: d.teamNames[teamIdx(p.winner)], block: id };
     }
   }
 }
@@ -311,17 +437,21 @@ function matchPreview(items: PreviewItem[], p: PendingItem): number {
 function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftView): SeqItem | null {
   const t = d.t;
   let team: TeamSlot | null = null;
+  let role: Role | undefined;
   let detail = '';
   const a = x.actor;
   if (a.type === 'team') team = a.team;
   else if (a.type === 'role') {
     const first = knownFirst(d.ruleset, draft, a.phaseId);
     if (first) team = roleTeam(first, a.role);
-    else detail = t(a.role === 'first' ? 'room.seq.roleFirst' : 'room.seq.roleSecond', { phase: blockLabel(d, a.phaseId) });
+    else {
+      role = a.role;
+      detail = t(a.role === 'first' ? 'room.seq.roleFirst' : 'room.seq.roleSecond', { phase: blockLabel(d, a.phaseId) });
+    }
   } else if (a.type === 'both') detail = sideText(d, 'room.bothTeams');
   else if (a.type === 'auto') detail = t('room.seq.auto');
   else detail = t(`room.seq.dyn.${a.desc}` as never);
-  if (team) detail = d.teamNames[team === 'team1' ? 0 : 1];
+  if (team) detail = d.teamNames[teamIdx(team)];
   const kindMap: Partial<Record<PreviewItem['kind'], Kind>> = {
     rights: 'rights',
     firstToss: 'toss',
@@ -337,7 +467,18 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
   if (!kind) return null; // fixed First / fixed sides: nothing to show
   const setIdx = x.kind === 'sideToss' ? undefined : x.setIndex;
   const lbl = label(t, kind, setIdx);
-  return { key: `u${i}`, state: 'upcoming', kind, label: lbl, team, detail, title: `${lbl} — ${detail}`, block: x.blockId };
+  return {
+    key: `u${i}`,
+    state: 'upcoming',
+    kind,
+    label: lbl,
+    team,
+    role,
+    setIndex: setIdx,
+    detail,
+    title: `${lbl} — ${detail}`,
+    block: x.blockId,
+  };
 }
 
 /** First team of a phase if already determined: entered, fixed, or settled by a resolved right. */

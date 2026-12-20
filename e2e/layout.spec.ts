@@ -1,6 +1,6 @@
 // The live draft fits one desktop screen: no page scrolling at 1366×768 or 1920×1080, for staff
-// and captains (English and Japanese), from the first step to the finalized result, with the action
-// sequence hidden (the default), as team lanes and as a portrait strip.
+// and captains (English and Japanese), from the first step to the finalized result, with the
+// always-visible action sequence timeline.
 import { expect, test } from '@playwright/test';
 import {
   claimCaptain,
@@ -31,11 +31,6 @@ async function checkAll(people: Person[], label: string) {
   for (const p of people) await p.page.setViewportSize(SIZES[0]!);
 }
 
-async function pickSeqView(p: Person, view: 'lanes' | 'icons') {
-  await p.page.getByTestId('seq-view').selectOption(view);
-  await expect(p.page.getByTestId('sequence')).toHaveAttribute('data-view', view);
-}
-
 test('live draft has no page scroll at 1366×768 and 1920×1080', async ({ browser, request }) => {
   test.setTimeout(120_000);
   // Long names stress the header and team panels.
@@ -58,15 +53,10 @@ test('live draft has no page scroll at 1366×768 and 1920×1080', async ({ brows
     await setReady(b);
     const live = [staff, a, mate, b];
     await expectStatus(live, 'drafting');
-    // The action sequence is hidden by default. Each viewer can pick team lanes or portraits;
-    // cover both opt-in views and the default in the same room.
+    // The action sequence timeline is always visible during a live draft.
     for (const p of live) {
-      await expect(p.page.getByTestId('seq-view')).toHaveValue('off');
-      await expect(p.page.getByTestId('sequence')).toHaveCount(0);
+      await expect(p.page.getByTestId('sequence')).toBeVisible();
     }
-    await pickSeqView(staff, 'lanes');
-    await pickSeqView(a, 'icons');
-    await pickSeqView(b, 'lanes');
     await checkAll(live, 'rights');
 
     const rightFor = (p: Person) => (p === a ? 0 : 1) as 0 | 1;

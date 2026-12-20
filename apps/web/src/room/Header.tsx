@@ -8,7 +8,6 @@ import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, sideText, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
 import { Button, Drawer, Portrait, TeamName } from './ui';
-import { SEQ_VIEWS, useSeqView, type SeqView } from './seqView';
 import { useSoundPref } from './sounds';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
@@ -47,29 +46,6 @@ function SoundToggle() {
       <span className="hidden sm:inline">{t(on ? 'room.sound.on' : 'room.sound.off')}</span>
       <span className="sr-only sm:hidden">{t('room.sound.label')}</span>
     </Button>
-  );
-}
-
-/** How the action sequence above the pool is shown (this browser). */
-function SeqViewSelect() {
-  const t = useT();
-  const [view, setView] = useSeqView();
-  return (
-    <label className="inline-flex items-center gap-1.5 text-xs text-muted" title={t('room.seqView.help')}>
-      <span className="sr-only 2xl:not-sr-only">{t('room.seqView.label')}</span>
-      <select
-        value={view}
-        onChange={(e) => setView(e.target.value as SeqView)}
-        className="h-7 rounded-md border border-border bg-bg px-1.5 text-xs text-fg"
-        data-testid="seq-view"
-      >
-        {SEQ_VIEWS.map((v) => (
-          <option key={v} value={v}>
-            {t(`room.seqView.${v}`)}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }
 
@@ -112,7 +88,6 @@ export function RoomHeader() {
             </>
           )}
         </span>
-        {view.draft && <SeqViewSelect />}
         <SoundToggle />
         <Button size="sm" variant="ghost" onClick={() => setPanel('history')}>
           {t('room.history')}
