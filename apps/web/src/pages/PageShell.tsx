@@ -27,10 +27,10 @@ export function PageShell({ children, wide, home }: { children: ReactNode; wide?
             </Link>
           )}
           <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
-            <Link to="/guide" className={buttonClass('ghost', 'sm')} data-testid="nav-guide">
+            <Link to="/guide" className={buttonClass('ghost', 'nav')} data-testid="nav-guide">
               {t('guide.nav')}
             </Link>
-            <LangSwitch />
+            <LangSwitch size="nav" />
           </div>
         </div>
       </header>
