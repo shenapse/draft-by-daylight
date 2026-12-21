@@ -28,7 +28,16 @@ function canShareFiles(): boolean {
  * Nothing is drawn or loaded until the viewer presses "Create image", once for each mode and
  * language. Sharing uses the drawn image, so the share menu opens within the click that asks for it.
  */
-export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInput; size?: 'sm' | 'md' }) {
+export function ShareImageButton({
+  input,
+  size = 'sm',
+  variant,
+}: {
+  input: ResultImageInput;
+  size?: 'sm' | 'md';
+  /** Filled where sharing the image is the main thing to do. */
+  variant?: 'primary';
+}) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ResultImageMode>('summary');
@@ -85,7 +94,7 @@ export function ShareImageButton({ input, size = 'sm' }: { input: ResultImageInp
 
   return (
     <>
-      <Button size={size} onClick={() => setOpen(true)} data-testid="share-image">
+      <Button size={size} variant={variant} onClick={() => setOpen(true)} data-testid="share-image">
         {t('result.image.button')}
       </Button>
       <Dialog

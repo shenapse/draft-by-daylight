@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { IconSound } from '../components/ui';
 import { otherTeam, ROOM_LIMITS, sideNamesOf, teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
 import { RoomEditor } from '../editor/RoomEditor';
 import { translateError, useI18n } from '../i18n';
@@ -7,8 +8,8 @@ import { serverTime, useRoomModel } from './context';
 import { sideText } from './describe';
 import { RoomHeader, RulesView } from './Header';
 import { ClaimCaptain, MemberList, SideMembers } from './Members';
-import { SetsRow } from './SetsPanel';
 import { LinksPanel } from './StaffPanel';
+import { soundsChosen, useSoundPref } from './sounds';
 import { Button, ConfirmDialog, Dialog, fmtClock, TeamName, teamIdx, useNow } from './ui';
 
 export function Lobby() {
@@ -22,20 +23,15 @@ export function Lobby() {
     <div className="flex min-h-dvh flex-col" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
       <RoomHeader />
       <main className="mx-auto w-full max-w-6xl space-y-3 p-3">
-        <section className="rounded-lg border border-border bg-surface p-3">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <h2 className="text-lg font-semibold">{t('room.lobby.title')}</h2>
-            <span className="rounded border border-border-strong px-1.5 py-0.5 text-xs font-semibold">
-              {t(staffed ? 'room.mode.staffed' : 'room.mode.selfService')}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-muted">{sideText(m.d, staffed ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}</p>
-          <p className="mt-1 text-sm text-muted">
-            {sideText(m.d, view.config.startMode === 'staff' ? 'room.lobby.startStaff' : 'room.lobby.startAuto')} {sideText(m.d, 'room.lobby.editClears')}
-          </p>
-        </section>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1">
+          <h2 className="text-lg font-semibold">{t('room.lobby.title')}</h2>
+          <p className="text-sm text-muted">{sideText(m.d, view.config.startMode === 'staff' ? 'room.lobby.startStaff' : 'room.lobby.startAuto')}</p>
+        </div>
 
+        {/* What this viewer has to do comes first. */}
+        {m.canManage && <ManageCard />}
         <MyStatus />
+        <SoundAsk />
 
         <div className="grid gap-3 md:grid-cols-2">
           <TeamCard slot="team1" />
@@ -59,15 +55,27 @@ export function Lobby() {
           </div>
         )}
 
-        {m.canManage && <ManageCard />}
+        {m.canManage && view.links && (
+          <section className="rounded-lg border border-warn/40 bg-surface p-3">
+            <h3 className="mb-2 text-sm font-semibold text-warn">{t('room.links.title')}</h3>
+            <LinksPanel links={view.links} />
+          </section>
+        )}
 
-        <section className="rounded-lg border border-border bg-surface p-3">
-          <h3 className="mb-2 text-sm font-semibold">{t('room.sets')}</h3>
-          <SetsRow sets={null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} large />
-        </section>
-        <details className="rounded-lg border border-border bg-surface p-3">
-          <summary className="cursor-pointer text-sm font-semibold">{t('room.rules')}</summary>
-          <div className="mt-2 text-sm">
+        <details className="rounded-lg border border-border bg-surface p-3" data-testid="lobby-rules">
+          <summary className="cursor-pointer text-sm font-semibold">
+            {t('room.rules')}
+            <span className="ml-2 font-normal text-muted">
+              {t('room.lobby.rulesSummary', { sets: view.ruleset.setCount, killers: view.ruleset.pool.length })}
+            </span>
+          </summary>
+          <div className="mt-2 space-y-3 text-sm">
+            <p className="text-muted">
+              <span className="mr-1.5 rounded border border-border-strong px-1.5 py-0.5 text-xs font-semibold text-fg">
+                {t(staffed ? 'room.mode.staffed' : 'room.mode.selfService')}
+              </span>
+              {sideText(m.d, staffed ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}
+            </p>
             <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} title={view.config.title} />
           </div>
         </details>
@@ -130,21 +138,32 @@ function MyStatus() {
   // The one thing the room waits for from this viewer: light up the button until it is pressed.
   const mustReady = m.isCaptain && !team.ready;
   const otherReady = view.teams[teamIdx(otherTeam(m.myTeam))].ready;
+  // No captain yet: claiming is the one thing to do.
+  const mustClaim = !m.isCaptain && team.captainId === null;
   return (
     <section
-      className={`flex flex-wrap items-center gap-3 rounded-lg border bg-surface p-3 ${mustReady ? 'border-accent-hover' : 'border-border'}`}
+      className={`flex flex-col items-start gap-2.5 rounded-lg border bg-surface p-3 ${mustReady || mustClaim ? 'border-accent-hover' : 'border-border'}`}
+      data-testid="my-status"
     >
-      <span className="text-sm">
-        {solo ? sideText(m.d, 'room.lobby.youAreIn') : t('room.lobby.youAreIn')} <TeamName slot={m.myTeam} names={m.teamNames} className="ml-1 align-middle" />
-      </span>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span>
+          {solo ? sideText(m.d, 'room.lobby.youAreIn') : t('room.lobby.youAreIn')} <TeamName slot={m.myTeam} names={m.teamNames} className="ml-1 align-middle" />
+        </span>
+        {m.isCaptain ? (
+          <>
+            {!solo && <span className="text-muted">{t('room.lobby.youAreCaptain')}</span>}
+            {mustReady && otherReady && <span className="font-semibold">{sideText(m.d, 'room.lobby.otherReady')}</span>}
+          </>
+        ) : (
+          <span className="text-muted">{team.captainId ? t('room.lobby.captainWillReady') : t('room.lobby.noCaptain')}</span>
+        )}
+      </p>
       {m.isCaptain ? (
         <>
-          {!solo && <span className="text-sm text-muted">{t('room.lobby.youAreCaptain')}</span>}
-          {mustReady && otherReady && <span className="text-sm font-semibold">{sideText(m.d, 'room.lobby.otherReady')}</span>}
           <Button
             size="lg"
             variant={team.ready ? 'secondary' : 'primary'}
-            className={`ml-auto max-sm:w-full ${team.ready ? 'bg-pick/20! text-pick-text!' : busy ? '' : 'pb-ready-glow'}`}
+            className={`max-sm:w-full sm:min-w-64 ${team.ready ? 'bg-pick/20! text-pick-text!' : busy ? '' : 'pb-ready-glow'}`}
             busy={busy}
             aria-pressed={team.ready}
             onClick={() => run({ type: 'setReady', ready: !team.ready })}
@@ -153,9 +172,33 @@ function MyStatus() {
           </Button>
         </>
       ) : (
-        <span className="text-sm text-muted">{team.captainId ? t('room.lobby.captainWillReady') : t('room.lobby.noCaptain')}</span>
+        <ClaimCaptain slot={m.myTeam} prominent />
       )}
       {m.playerSides && <PublicNameNotice className="w-full" />}
+    </section>
+  );
+}
+
+/** Asked once per browser: the turn sound is the surest "your turn" signal, and it starts off. */
+function SoundAsk() {
+  const { t } = useI18n();
+  const [, setOn] = useSoundPref();
+  const [asked, setAsked] = useState(soundsChosen);
+  if (asked) return null;
+  const choose = (on: boolean) => {
+    setOn(on);
+    setAsked(true);
+  };
+  return (
+    <section className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm" data-testid="sound-ask">
+      <IconSound className="size-4 shrink-0 text-muted" />
+      <span className="mr-auto max-sm:basis-[calc(100%-2rem)]">{t('room.sound.ask')}</span>
+      <Button size="sm" variant="secondary" onClick={() => choose(true)}>
+        {t('room.sound.askOn')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => choose(false)}>
+        {t('room.sound.askOff')}
+      </Button>
     </section>
   );
 }
@@ -206,7 +249,6 @@ function TeamCard({ slot }: { slot: TeamSlot }) {
         </p>
       )}
       <SideMembers slot={slot} />
-      <ClaimCaptain slot={slot} />
       {canSwitch && (
         <Button size="sm" onClick={() => m.send({ type: 'chooseTeam', team: slot })}>
           {t('room.lobby.switch', { team: m.teamNames[teamIdx(slot)] })}
@@ -324,13 +366,10 @@ function ManageCard() {
           ✎ {t('room.lobby.editRules')}
         </Button>
       </div>
-      {m.isStaff && !bothReady && <p className="text-xs text-muted">{sideText(m.d, 'room.lobby.notReadyHint')}</p>}
-      {view.links && (
-        <div>
-          <h4 className="mb-1 text-xs font-semibold text-muted">{t('room.links.title')}</h4>
-          <LinksPanel links={view.links} />
-        </div>
-      )}
+      <p className="text-xs text-muted">
+        {m.isStaff && !bothReady && <>{sideText(m.d, 'room.lobby.notReadyHint')} </>}
+        {sideText(m.d, 'room.lobby.editClears')}
+      </p>
       <ConfirmDialog
         open={force}
         onClose={() => setForce(false)}

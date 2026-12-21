@@ -2,35 +2,36 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Notice, Section, StatusIcon } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
-import { sectionAnchor, useEditor } from '../context';
+import { HUMAN_ANCHOR, sectionAnchor, useEditor } from '../context';
 import { RoomSummary } from '../RoomSummary';
 import { TitleExample } from '../TemplateSaveDialog';
 import { Turnstile } from '../Turnstile';
 
+/** What will be made, and the human check. The button itself is in the bar at the bottom of the view. */
 export function ReviewSection({
+  ready,
   errors,
   warnings,
-  submitLabel,
-  submitting,
-  submitError,
+  waiting,
   turnstileReset,
-  onSubmit,
-  onCancel,
+  onToken,
+  onCheckFailed,
 }: {
+  /** Nothing stops a submit, shown or not. */
+  ready: boolean;
+  /** Problems on show. */
   errors: number;
   warnings: number;
-  submitLabel: string;
-  submitting: boolean;
-  submitError: string | null;
+  /** The user asked to continue and only the human check is missing. */
+  waiting: boolean;
   turnstileReset: number;
-  onSubmit: (token: string) => void;
-  onCancel?: () => void;
+  onToken: (token: string | null) => void;
+  onCheckFailed: () => void;
 }) {
   const { t, lang } = useI18n();
   const { mode, state, ruleset, preview } = useEditor();
   const [siteKey, setSiteKey] = useState<string | null>(null);
   const [configFailed, setConfigFailed] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
   const [widgetFailed, setWidgetFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -45,10 +46,21 @@ export function ReviewSection({
     if (mode === 'create') loadConfig();
   }, [mode, loadConfig]);
 
+  const checkFailed = configFailed || widgetFailed;
+  useEffect(() => {
+    if (checkFailed && waiting) onCheckFailed();
+  }, [checkFailed, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const c = state.config;
   const template = mode === 'template';
   const needToken = mode === 'create';
-  const blocked = errors > 0 || submitting || (needToken && !token);
+  const status = errors
+    ? t('editor.review.hasErrors', { n: errors })
+    : !ready
+      ? null
+      : warnings
+        ? t('editor.review.warningsOnly', { n: warnings })
+        : t(template ? 'editor.template.ready' : 'editor.review.ready');
 
   return (
     <Section id={sectionAnchor('review')} title={t(template ? 'editor.template.review' : 'editor.sec.review')}>
@@ -69,13 +81,17 @@ export function ReviewSection({
         />
       </div>
 
-      <p className="mb-3 flex items-center gap-2 text-sm" aria-live="polite">
-        <StatusIcon tone={errors ? 'error' : warnings ? 'warn' : 'ok'} />
-        {errors ? t('editor.review.hasErrors', { n: errors }) : warnings ? t('editor.review.warningsOnly', { n: warnings }) : t(template ? 'editor.template.ready' : 'editor.review.ready')}
+      <p className="flex items-center gap-2 text-sm empty:hidden" aria-live="polite">
+        {status && (
+          <>
+            <StatusIcon tone={errors ? 'error' : warnings ? 'warn' : 'ok'} />
+            {status}
+          </>
+        )}
       </p>
 
       {needToken && (
-        <div className="mb-3">
+        <div id={HUMAN_ANCHOR} className="mt-3 scroll-mt-16 rounded-md">
           <p className="mb-1 text-xs font-medium text-muted">{t('editor.review.human')}</p>
           {configFailed ? (
             <Notice tone="error">
@@ -91,7 +107,7 @@ export function ReviewSection({
                 siteKey={siteKey}
                 lang={lang}
                 resetKey={turnstileReset}
-                onToken={setToken}
+                onToken={onToken}
                 onError={setWidgetFailed}
               />
               {widgetFailed && (
@@ -114,28 +130,11 @@ export function ReviewSection({
           )}
         </div>
       )}
-
-      {submitError && (
-        <Notice tone="error" className="mb-3">
-          <span role="alert">{submitError}</span>
-        </Notice>
+      {waiting && !checkFailed && (
+        <p role="status" className="mt-2 text-xs text-muted">
+          {t('editor.review.waitHuman')}
+        </p>
       )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="lg" disabled={blocked} onClick={() => onSubmit(token ?? '')}>
-          {submitting ? t('editor.review.submitting') : submitLabel}
-        </Button>
-        {onCancel && (
-          <Button variant="ghost" size="lg" onClick={onCancel}>
-            {t('btn.cancel')}
-          </Button>
-        )}
-        {blocked && !submitting && (
-          <span className="text-xs text-muted">
-            {errors > 0 ? t('editor.review.fixFirst') : needToken && !token ? t('editor.review.waitHuman') : null}
-          </span>
-        )}
-      </div>
     </Section>
   );
 }

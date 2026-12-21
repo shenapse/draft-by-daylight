@@ -81,7 +81,7 @@ interface ScaleStyle {
 
 const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
   compact: {
-    legend: 'w-24 px-2 py-1.5 sm:w-32 lg:w-36 lg:px-3',
+    legend: 'px-2 py-1.5 lg:px-3',
     legendRow: 'h-9 gap-1.5 text-xs',
     legendBadge: '!size-3.5 !text-[9px]',
     legendArrow: 'text-[9px]',
@@ -111,7 +111,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     pillBadge: '!size-2.5 !text-[7px]',
   },
   normal: {
-    legend: 'w-26 px-2.5 py-2 sm:w-34 lg:w-40 lg:px-3',
+    legend: 'px-2.5 py-2 lg:px-3',
     legendRow: 'h-11 gap-1.5 text-xs lg:gap-2 lg:text-sm',
     legendBadge: '!size-3.5 !text-[9px] lg:!size-4 lg:!text-[10px]',
     legendArrow: 'text-[10px]',
@@ -141,7 +141,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     pillBadge: '!size-3 !text-[8px]',
   },
   comfortable: {
-    legend: 'w-28 px-2.5 py-2.5 sm:w-36 lg:w-44 lg:px-3',
+    legend: 'px-2.5 py-2.5 lg:px-3',
     legendRow: 'h-14 gap-2 text-sm',
     legendBadge: '!size-4 !text-[10px]',
     legendArrow: 'text-[11px]',
@@ -171,7 +171,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     pillBadge: '!size-3 !text-[8px]',
   },
   spacious: {
-    legend: 'w-48 px-3.5 py-3',
+    legend: 'px-3.5 py-3',
     legendRow: 'h-[4.25rem] gap-2 text-sm',
     legendBadge: '!size-4 !text-[10px]',
     legendArrow: 'text-xs',
@@ -281,21 +281,44 @@ export function SequenceStrip() {
 
   if (!draft) return null;
   const acting = view.status === 'drafting' ? actingTeams(draft.pending) : [];
+  const t1Active = acting.includes('team1');
+  const t2Active = acting.includes('team2');
+  const hasActing = acting.length > 0;
 
   return (
     <nav aria-label={t('room.seq.label')} className="flex border-b border-border bg-surface" data-testid="sequence" data-scale={scale}>
       {/* Left team legend */}
-      <div aria-hidden className={`flex shrink-0 flex-col justify-between border-r border-border ${sz.legend}`}>
-        <div className={`flex min-w-0 items-center font-bold ${sz.legendRow}`}>
+      <div aria-hidden className={`flex max-w-[40vw] min-w-24 shrink-0 flex-col justify-between border-r border-border sm:max-w-56 lg:min-w-36 lg:max-w-72 ${sz.legend}`}>
+        <div
+          className={`flex min-w-0 items-center rounded-r px-1.5 font-bold transition ${sz.legendRow} ${
+            t1Active
+              ? 'border-l-[3px] border-team1 bg-team1/18 ring-1 ring-inset ring-team1/35'
+              : hasActing
+                ? 'border-l-[3px] border-transparent opacity-50'
+                : 'border-l-[3px] border-transparent'
+          }`}
+        >
           <TeamBadge slot="team1" className={sz.legendBadge} />
           <span className="truncate text-team1">{teamNames[0]}</span>
-          {acting.includes('team1') && <span className={`ml-auto shrink-0 text-team1 ${sz.legendArrow}`}>◀</span>}
+          {t1Active && (
+            <span className={`ml-auto shrink-0 animate-pulse pl-1 text-team1 ${sz.legendArrow}`}>▶</span>
+          )}
         </div>
-        <div className={`flex items-center font-semibold tracking-wider text-faint uppercase ${sz.axisLabel}`}>{t('room.seq.order')}</div>
-        <div className={`flex min-w-0 items-center font-bold ${sz.legendRow}`}>
+        <div className={`flex items-center px-1.5 font-semibold tracking-wider text-faint uppercase ${sz.axisLabel}`}>{t('room.seq.order')}</div>
+        <div
+          className={`flex min-w-0 items-center rounded-r px-1.5 font-bold transition ${sz.legendRow} ${
+            t2Active
+              ? 'border-l-[3px] border-team2 bg-team2/18 ring-1 ring-inset ring-team2/35'
+              : hasActing
+                ? 'border-l-[3px] border-transparent opacity-50'
+                : 'border-l-[3px] border-transparent'
+          }`}
+        >
           <TeamBadge slot="team2" className={sz.legendBadge} />
           <span className="truncate text-team2">{teamNames[1]}</span>
-          {acting.includes('team2') && <span className={`ml-auto shrink-0 text-team2 ${sz.legendArrow}`}>◀</span>}
+          {t2Active && (
+            <span className={`ml-auto shrink-0 animate-pulse pl-1 text-team2 ${sz.legendArrow}`}>▶</span>
+          )}
         </div>
       </div>
 
@@ -339,7 +362,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
       }
       if (isNow) {
         return (
-          <div className={`flex flex-col items-center justify-center border-2 border-fg bg-pick/20 leading-none shadow-[0_0_10px_rgb(48_164_108/0.5)] ${sz.pickSlot}`}>
+          <div className={`pb-slot-pulse-pick flex flex-col items-center justify-center border-2 border-pick bg-pick/25 leading-none ${sz.pickSlot}`}>
             <span className={`font-extrabold tracking-wide text-fg uppercase ${sz.pickNowLabel}`}>{t('room.seq.pick')}</span>
             {setTag && <span className={`font-bold text-pick-text ${sz.pickTag}`}>{setTag}</span>}
           </div>
@@ -368,7 +391,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
     }
     if (isNow) {
       return (
-        <div className={`flex items-center justify-center border-2 border-fg bg-ban/20 font-extrabold text-fg shadow-[0_0_10px_rgb(229_72_77/0.5)] ${sz.banNow}`}>
+        <div className={`pb-slot-pulse-ban flex items-center justify-center border-2 border-ban bg-ban/25 font-extrabold text-fg ${sz.banNow}`}>
           ✕
         </div>
       );
@@ -384,10 +407,14 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
   const renderCenterNode = () => {
     // Team-assigned killer step: show step number on the axis.
     if (laneSlot) {
+      const nowBadge =
+        laneSlot === 'team1'
+          ? 'rounded bg-team1 px-1.5 py-0.5 font-extrabold text-black ring-2 ring-team1/40'
+          : 'rounded bg-team2 px-1.5 py-0.5 font-extrabold text-black ring-2 ring-team2/40';
       return (
         <span
           className={`relative z-10 font-mono leading-none font-semibold ${sz.stepNum} ${
-            isNow ? 'rounded bg-fg px-1 py-0.5 font-extrabold text-bg' : 'bg-surface px-1 text-faint'
+            isNow ? nowBadge : x.state === 'past' ? 'bg-surface px-1 text-muted' : 'bg-surface px-1 text-faint'
           }`}
         >
           {x.orderNum}
@@ -423,17 +450,18 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
       if (isPickLike(x.kind)) {
         const prefix = x.kind === 'last' ? t('room.seq.shortLast') : roleShort;
         return (
-          <div className={`relative z-10 flex items-center justify-center gap-0.5 rounded border-[1.5px] border-dashed border-pick/65 bg-surface font-bold whitespace-nowrap text-pick-text ${sz.centerUpcoming}`}>
-            {prefix && <span>{prefix}</span>}
-            <span>{setTag ?? t('room.seq.pick')}</span>
+          <div className={`relative z-10 flex flex-col items-center justify-center border-[1.5px] border-dashed border-pick/65 bg-surface leading-none font-bold whitespace-nowrap text-pick-text ${sz.centerBan} !w-auto min-w-9 px-1`}>
+            <span className={sz.centerBanX}>{setTag ?? t('room.seq.pick')}</span>
+            {prefix && <span className="mt-0.5 text-[8px] font-semibold tracking-wide text-muted uppercase">{prefix}</span>}
           </div>
         );
       }
       // Upcoming undecided ban or randomBan
       const banPrefix = x.kind === 'random' ? t('room.seq.shortRandom') : roleShort;
       return (
-        <div className={`relative z-10 flex items-center justify-center rounded border border-dashed border-border-strong bg-surface font-bold whitespace-nowrap text-muted ${sz.centerUpcoming}`}>
-          {banPrefix ? `${banPrefix}✕` : '✕'}
+        <div className={`relative z-10 flex flex-col items-center justify-center border border-dashed border-border-strong bg-surface leading-none font-bold whitespace-nowrap text-muted ${sz.centerBan}`}>
+          <span className={`text-ban/80 ${sz.centerBanX}`}>✕</span>
+          {banPrefix && <span className="mt-0.5 text-[8px] font-semibold tracking-wide uppercase">{banPrefix}</span>}
         </div>
       );
     }
@@ -442,9 +470,9 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
     const pillTone = isNow
       ? 'border-2 border-fg bg-surface-3 text-fg shadow-[0_0_8px_rgb(255_255_255/0.2)]'
       : x.state === 'past'
-        ? 'border border-border bg-surface-3/80 text-muted opacity-70'
+        ? 'border border-border bg-surface-2 text-faint'
         : 'border border-dashed border-border-strong bg-surface text-muted';
-    const prefix = x.kind === 'rights' ? '★ ' : '';
+    const prefix = x.kind === 'rights' ? '★ ' : x.kind === 'first' ? '⇅ ' : '';
     return (
       <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone}`}>
         {x.team && <TeamBadge slot={x.team} className={sz.pillBadge} />}
@@ -456,29 +484,46 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
     );
   };
 
+  const colHighlight = isNow
+    ? laneSlot === 'team1'
+      ? 'rounded-md bg-gradient-to-b from-team1/20 via-team1/8 to-transparent'
+      : laneSlot === 'team2'
+        ? 'rounded-md bg-gradient-to-t from-team2/20 via-team2/8 to-transparent'
+        : 'rounded-md bg-accent/14'
+    : '';
+  const connectorTone = isNow
+    ? laneSlot === 'team1'
+      ? 'h-2 w-0.5 bg-team1'
+      : 'h-2 w-0.5 bg-team2'
+    : 'h-1.5 w-px bg-border-strong';
+  const axisLine =
+    x.state === 'upcoming'
+      ? 'before:border-t before:border-dashed before:border-border'
+      : 'before:h-[1.5px] before:bg-border-strong';
+
   return (
     <li
       title={x.title}
       aria-current={isNow ? 'step' : undefined}
-      className={`relative flex shrink-0 flex-col items-center justify-between ${sz.nodePad} ${colWidth} ${
+      className={`relative flex shrink-0 flex-col items-center justify-between ${sz.nodePad} ${colWidth} ${colHighlight} ${
         phaseBreak ? `border-l border-border-strong ${sz.phaseBreak}` : ''
       }`}
     >
+      {isNow && laneSlot === 'team1' && <span aria-hidden className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded-full bg-team1" />}
+      {isNow && laneSlot === 'team2' && <span aria-hidden className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-team2" />}
+
       {/* Top lane (Team 1) */}
       <div className={`relative flex items-center justify-center ${sz.lane}`}>
         {laneSlot === 'team1' && (
           <>
             {renderTeamSlot()}
-            <span
-              aria-hidden
-              className={`absolute -bottom-1 left-1/2 -translate-x-1/2 ${isNow ? 'h-1.5 w-0.5 bg-fg' : 'h-1.5 w-px bg-border-strong'}`}
-            />
+            <span aria-hidden className={`absolute -bottom-1 left-1/2 -translate-x-1/2 ${connectorTone}`} />
           </>
         )}
       </div>
 
       {/* Center axis */}
-      <div className={`relative flex w-full items-center justify-center before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-border ${sz.axis}`}>
+      <div className={`relative flex w-full items-center justify-center before:absolute before:inset-x-0 before:top-1/2 ${axisLine} ${sz.axis}`}>
         {renderCenterNode()}
       </div>
 
@@ -486,10 +531,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
       <div className={`relative flex items-center justify-center ${sz.lane}`}>
         {laneSlot === 'team2' && (
           <>
-            <span
-              aria-hidden
-              className={`absolute -top-1 left-1/2 -translate-x-1/2 ${isNow ? 'h-1.5 w-0.5 bg-fg' : 'h-1.5 w-px bg-border-strong'}`}
-            />
+            <span aria-hidden className={`absolute -top-1 left-1/2 -translate-x-1/2 ${connectorTone}`} />
             {renderTeamSlot()}
           </>
         )}
@@ -713,6 +755,21 @@ function knownFirst(r: Ruleset, draft: DraftView, phaseId: string, depth = 0): T
     default:
       return null;
   }
+}
+
+/** Returns 1-based current step and total steps in the timeline, for progress indicators. */
+export function useDraftStepProgress(): { current: number; total: number } | null {
+  const m = useRoomModel();
+  const { view, d } = m;
+  const draft = view.draft;
+  const preview = usePreview(view.ruleset);
+  return useMemo(() => {
+    if (!draft || view.status !== 'drafting' || !draft.pending) return null;
+    const items = buildItems(d, draft, preview);
+    const idx = items.findIndex((x) => x.state === 'current');
+    if (idx < 0 || items.length === 0) return null;
+    return { current: idx + 1, total: items.length };
+  }, [d, draft, preview, view.status]);
 }
 
 function buildItems(d: DescribeCtx, draft: DraftView, preview: PreviewItem[]): SeqItem[] {

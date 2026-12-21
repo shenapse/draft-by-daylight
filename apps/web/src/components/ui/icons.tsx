@@ -10,6 +10,7 @@ function Svg({ children, className = 'size-4' }: { children: ReactNode; classNam
 }
 
 type P = { className?: string };
+export const IconPlay = (p: P) => <Svg {...p}><path d="M4 2.5v11L13 8z" /></Svg>;
 export const IconUp = (p: P) => <Svg {...p}><path d="M4 10l4-4 4 4" /></Svg>;
 export const IconDown = (p: P) => <Svg {...p}><path d="M4 6l4 4 4-4" /></Svg>;
 export const IconPlus = (p: P) => <Svg {...p}><path d="M8 3v10M3 8h10" /></Svg>;

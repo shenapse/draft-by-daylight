@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/plus-jakarta-sans';
 
+/* Japanese UI (i18n sets <html lang>). */
+@custom-variant ja (&:lang(ja));
+
 /* Dark only. Neutral surfaces; two team colors; separate ban/pick accents.
    Status must never rely on color alone: always pair with text or an icon. */
 @theme {
@@ -30,6 +33,9 @@
   --color-ban-hover: #d13e44;
   --color-pick: #30a46c;
   --color-pick-text: #6fdca6;
+  /* The logo's strokes (components/ui/Logo.tsx), for marks drawn on a neutral tile. */
+  --color-mark-ban: #ff6369;
+  --color-mark-pick: #4cc38a;
   --color-warn: #f5d90a;
   --color-focus: #a78bfa;
 
@@ -40,6 +46,12 @@
 
 :root {
   color-scheme: dark;
+}
+
+/* Zen Kaku Gothic New has no semibold, and the browser would use bold in its place. Japanese
+   semibold text (buttons, labels, small headings) is medium; bold stays bold. */
+:lang(ja) {
+  --font-weight-semibold: 500;
 }
 
 /* The font's own spaces are narrow at small sizes. Form controls do not inherit this by themselves. */
@@ -137,5 +149,83 @@ textarea {
 @keyframes pb-fade-out {
   to {
     opacity: 0;
+  }
+}
+
+/* Active panel glow when the viewer is expected to select a killer (room/DraftScreen.tsx). */
+.pb-panel-glow-ban {
+  box-shadow:
+    inset 0 1px 0 rgb(229 72 77 / 0.25),
+    0 0 0 1px rgb(229 72 77 / 0.35),
+    0 0 22px rgb(229 72 77 / 0.16);
+}
+.pb-panel-glow-pick {
+  box-shadow:
+    inset 0 1px 0 rgb(48 164 108 / 0.25),
+    0 0 0 1px rgb(48 164 108 / 0.35),
+    0 0 22px rgb(48 164 108 / 0.16);
+}
+
+/* Timeline current slot pulse (room/Sequence.tsx). Without motion it keeps the steady glow. */
+.pb-slot-pulse-ban {
+  box-shadow: 0 0 12px rgb(229 72 77 / 0.55);
+  animation: pb-slot-pulse-ban 1.8s ease-in-out infinite;
+}
+@keyframes pb-slot-pulse-ban {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(229 72 77 / 0),
+      0 0 10px rgb(229 72 77 / 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgb(229 72 77 / 0.35),
+      0 0 18px rgb(229 72 77 / 0.8);
+  }
+}
+.pb-slot-pulse-pick {
+  box-shadow: 0 0 12px rgb(48 164 108 / 0.55);
+  animation: pb-slot-pulse-pick 1.8s ease-in-out infinite;
+}
+@keyframes pb-slot-pulse-pick {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(48 164 108 / 0),
+      0 0 10px rgb(48 164 108 / 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgb(48 164 108 / 0.35),
+      0 0 18px rgb(48 164 108 / 0.8);
+  }
+}
+
+/* Turn-start flash banner & repeated-tap notice feedback. */
+@keyframes pb-flash-banner {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  12%,
+  82% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+@keyframes pb-nudge {
+  0% {
+    transform: scale(0.96);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
   }
 }

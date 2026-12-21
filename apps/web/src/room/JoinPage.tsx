@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ROOM_LIMITS, type LinkInfo } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
+import { LogoMark } from '../components/ui';
 import { translateError, useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
 import { useHashSecret } from '../lib/hashAuth';
 import { loadSession, saveSession } from '../lib/session';
 import { shownTeamNames, sidePlaceholder } from '../lib/sideNames';
+import { StatusScreen } from '../pages/NotFoundPage';
 import { sideText } from './describe';
-import { Notice } from './RoomPage';
 import { Button, TeamName } from './ui';
 
 const NAME_KEY = 'pb.displayName';
@@ -69,21 +70,27 @@ export function JoinPage() {
   if (!token) {
     if (existing)
       return (
-        <Notice title={t('room.join.continueTitle')} body={existingName ? t('room.join.continueAs', { name: existingName }) : undefined}>
+        <StatusScreen
+          tone="info"
+          title={t('room.join.continueTitle')}
+          body={existingName ? t('room.join.continueAs', { name: existingName }) : undefined}
+          createRoom={false}
+        >
           <Button variant="primary" size="lg" onClick={goRoom}>
             {t('room.join.continue')}
           </Button>
-        </Notice>
+        </StatusScreen>
       );
-    return <Notice title={t('room.join.noToken.title')} body={t('room.join.noToken.body')} />;
+    return <StatusScreen title={t('room.join.noToken.title')} body={t('room.join.noToken.body')} />;
   }
   if (error) {
-    const title =
-      error === 'expired' ? t('room.expired.title') : error === 'not_found' ? t('room.join.notFound') : error === 'unauthorized' ? t('room.join.invalid') : t('room.join.failed');
+    // One sentence says it for a room that is not there; the others keep their own explanation.
+    if (error === 'not_found') return <StatusScreen title={t('notFound.room')} />;
+    const title = error === 'expired' ? t('room.expired.title') : error === 'unauthorized' ? t('room.join.invalid') : t('room.join.failed');
     const body = error === 'unauthorized' ? t('room.join.invalidBody') : error === 'expired' ? t('room.expired.body') : translateError(lang, error);
-    return <Notice title={title} body={body} />;
+    return <StatusScreen title={title} body={body} />;
   }
-  if (!info) return <Notice title={t('room.loading')} />;
+  if (!info) return <StatusScreen tone={null} title={t('room.loading')} createRoom={false} />;
 
   const txt = { t, sideNames: info.sideNames };
   const teamNames = shownTeamNames(info.teamNames, info.sideNames, t);
@@ -110,7 +117,10 @@ export function JoinPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted">{t('app.name')}</span>
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+          <LogoMark className="size-4" />
+          {t('app.name')}
+        </span>
         <LangSwitch />
       </div>
       <div className="space-y-1">
@@ -210,6 +220,19 @@ export function JoinPage() {
             {t('room.join.submit')}
           </Button>
         </form>
+      )}
+
+      {info.kind !== 'manage' && !closed && (
+        <p className="text-center text-xs text-muted">
+          {t('tutorial.joinHint')}{' '}
+          <Link to="/guide" target="_blank" rel="noreferrer" className="text-team1 underline" data-testid="join-guide-link">
+            {t('guide.nav')}
+          </Link>
+          {' · '}
+          <Link to="/tutorial" target="_blank" rel="noreferrer" className="text-team1 underline" data-testid="join-tutorial-link">
+            {t('tutorial.nav')}
+          </Link>
+        </p>
       )}
     </main>
   );

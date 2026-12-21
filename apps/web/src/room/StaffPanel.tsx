@@ -77,12 +77,12 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
           </Button>
         )}
         {live && (
-          <Button size="sm" variant="danger" onClick={() => setDlg('restart')}>
+          <Button size="sm" variant="dangerSoft" onClick={() => setDlg('restart')}>
             ⟲ {t('room.staff.restart')}
           </Button>
         )}
         {live && (
-          <Button size="sm" variant="danger" onClick={() => setDlg('abandon')}>
+          <Button size="sm" variant="dangerSoft" onClick={() => setDlg('abandon')}>
             ✕ {t('room.staff.abandon')}
           </Button>
         )}

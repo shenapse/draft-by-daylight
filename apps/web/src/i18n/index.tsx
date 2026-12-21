@@ -2,13 +2,15 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { Lang } from '@pb/core';
 import { commonEn, commonJa } from './common';
 import { editorEn, editorJa } from './editor';
+import { guideEn, guideJa } from './guide';
 import { roomEn, roomJa } from './room';
 import { savedEn, savedJa } from './saved';
+import { tutorialEn, tutorialJa } from './tutorial';
 
-// One dictionary per area (common / editor / room / saved) so areas can be edited independently.
+// One dictionary per area (common / editor / guide / room / saved / tutorial) so areas can be edited independently.
 // Each area's Japanese dictionary must have exactly the English keys (checked by the types).
-const en = { ...commonEn, ...editorEn, ...roomEn, ...savedEn };
-const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa, ...savedJa };
+const en = { ...commonEn, ...editorEn, ...guideEn, ...roomEn, ...savedEn, ...tutorialEn };
+const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...guideJa, ...roomJa, ...savedJa, ...tutorialJa };
 
 export type MessageKey = keyof typeof en;
 export type Vars = Record<string, string | number>;
@@ -19,8 +21,17 @@ const STORAGE_KEY = 'pb.lang';
 
 export function translate(lang: Lang, key: MessageKey, vars?: Vars): string {
   let s: string = DICTS[lang][key] ?? en[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  if (vars) {
+    // "{n|member|members}" picks a word by the number in `n` (English plurals; Japanese has none).
+    s = s.replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (m, k: string, one: string, other: string) => (k in vars ? plural(Number(vars[k]), one, other) : m));
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  }
   return s;
+}
+
+/** The singular word for exactly one, the plural otherwise. */
+export function plural(n: number, one: string, other: string): string {
+  return n === 1 ? one : other;
 }
 
 /** Translate an API error code, falling back to a generic message with the code. */
