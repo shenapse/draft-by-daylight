@@ -81,7 +81,7 @@ interface ScaleStyle {
 
 const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
   compact: {
-    legend: 'w-24 px-2 py-1.5 sm:w-32 lg:w-36 lg:px-3',
+    legend: 'px-2 py-1.5 lg:px-3',
     legendRow: 'h-9 gap-1.5 text-xs',
     legendBadge: '!size-3.5 !text-[9px]',
     legendArrow: 'text-[9px]',
@@ -111,7 +111,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     pillBadge: '!size-2.5 !text-[7px]',
   },
   normal: {
-    legend: 'w-26 px-2.5 py-2 sm:w-34 lg:w-40 lg:px-3',
+    legend: 'px-2.5 py-2 lg:px-3',
     legendRow: 'h-11 gap-1.5 text-xs lg:gap-2 lg:text-sm',
     legendBadge: '!size-3.5 !text-[9px] lg:!size-4 lg:!text-[10px]',
     legendArrow: 'text-[10px]',
@@ -141,7 +141,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     pillBadge: '!size-3 !text-[8px]',
   },
   comfortable: {
-    legend: 'w-28 px-2.5 py-2.5 sm:w-36 lg:w-44 lg:px-3',
+    legend: 'px-2.5 py-2.5 lg:px-3',
     legendRow: 'h-14 gap-2 text-sm',
     legendBadge: '!size-4 !text-[10px]',
     legendArrow: 'text-[11px]',
@@ -171,7 +171,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     pillBadge: '!size-3 !text-[8px]',
   },
   spacious: {
-    legend: 'w-48 px-3.5 py-3',
+    legend: 'px-3.5 py-3',
     legendRow: 'h-[4.25rem] gap-2 text-sm',
     legendBadge: '!size-4 !text-[10px]',
     legendArrow: 'text-xs',
@@ -288,7 +288,7 @@ export function SequenceStrip() {
   return (
     <nav aria-label={t('room.seq.label')} className="flex border-b border-border bg-surface" data-testid="sequence" data-scale={scale}>
       {/* Left team legend */}
-      <div aria-hidden className={`flex shrink-0 flex-col justify-between border-r border-border ${sz.legend}`}>
+      <div aria-hidden className={`flex max-w-[40vw] min-w-24 shrink-0 flex-col justify-between border-r border-border sm:max-w-56 lg:min-w-36 lg:max-w-72 ${sz.legend}`}>
         <div
           className={`flex min-w-0 items-center rounded-r px-1.5 font-bold transition ${sz.legendRow} ${
             t1Active
@@ -301,9 +301,7 @@ export function SequenceStrip() {
           <TeamBadge slot="team1" className={sz.legendBadge} />
           <span className="truncate text-team1">{teamNames[0]}</span>
           {t1Active && (
-            <span className={`ml-auto flex shrink-0 items-center gap-1 text-team1 ${sz.legendArrow}`}>
-              <span className="size-1.5 animate-pulse rounded-full bg-team1" />▶
-            </span>
+            <span className={`ml-auto shrink-0 animate-pulse pl-1 text-team1 ${sz.legendArrow}`}>▶</span>
           )}
         </div>
         <div className={`flex items-center px-1.5 font-semibold tracking-wider text-faint uppercase ${sz.axisLabel}`}>{t('room.seq.order')}</div>
@@ -319,9 +317,7 @@ export function SequenceStrip() {
           <TeamBadge slot="team2" className={sz.legendBadge} />
           <span className="truncate text-team2">{teamNames[1]}</span>
           {t2Active && (
-            <span className={`ml-auto flex shrink-0 items-center gap-1 text-team2 ${sz.legendArrow}`}>
-              <span className="size-1.5 animate-pulse rounded-full bg-team2" />▶
-            </span>
+            <span className={`ml-auto shrink-0 animate-pulse pl-1 text-team2 ${sz.legendArrow}`}>▶</span>
           )}
         </div>
       </div>
@@ -454,17 +450,18 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
       if (isPickLike(x.kind)) {
         const prefix = x.kind === 'last' ? t('room.seq.shortLast') : roleShort;
         return (
-          <div className={`relative z-10 flex items-center justify-center gap-0.5 rounded border-[1.5px] border-dashed border-pick/65 bg-surface font-bold whitespace-nowrap text-pick-text ${sz.centerUpcoming}`}>
-            {prefix && <span>{prefix}</span>}
-            <span>{setTag ?? t('room.seq.pick')}</span>
+          <div className={`relative z-10 flex flex-col items-center justify-center border-[1.5px] border-dashed border-pick/65 bg-surface leading-none font-bold whitespace-nowrap text-pick-text ${sz.centerBan} !w-auto min-w-9 px-1`}>
+            <span className={sz.centerBanX}>{setTag ?? t('room.seq.pick')}</span>
+            {prefix && <span className="mt-0.5 text-[8px] font-semibold tracking-wide text-muted uppercase">{prefix}</span>}
           </div>
         );
       }
       // Upcoming undecided ban or randomBan
       const banPrefix = x.kind === 'random' ? t('room.seq.shortRandom') : roleShort;
       return (
-        <div className={`relative z-10 flex items-center justify-center rounded border border-dashed border-border-strong bg-surface font-bold whitespace-nowrap text-muted ${sz.centerUpcoming}`}>
-          {banPrefix ? `${banPrefix}✕` : '✕'}
+        <div className={`relative z-10 flex flex-col items-center justify-center border border-dashed border-border-strong bg-surface leading-none font-bold whitespace-nowrap text-muted ${sz.centerBan}`}>
+          <span className={`text-ban/80 ${sz.centerBanX}`}>✕</span>
+          {banPrefix && <span className="mt-0.5 text-[8px] font-semibold tracking-wide uppercase">{banPrefix}</span>}
         </div>
       );
     }
@@ -473,9 +470,9 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
     const pillTone = isNow
       ? 'border-2 border-fg bg-surface-3 text-fg shadow-[0_0_8px_rgb(255_255_255/0.2)]'
       : x.state === 'past'
-        ? 'border border-border bg-surface-3/80 text-muted opacity-70'
+        ? 'border border-border bg-surface-2 text-faint'
         : 'border border-dashed border-border-strong bg-surface text-muted';
-    const prefix = x.kind === 'rights' ? '★ ' : '';
+    const prefix = x.kind === 'rights' ? '★ ' : x.kind === 'first' ? '⇅ ' : '';
     return (
       <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone}`}>
         {x.team && <TeamBadge slot={x.team} className={sz.pillBadge} />}

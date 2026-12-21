@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { localName, matchesSearch, sortByLocalName, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
@@ -62,6 +62,10 @@ export function KillerPool({
   const randomBans = draft?.bans.filter((b) => b.by === null) ?? [];
   const visible = killers.filter((k) => matchesSearch(k, q));
   const available = draft?.available.length ?? killers.length;
+  // Nobody here can select now: the whole grid reads as switched off, not as a menu.
+  const inert = !selectable && view.status === 'drafting';
+  const listRef = useRef<HTMLUListElement>(null);
+  const tile = useFitTile(listRef, killers.length);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5">
@@ -85,8 +89,12 @@ export function KillerPool({
         )}
       </div>
       <ul
+        ref={listRef}
         aria-label={t('room.pool.label')}
+        data-inert={inert || undefined}
+        data-tile={tile ?? undefined}
         className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5 overflow-y-auto p-0.5"
+        style={tile ? { gridTemplateColumns: `repeat(auto-fill, minmax(${tile}px, 1fr))` } : undefined}
       >
         {visible.map((k) => {
           const st = states.get(k.id) ?? { s: 'available' };
@@ -110,8 +118,10 @@ export function KillerPool({
                 ? 'cursor-pointer hover:border-pick hover:bg-pick/15 hover:shadow-[0_0_12px_rgb(48_164_108/0.25)]'
                 : 'cursor-pointer hover:border-border-strong hover:bg-surface-3'
             : unavailable
-              ? 'cursor-default opacity-45'
-              : 'cursor-default opacity-80 hover:border-border-strong hover:opacity-95';
+              ? `cursor-default ${inert ? 'opacity-30' : 'opacity-45'}`
+              : inert && !isMate
+                ? 'cursor-not-allowed opacity-50 saturate-50'
+                : 'cursor-default opacity-80';
           return (
             <li key={k.id}>
               <button
@@ -129,8 +139,20 @@ export function KillerPool({
                       : 'border-border bg-surface-2'
                 } ${hoverTone}`}
               >
-                <Portrait roster={m.roster} slug={k.id} lang={d.lang} className={`aspect-square w-full max-w-16 text-base ${unavailable ? 'grayscale' : ''}`} />
-                <span className="line-clamp-2 min-h-[2lh] text-[11px] leading-tight">
+                <span className="relative block w-full max-w-16" style={tile ? { maxWidth: tile - 10 } : undefined}>
+                  <Portrait roster={m.roster} slug={k.id} lang={d.lang} className={`aspect-square w-full text-base ${unavailable ? 'grayscale' : ''}`} />
+                  {canPickThis && !isSel && selectKind && (
+                    <span
+                      aria-hidden
+                      className={`pointer-events-none absolute inset-x-0 bottom-0 hidden items-center justify-center gap-1 rounded-b py-0.5 text-[11px] font-extrabold uppercase group-hover:flex group-focus-visible:flex group-active:flex ${
+                        selectKind === 'ban' ? 'bg-ban text-white' : 'bg-pick text-black'
+                      }`}
+                    >
+                      {selectKind === 'ban' ? '✕' : '✓'} {selectKind === 'ban' ? t('room.pool.hoverBan') : t('room.pool.hoverPick')}
+                    </span>
+                  )}
+                </span>
+                <span className={`line-clamp-2 min-h-[2lh] leading-tight ${tile && tile >= 120 ? 'text-[13px]' : 'text-[11px]'}`}>
                   {name}
                 </span>
                 {st.s !== 'available' && (
@@ -141,16 +163,6 @@ export function KillerPool({
                   >
                     {st.by && <TeamBadge slot={st.by} className="!size-2.5 !text-[7px]" />}
                     {st.s === 'banned' ? t('room.pool.banned') : t('room.pool.picked')}
-                  </span>
-                )}
-                {canPickThis && !isSel && selectKind && (
-                  <span
-                    aria-hidden
-                    className={`pointer-events-none absolute top-0.5 right-0.5 hidden rounded px-1 text-[9px] font-extrabold uppercase group-hover:inline-block ${
-                      selectKind === 'ban' ? 'bg-ban text-white' : 'bg-pick text-black'
-                    }`}
-                  >
-                    {selectKind === 'ban' ? t('room.pool.hoverBan') : t('room.pool.hoverPick')}
                   </span>
                 )}
                 {isMate && (
@@ -165,4 +177,49 @@ export function KillerPool({
       </ul>
     </div>
   );
+}
+
+const TILE_MIN = 84;
+const TILE_MAX = 176;
+const TILE_GAP = 6;
+/** Tile height for a tile width: square portrait, two lines of name, padding and border. */
+const tileHeight = (w: number) => w + (w >= 120 ? 34 : 28);
+
+/**
+ * The widest tile at which every killer still fits the list without scrolling, so a small pool fills
+ * the panel instead of sitting in one corner. Only where the list has a fixed height (the desktop
+ * one-screen layout); null keeps the default size (and scrolling) everywhere else.
+ */
+function useFitTile(ref: RefObject<HTMLUListElement | null>, count: number): number | null {
+  const [tile, setTile] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const measure = () => {
+      if (!desktop.matches || count === 0) return setTile(null);
+      const W = el.clientWidth - 4;
+      const H = el.clientHeight - 4;
+      let best: number | null = null;
+      for (let cols = 1; cols <= count; cols++) {
+        const w = Math.floor((W - TILE_GAP * (cols - 1)) / cols);
+        if (w < TILE_MIN) break;
+        const rows = Math.ceil(count / cols);
+        if (rows * tileHeight(Math.min(w, TILE_MAX)) + TILE_GAP * (rows - 1) <= H) {
+          best = Math.min(w, TILE_MAX);
+          break;
+        }
+      }
+      setTile(best);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    desktop.addEventListener('change', measure);
+    return () => {
+      ro.disconnect();
+      desktop.removeEventListener('change', measure);
+    };
+  }, [ref, count]);
+  return tile;
 }

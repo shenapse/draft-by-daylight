@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
-import { IconDownload, IconMuted, IconSound, downloadText, fileSlug } from '../components/ui';
+import { IconDownload, IconMuted, LogoMark, IconSound, downloadText, fileSlug } from '../components/ui';
 import { rulesetFileJson } from '../editor/storage';
-import { useT } from '../i18n';
+import { useI18n, useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, sideText, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
@@ -50,6 +50,17 @@ function SoundToggle() {
   );
 }
 
+/** Phones: one button that switches to the other language, so the header stays on one row. */
+function LangToggle() {
+  const { lang, setLang, t } = useI18n();
+  const other = lang === 'en' ? 'ja' : 'en';
+  return (
+    <Button size="sm" variant="ghost" className="sm:hidden" aria-label={`${t('lang.label')}: ${t(`lang.${other}`)}`} onClick={() => setLang(other)} data-testid="lang-toggle">
+      {t(`lang.${other}`)}
+    </Button>
+  );
+}
+
 export function RoomHeader() {
   const m = useRoomModel();
   const t = useT();
@@ -59,8 +70,9 @@ export function RoomHeader() {
     m.isStaff ? t('room.role.staff') : m.isOrganizer ? t('room.role.organizer') : m.myTeam ? (m.isCaptain ? t('room.role.captain') : t('room.role.member')) : sideText(m.d, 'room.role.noTeam');
   const anyOffline = view.participants.some((p) => p.role === 'member' && p.team && !p.connected);
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-1.5">
-      <Link to="/" className="text-xs font-semibold text-muted hover:text-fg">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-1.5 max-sm:gap-x-1.5 max-sm:px-2 max-sm:[&_button]:px-1.5">
+      <Link to="/" className="flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-fg max-sm:hidden">
+        <LogoMark className="size-4" />
         {t('app.name')}
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-sm font-semibold sm:flex-none">{view.config.title}</h1>
@@ -70,8 +82,9 @@ export function RoomHeader() {
       >
         {t(view.config.mode === 'staffed' ? 'room.mode.staffed' : 'room.mode.selfService')}
       </span>
-      <ConnPill status={m.status} />
-      <div className="ml-auto flex items-center gap-2">
+      {/* Quiet while all is well: the pill appears only when the connection needs attention. */}
+      {m.status !== 'open' && <ConnPill status={m.status} />}
+      <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <span className="hidden max-w-[16rem] truncate text-xs text-muted md:inline">
           {m.playerSides && m.myTeam && m.isCaptain ? (
             // The side's name is the viewer's own.
@@ -103,7 +116,10 @@ export function RoomHeader() {
         <Button size="sm" variant="ghost" onClick={() => setPanel('rules')}>
           {t('room.rules')}
         </Button>
-        <LangSwitch />
+        <span className="max-sm:hidden">
+          <LangSwitch />
+        </span>
+        <LangToggle />
       </div>
       <Drawer open={panel === 'members'} onClose={() => setPanel(null)} title={t('room.members')}>
         <div className="space-y-4">
