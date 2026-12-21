@@ -2,8 +2,17 @@
 // the killer pool they came from, and optionally the text draft log. Canvas 2D only, so it needs
 // no library. Text comes from describe.ts, so the image says what the result page says, in the
 // viewer's language. Participant names never appear, except as the sides' own names.
-import { finalDraftEntries, sortByLocalName, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
-import { describeDraftEntry, fmtDateTime, killerName, mapName, teamName, type DescribeCtx } from '../room/describe';
+import { finalDraftEntries, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
+import {
+  buildResultPool,
+  buildResultTimeline,
+  isKillerStep,
+  isPickLike,
+  packTimelineRows,
+  type ResultPoolItem,
+  type ResultTimelineItem,
+} from '../result/model';
+import { describeDraftEntry, fmtDateTime, mapName, teamName, type DescribeCtx } from '../room/describe';
 
 export type ResultImageMode = 'summary' | 'detailed';
 
@@ -78,24 +87,8 @@ export async function drawResultImage(input: ResultImageInput, mode: ResultImage
 
 // ----------------------------------------------------------------------------- data
 
-type TimelineKind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override';
-
-interface TimelineItem {
-  kind: TimelineKind;
-  team: TeamSlot | null;
-  label: string;
-  killer?: string;
-  setIndex?: number;
-  block?: string | null;
-  orderNum?: number;
-}
-
-/** A killer of the pool the teams drafted from, and what became of it. */
-interface PoolItem {
-  killer: string;
-  name: string;
-  use: { kind: 'ban'; team: TeamSlot | null } | { kind: 'pick'; team: TeamSlot | null; set: number } | null;
-}
+type TimelineItem = ResultTimelineItem;
+type PoolItem = ResultPoolItem;
 
 interface LogItem {
   n: number;
@@ -116,9 +109,6 @@ interface Model {
   url: string | null;
 }
 
-const isKillerStep = (k: TimelineKind) => k === 'ban' || k === 'pick' || k === 'random' || k === 'last';
-const isPickLike = (k: TimelineKind) => k === 'pick' || k === 'last';
-
 function logTeam(e: DraftHistoryEntry): TeamSlot | null {
   switch (e.type) {
     case 'toss':
@@ -138,89 +128,17 @@ function logTeam(e: DraftHistoryEntry): TeamSlot | null {
   }
 }
 
-function buildTimeline(d: DescribeCtx, entries: readonly DraftHistoryEntry[]): TimelineItem[] {
-  const { t } = d;
-  const items: TimelineItem[] = [];
-  for (const e of entries) {
-    switch (e.type) {
-      case 'ban':
-        items.push(
-          e.random || !e.team
-            ? { kind: 'random', team: null, label: t('room.seq.random'), killer: e.killer, block: e.phaseId }
-            : { kind: 'ban', team: e.team, label: t('room.seq.ban'), killer: e.killer, block: e.phaseId },
-        );
-        break;
-      case 'pick':
-        items.push({
-          kind: 'pick',
-          team: e.team,
-          label: t('room.seq.pickSet', { n: e.setIndex + 1 }),
-          killer: e.killer,
-          setIndex: e.setIndex,
-          block: e.phaseId,
-        });
-        break;
-      case 'lastKiller':
-        items.push({
-          kind: 'last',
-          team: e.team,
-          label: t('room.seq.lastSet', { n: e.setIndex + 1 }),
-          killer: e.killer,
-          setIndex: e.setIndex,
-          block: e.phaseId,
-        });
-        break;
-      case 'side':
-        items.push({
-          kind: 'side',
-          team: e.killerFirst,
-          label: t('room.seq.sideSet', { n: e.setIndex + 1 }),
-          setIndex: e.setIndex,
-        });
-        break;
-      case 'first':
-        items.push({ kind: 'first', team: e.team, label: t('room.seq.first'), block: e.phaseId });
-        break;
-      case 'toss':
-        items.push({ kind: 'toss', team: e.winner, label: t('room.seq.toss') });
-        break;
-      case 'rightsResolved':
-        items.push({ kind: 'rights', team: null, label: `★ ${t('room.seq.rights')}`, block: e.blockId });
-        break;
-      case 'override':
-        items.push({ kind: 'override', team: null, label: t('room.seq.override'), setIndex: e.setIndex });
-        break;
-      case 'rightsRevealed':
-        break;
-    }
-  }
-  let n = 0;
-  for (const item of items) {
-    if (isKillerStep(item.kind)) item.orderNum = ++n;
-  }
-  return items;
-}
-
-/** The whole pool in the order the room shows it, each killer marked as the draft ended. */
-function buildPool(d: DescribeCtx, entries: readonly DraftHistoryEntry[], sets: readonly DraftSet[]): PoolItem[] {
-  const use = new Map<string, PoolItem['use']>();
-  for (const e of entries) if (e.type === 'ban') use.set(e.killer, { kind: 'ban', team: e.random ? null : e.team });
-  // From the sets, not the log: staff may have replaced a set's killer.
-  for (const s of sets) if (s.killer) use.set(s.killer, { kind: 'pick', team: s.pickedBy, set: s.index });
-  const killers = d.ruleset.pool.map((id) => d.roster.killer(id) ?? { id, name: id });
-  return sortByLocalName(killers, d.lang).map((k) => ({ killer: k.id, name: killerName(d, k.id), use: use.get(k.id) ?? null }));
-}
-
 function buildModel(input: ResultImageInput): Model {
   const { d } = input;
   const entries = finalDraftEntries(input.history);
+  const timeline = buildResultTimeline(d, entries);
   return {
     d,
     title: input.title,
     date: fmtDateTime(d.lang, input.completedAt),
     sets: input.sets,
-    timeline: buildTimeline(d, entries),
-    pool: buildPool(d, entries, input.sets),
+    timeline,
+    pool: buildResultPool(d, entries, input.sets, timeline),
     log: entries.map((e, i) => ({
       n: i + 1,
       text: describeDraftEntry(d, e),
@@ -637,62 +555,22 @@ interface MeasuredNode {
   phaseBreak: boolean;
 }
 
-function measureTimelineNode(ctx: CanvasRenderingContext2D, item: TimelineItem, prev: TimelineItem | null): MeasuredNode {
-  const phaseBreak = !!(prev && item.block && prev.block && item.block !== prev.block);
+function measureTimelineNode(ctx: CanvasRenderingContext2D, item: TimelineItem): MeasuredNode {
   if (isKillerStep(item.kind)) {
-    return { item, w: isPickLike(item.kind) ? TL_PICK_W + 4 : TL_BAN_SIZE + 4, phaseBreak };
+    return { item, w: isPickLike(item.kind) ? TL_PICK_W + 4 : TL_BAN_SIZE + 4, phaseBreak: item.phaseBreak };
   }
   ctx.font = font(11, 700);
   const dotW = item.team ? 12 : 0;
   const w = Math.max(48, Math.ceil(ctx.measureText(item.label).width) + 18 + dotW);
-  return { item, w, phaseBreak };
-}
-
-function rowWidth(nodes: readonly MeasuredNode[]): number {
-  let w = 0;
-  nodes.forEach((n, i) => {
-    if (i > 0) w += TL_NODE_GAP + (n.phaseBreak ? TL_PHASE_GAP : 0);
-    w += n.w;
-  });
-  return w;
-}
-
-/** Split timeline nodes into balanced rows that fit within `maxW`, preferring phase breaks. */
-function packTimelineRows(nodes: readonly MeasuredNode[], maxW: number): MeasuredNode[][] {
-  if (!nodes.length) return [];
-  const total = rowWidth(nodes);
-  if (total <= maxW) return [[...nodes]];
-
-  const rowCount = Math.ceil(total / maxW);
-  const target = total / rowCount;
-  const rows: MeasuredNode[][] = [];
-  let cur: MeasuredNode[] = [];
-  let curW = 0;
-
-  for (let i = 0; i < nodes.length; i++) {
-    const n = nodes[i]!;
-    const add = cur.length === 0 ? n.w : TL_NODE_GAP + (n.phaseBreak ? TL_PHASE_GAP : 0) + n.w;
-    const wouldOverflow = cur.length > 0 && curW + add > maxW;
-    const nearTargetBreak = cur.length > 0 && n.phaseBreak && curW >= target * 0.72 && rows.length < rowCount - 1;
-    if (wouldOverflow || nearTargetBreak) {
-      rows.push(cur);
-      cur = [{ ...n, phaseBreak: false }];
-      curW = n.w;
-    } else {
-      cur.push(cur.length === 0 ? { ...n, phaseBreak: false } : n);
-      curW += add;
-    }
-  }
-  if (cur.length) rows.push(cur);
-  return rows;
+  return { item, w, phaseBreak: item.phaseBreak };
 }
 
 function paintTimeline(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
   if (!m.timeline.length) return top - 22;
   const y0 = sectionTitle(ctx, m.d.t('result.image.timeline'), top, draw) + 4;
-  const measured = m.timeline.map((item, i) => measureTimelineNode(ctx, item, i > 0 ? m.timeline[i - 1]! : null));
+  const measured = m.timeline.map((item) => measureTimelineNode(ctx, item));
   const trackW = CONTENT - TL_LEGEND_W - TL_PAD_X * 2;
-  const rows = packTimelineRows(measured, trackW);
+  const rows = packTimelineRows(measured, trackW, TL_NODE_GAP, TL_PHASE_GAP);
 
   if (draw) {
     rows.forEach((row, ri) => {

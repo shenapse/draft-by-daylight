@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
 import { IconDownload, IconMuted, IconSound, downloadText, fileSlug } from '../components/ui';
@@ -192,7 +192,21 @@ function downloadRuleset(ruleset: Ruleset, title: string) {
   downloadText(`${fileSlug(name, 'ruleset')}.ruleset.json`, rulesetFileJson({ ...ruleset, name }));
 }
 
-export function RulesView({ d, ruleset, roster, title }: { d: DescribeCtx; ruleset: Ruleset; roster: RosterIndex; title: string }) {
+export function RulesView({
+  d,
+  ruleset,
+  roster,
+  title,
+  hidePoolList = false,
+  extraActions,
+}: {
+  d: DescribeCtx;
+  ruleset: Ruleset;
+  roster: RosterIndex;
+  title: string;
+  hidePoolList?: boolean;
+  extraActions?: ReactNode;
+}) {
   const t = d.t;
   const killers = sortByLocalName(
     ruleset.pool.map((slug) => roster.killer(slug) ?? { id: slug, name: slug, aliases: [], portrait: null }),
@@ -208,28 +222,33 @@ export function RulesView({ d, ruleset, roster, title }: { d: DescribeCtx; rules
           </div>
         ))}
       </dl>
-      <div>
-        <h3 className="mb-1 text-xs font-semibold text-muted">{t('room.rules.poolList')}</h3>
-        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {killers.map((k) => {
-            const map = mapName(d, ruleset.killerMaps[k.id] ?? null);
-            return (
-              <li key={k.id} className="flex items-center gap-2">
-                <Portrait roster={roster} slug={k.id} lang={d.lang} className="size-6" />
-                <span className="min-w-0">
-                  <span className="block truncate">{killerName(d, k.id)}</span>
-                  {map && <span className="block truncate text-xs text-muted">{map}</span>}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      {!hidePoolList && (
+        <div>
+          <h3 className="mb-1 text-xs font-semibold text-muted">{t('room.rules.poolList')}</h3>
+          <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            {killers.map((k) => {
+              const map = mapName(d, ruleset.killerMaps[k.id] ?? null);
+              return (
+                <li key={k.id} className="flex items-center gap-2">
+                  <Portrait roster={roster} slug={k.id} lang={d.lang} className="size-6" />
+                  <span className="min-w-0">
+                    <span className="block truncate">{killerName(d, k.id)}</span>
+                    {map && <span className="block truncate text-xs text-muted">{map}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <div className="border-t border-border pt-3">
-        <Button size="sm" onClick={() => downloadRuleset(ruleset, title)}>
-          <IconDownload className="size-3.5" />
-          {t('room.rules.download')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {extraActions}
+          <Button size="sm" onClick={() => downloadRuleset(ruleset, title)}>
+            <IconDownload className="size-3.5" />
+            {t('room.rules.download')}
+          </Button>
+        </div>
         <p className="mt-1 text-xs text-faint">{t('room.rules.downloadHint')}</p>
       </div>
     </div>
