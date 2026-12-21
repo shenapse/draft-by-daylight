@@ -4,8 +4,10 @@
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { commonEn, commonJa } from '../apps/web/src/i18n/common';
 import { editorEn, editorJa } from '../apps/web/src/i18n/editor';
+import { guideEn, guideJa } from '../apps/web/src/i18n/guide';
 import { roomEn, roomJa } from '../apps/web/src/i18n/room';
 import { savedEn, savedJa } from '../apps/web/src/i18n/saved';
+import { tutorialEn, tutorialJa } from '../apps/web/src/i18n/tutorial';
 import { communityCupGroup } from '../packages/core/src/fixtures';
 
 export { communityCupGroup };
@@ -13,14 +15,16 @@ export { communityCupGroup };
 // ----------------------------------------------------------------------------- i18n
 
 export type Lang = 'en' | 'ja';
-const en = { ...commonEn, ...editorEn, ...roomEn, ...savedEn };
-const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa, ...savedJa };
+const en = { ...commonEn, ...editorEn, ...guideEn, ...roomEn, ...savedEn, ...tutorialEn };
+const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...guideJa, ...roomJa, ...savedJa, ...tutorialJa };
 const DICTS: Record<Lang, Record<keyof typeof en, string>> = { en, ja };
 export type Key = keyof typeof en;
 
 /** The UI string for a key, as the app renders it. */
 export function L(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
   let s = DICTS[lang][key];
+  // "{n|error|errors}": the word for the number in `n`, as the app's translate() picks it.
+  s = s.replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (m, k: string, one: string, other: string) => (k in vars ? (Number(vars[k]) === 1 ? one : other) : m));
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
@@ -217,9 +221,8 @@ export async function submitRight(p: Person, index: 0 | 1): Promise<void> {
   const rev = await revision(p);
   const box = p.page.getByTestId('action-rights');
   await box.getByRole('radio').nth(index).click();
+  // Selecting, then submitting: the submit button is the confirmation.
   await box.getByRole('button', { name: L(p.lang, 'room.rights.submit'), exact: true }).click();
-  await p.page.getByRole('dialog').getByRole('button', { name: L(p.lang, 'room.rights.submit'), exact: true }).click();
-  await expect(p.page.getByRole('dialog')).toHaveCount(0);
   await applied(p, rev);
 }
 
@@ -292,6 +295,21 @@ export async function expectNoHorizontalOverflow(page: Page, label = ''): Promis
 export async function closeAll(people: (Person | undefined)[]): Promise<void> {
   await Promise.all(people.map((p) => p?.ctx.close().catch(() => {})));
 }
+
+// ----------------------------------------------------------------------------- editor
+
+/**
+ * Shows the editor's advanced settings (joining and start, killer pool, sequence, sets and sides,
+ * timer, preview). A new room from the defaults starts with them folded away.
+ */
+export async function openAdvanced(page: Page, lang: Lang = 'en'): Promise<void> {
+  const toggle = page.getByRole('button', { name: new RegExp(`^${esc(L(lang, 'editor.advanced'))}`) });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** The editor's save / export / import bar, below the review (the killer pool has an import of its own). */
+export const editorToolbar = (page: Page) => page.getByTestId('editor-toolbar');
 
 /** Text of the element that contains a given locator (for scoping). */
 export const parentOf = (l: Locator) => l.locator('xpath=..');

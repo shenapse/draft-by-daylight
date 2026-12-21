@@ -1,7 +1,7 @@
 // The look of every button, shared by both Button components and by links that act as buttons.
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSoft' | 'team1' | 'team2';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'sm' | 'nav' | 'md' | 'lg';
 
 /** A faint light along the top edge of filled buttons. */
 const EDGE = 'shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]';
@@ -20,6 +20,8 @@ const VARIANT: Record<ButtonVariant, string> = {
 
 const SIZE: Record<ButtonSize, string> = {
   sm: 'h-7 gap-1 rounded-lg px-2.5 text-xs',
+  // Page header links.
+  nav: 'h-8 gap-1.5 rounded-lg px-3 text-[13px]',
   md: 'h-9 gap-1.5 rounded-[10px] px-3.5 text-sm',
   lg: 'h-11 gap-2 rounded-[11px] px-5 text-base',
 };

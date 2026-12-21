@@ -64,6 +64,9 @@ export function DraftScreen() {
 
   useTabTitle();
 
+  // Every step is done: the decided sets take the place of the killer pool.
+  const finished = view.status === 'complete' || view.status === 'finalized';
+
   const teammateChoice = !m.isCaptain && m.myTeam && p?.type === 'select' && p.team === m.myTeam ? view.tentative : null;
   const panelFrame = canSelect
     ? selectKind === 'ban'
@@ -93,14 +96,20 @@ export function DraftScreen() {
                 {sideText(m.d, 'room.staff.actForIdle')} <TeamName slot={m.actingFor} names={m.teamNames} />
               </p>
             )}
-            <KillerPool
-              selectable={canSelect}
-              selectKind={selectKind}
-              selected={selected}
-              onSelect={onSelect}
-              onBlockedTap={onBlockedTap}
-              teammateChoice={teammateChoice}
-            />
+            {finished ? (
+              <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-3 lg:py-6" data-testid="final-sets">
+                <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} hero />
+              </div>
+            ) : (
+              <KillerPool
+                selectable={canSelect}
+                selectKind={selectKind}
+                selected={selected}
+                onSelect={onSelect}
+                onBlockedTap={onBlockedTap}
+                teammateChoice={teammateChoice}
+              />
+            )}
           </div>
           <SelectConfirmDialog
             open={canSelect && confirmOpen}
@@ -111,7 +120,9 @@ export function DraftScreen() {
           />
         </section>
       </div>
-      <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
+      {!finished && (
+        <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
+      )}
       <DraftFooter />
       <TurnFlashBanner />
       {blockedNotice && (

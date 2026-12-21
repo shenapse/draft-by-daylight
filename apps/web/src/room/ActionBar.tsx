@@ -5,7 +5,9 @@ import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, mapName, rightsBlock, sideText, teamName } from './describe';
-import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamName } from './ui';
+import { buttonClass } from '../components/ui/button';
+import { IconExternal, IconLock } from '../components/ui';
+import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamBadge, TeamName } from './ui';
 import { ShareImageButton } from '../share/ShareImage';
 import { SetsRow } from './SetsPanel';
 
@@ -153,8 +155,11 @@ function Waiting({ teams, what }: { teams: TeamSlot[]; what: string }) {
   const m = useRoomModel();
   const t = useT();
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted">
-      <span aria-hidden className="text-xs">⏳</span>
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base text-muted" data-testid="waiting-line">
+      <span className="inline-flex items-center gap-1 rounded border border-border bg-surface-3/70 px-2 py-0.5 text-xs font-semibold text-muted">
+        <span aria-hidden>⏳</span>
+        {t('room.waitingBadge')}
+      </span>
       {teams.length === 1 ? (
         <>
           <TeamName slot={teams[0]!} names={m.teamNames} />
@@ -338,29 +343,43 @@ function ChoiceAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 
   return (
     <div className={`flex w-full flex-col ${inModal ? 'gap-3' : 'gap-2'}`} data-testid="action-choice">
       <p className={inModal ? 'text-base font-bold text-fg' : 'text-sm font-semibold'}>{what}</p>
-      <div role="radiogroup" aria-label={what} className={inModal ? 'flex flex-col gap-2.5' : 'flex flex-wrap gap-2'}>
-        {(['team1', 'team2'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="radio"
-            aria-checked={choice === s}
-            onClick={() => setChoice(s)}
-            className={`flex items-center gap-2.5 rounded-lg border px-3.5 text-left text-sm transition ${
-              inModal ? 'w-full py-3' : 'min-w-[10rem] flex-1 py-2'
-            } ${
-              choice === s ? 'border-fg bg-surface-3 ring-2 ring-fg' : 'border-border-strong bg-surface-2 hover:bg-surface-3'
-            }`}
-          >
-            <span aria-hidden className="font-bold">{choice === s ? '◉' : '○'}</span>
-            <TeamName slot={s} names={m.teamNames} />
-            <span className="text-muted">{t(isFirst ? 'room.choice.firstShort' : 'room.choice.sideShort')}</span>
-          </button>
-        ))}
+      <div role="radiogroup" aria-label={what} className="grid grid-cols-2 gap-2.5">
+        {(['team1', 'team2'] as const).map((s) => {
+          const on = choice === s;
+          const tone =
+            s === 'team1'
+              ? on
+                ? 'border-team1 bg-team1/25 ring-2 ring-team1'
+                : 'border-team1/45 bg-team1/8 hover:bg-team1/16'
+              : on
+                ? 'border-team2 bg-team2/25 ring-2 ring-team2'
+                : 'border-team2/45 bg-team2/8 hover:bg-team2/16';
+          return (
+            <button
+              key={s}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => setChoice(s)}
+              className={`relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border-2 px-2 text-center transition ${inModal ? 'py-5' : 'py-3'} ${tone} ${
+                choice && !on ? 'opacity-55' : ''
+              }`}
+            >
+              {on && (
+                <span aria-hidden className="absolute top-1.5 right-2 text-sm font-black text-fg">
+                  ✓
+                </span>
+              )}
+              <TeamBadge slot={s} className="!size-9 !text-lg" />
+              <span className={`max-w-full truncate text-base font-bold ${s === 'team1' ? 'text-team1' : 'text-team2'}`}>{m.teamNames[s === 'team1' ? 0 : 1]}</span>
+              <span className="text-xs text-muted">{t(isFirst ? 'room.choice.firstShort' : 'room.choice.sideShort')}</span>
+            </button>
+          );
+        })}
         <Button
           size="lg"
           variant="primary"
-          className={inModal ? 'mt-1 w-full' : 'max-sm:w-full'}
+          className="col-span-2 mt-1 w-full"
           data-testid="confirm-choice"
           disabled={!choice}
           busy={busy}
@@ -375,7 +394,7 @@ function ChoiceAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 
             setBusy(false);
           }}
         >
-          {choice ? t('room.confirm.choice', { what: optLabel(choice) }) : t('btn.confirm')}
+          {choice ? t('room.confirm.choice', { what: optLabel(choice) }) : t('room.choice.pick')}
         </Button>
       </div>
     </div>
@@ -387,7 +406,7 @@ function RightsAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 
   const t = useT();
   const m = useRoomModel();
   const [choice, setChoice] = useState<0 | 1 | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => setChoice(null), [m.pKey]);
   const block = rightsBlock(m.view.ruleset, p.blockId);
   if (!block) return null;
@@ -417,7 +436,6 @@ function RightsAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 
       )}
       {m.actorTeam ? (
         <>
-          <p className="text-xs text-muted">{sideText(m.d, 'room.rights.help')}</p>
           <div role="radiogroup" aria-label={t('room.rights.title')} className={inModal ? 'flex flex-col gap-2.5' : 'flex flex-wrap gap-2'}>
             {rights.map((r, i) => (
               <button
@@ -426,38 +444,44 @@ function RightsAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 
                 role="radio"
                 aria-checked={choice === i}
                 onClick={() => setChoice(i as 0 | 1)}
-                className={`flex items-center gap-2.5 rounded-lg border px-3.5 text-left text-sm transition ${
-                  inModal ? 'w-full py-3' : 'min-w-[12rem] flex-1 py-2'
+                className={`flex items-center gap-3 rounded-xl border-2 px-4 text-left text-base font-semibold transition ${
+                  inModal ? 'w-full py-4' : 'min-w-[12rem] flex-1 py-2.5'
                 } ${
-                  choice === i ? 'border-fg bg-surface-3 ring-2 ring-fg' : 'border-border-strong bg-surface-2 hover:bg-surface-3'
+                  choice === i
+                    ? 'border-accent bg-accent/20 ring-2 ring-accent'
+                    : `border-border-strong bg-surface-2 hover:bg-surface-3 ${choice !== null ? 'opacity-55' : ''}`
                 }`}
               >
-                <span aria-hidden className="font-bold">{choice === i ? '◉' : '○'}</span>
-                {r}
+                <span aria-hidden className="text-lg text-warn">★</span>
+                <span className="min-w-0 flex-1">{r}</span>
+                {choice === i && (
+                  <span aria-hidden className="font-black">
+                    ✓
+                  </span>
+                )}
               </button>
             ))}
-            <Button size="lg" variant="primary" className={inModal ? 'mt-1 w-full' : 'max-sm:w-full'} disabled={choice === null} onClick={() => setConfirm(true)}>
-              {t('room.rights.submit')}
-            </Button>
           </div>
-          <ConfirmDialog
-            open={confirm}
-            onClose={() => setConfirm(false)}
-            title={t('room.rights.confirmTitle')}
-            body={
-              <>
-                <p>
-                  {sideText(m.d, 'room.rights.confirmBody')} <strong>{choice !== null ? rights[choice] : ''}</strong>
-                </p>
-                <p className="text-muted">{sideText(m.d, 'room.rights.confirmNote')}</p>
-              </>
-            }
-            confirmLabel={t('room.rights.submit')}
-            onConfirm={async () => {
+          <p className="flex items-start gap-1.5 text-xs text-muted">
+            <IconLock className="mt-0.5 size-3.5 shrink-0" />
+            {sideText(m.d, 'room.rights.help')}
+          </p>
+          <Button
+            size="lg"
+            variant="primary"
+            className={inModal ? 'w-full' : 'max-sm:w-full'}
+            data-testid="submit-right"
+            disabled={choice === null}
+            busy={busy}
+            onClick={async () => {
               if (choice === null) return;
+              setBusy(true);
               await m.send({ type: 'submitRight', blockId: p.blockId, round: p.round, choice, onBehalfOf: m.onBehalfOf });
+              setBusy(false);
             }}
-          />
+          >
+            {t('room.rights.submit')}
+          </Button>
         </>
       ) : (
         mine === null && (
@@ -697,14 +721,35 @@ export function FinalizePanel() {
     return (
       <div className="flex w-full flex-wrap items-center gap-2">
         <span className="font-semibold text-pick">✓ {t('room.finalize.done')}</span>
-        {url ? (
+        {m.onViewResult ? (
           <>
-            <a href={url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-sm text-team1 underline">
-              {url}
-            </a>
-            <CopyButton text={url} label={t('room.finalize.copyLink')} />
+            <Button variant="primary" onClick={m.onViewResult}>
+              {t('tutorial.viewResult')}
+            </Button>
             {view.draft && (
               <ShareImageButton
+                size="md"
+                input={{
+                  d: { ...m.d, includeNames: false },
+                  title: view.config.title,
+                  completedAt: view.completedAt ?? view.serverNow,
+                  sets: view.draft.sets,
+                  history: view.history,
+                  url: `${location.origin}/tutorial`,
+                }}
+              />
+            )}
+          </>
+        ) : url ? (
+          <>
+            <a href={url} target="_blank" rel="noreferrer" className={buttonClass('primary', 'md')} data-testid="open-result">
+              {t('room.finalize.open')}
+              <IconExternal className="size-3.5" />
+            </a>
+            <CopyButton text={url} label={t('room.finalize.copyLink')} size="md" />
+            {view.draft && (
+              <ShareImageButton
+                size="md"
                 input={{
                   d: { ...m.d, includeNames: false },
                   title: view.config.title,

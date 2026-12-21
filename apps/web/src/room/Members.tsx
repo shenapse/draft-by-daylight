@@ -162,7 +162,7 @@ function MemberActionsDialog({ p, onClose }: { p: ParticipantView; onClose: () =
 }
 
 /** "Claim captain" for a teammate when the team has no captain or the captain has been gone for the grace period. */
-export function ClaimCaptain({ slot, banner }: { slot: TeamSlot; banner?: boolean }) {
+export function ClaimCaptain({ slot, banner, prominent }: { slot: TeamSlot; banner?: boolean; prominent?: boolean }) {
   const t = useT();
   const m = useRoomModel();
   const now = useNow(500);
@@ -183,7 +183,7 @@ export function ClaimCaptain({ slot, banner }: { slot: TeamSlot; banner?: boolea
         <span className="font-medium text-warn">{team.captainId ? t('room.captainAway') : t('room.claim')}</span>
         <Button
           size="sm"
-          variant="secondary"
+          variant="primary"
           busy={busy}
           disabled={waiting}
           onClick={async () => {
@@ -201,11 +201,11 @@ export function ClaimCaptain({ slot, banner }: { slot: TeamSlot; banner?: boolea
     <div className="space-y-1">
       {team.captainId && <p className="text-xs text-warn">{t('room.captainAway')}</p>}
       <Button
-        size="sm"
-        variant="secondary"
+        size={prominent ? 'lg' : 'sm'}
+        variant="primary"
         busy={busy}
         disabled={waiting}
-        className="w-full"
+        className={prominent ? `max-sm:w-full sm:min-w-64 ${waiting || busy ? '' : 'pb-ready-glow'}` : 'w-full'}
         onClick={async () => {
           setBusy(true);
           await m.send({ type: 'claimCaptain' });

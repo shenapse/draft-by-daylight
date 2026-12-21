@@ -227,26 +227,44 @@ export function packTimelineRows<T extends { w: number; phaseBreak: boolean }>(
   });
   if (total <= maxW) return [nodes.map((n, i) => (i === 0 && n.phaseBreak ? { ...n, phaseBreak: false } : n))];
 
-  const rowCount = Math.ceil(total / Math.max(1, maxW));
-  const target = total / rowCount;
-  const rows: T[][] = [];
-  let cur: T[] = [];
-  let curW = 0;
-
-  for (let i = 0; i < nodes.length; i++) {
-    const n = nodes[i]!;
-    const add = cur.length === 0 ? n.w : nodeGap + (n.phaseBreak ? phaseGap : 0) + n.w;
-    const wouldOverflow = cur.length > 0 && curW + add > maxW;
-    const nearTargetBreak = cur.length > 0 && n.phaseBreak && curW >= target * 0.72 && rows.length < rowCount - 1;
-    if (wouldOverflow || nearTargetBreak) {
-      rows.push(cur);
-      cur = [{ ...n, phaseBreak: false }];
-      curW = n.w;
-    } else {
-      cur.push(cur.length === 0 ? { ...n, phaseBreak: false } : n);
-      curW += add;
+  const gapBefore = (n: T) => nodeGap + (n.phaseBreak ? phaseGap : 0);
+  /** Fill rows up to `width`; with `target`, also end a row early at a phase break once it is nearly that full. */
+  const pack = (width: number, target?: number, maxRows = Infinity): T[][] => {
+    const rows: T[][] = [];
+    let cur: T[] = [];
+    let curW = 0;
+    for (const n of nodes) {
+      const add = cur.length === 0 ? n.w : gapBefore(n) + n.w;
+      const overflow = cur.length > 0 && curW + add > width;
+      const atPhase = target !== undefined && cur.length > 0 && n.phaseBreak && curW >= target * 0.72 && rows.length < maxRows - 1;
+      if (overflow || atPhase) {
+        rows.push(cur);
+        cur = [{ ...n, phaseBreak: false }];
+        curW = n.w;
+      } else {
+        cur.push(cur.length === 0 ? { ...n, phaseBreak: false } : n);
+        curW += add;
+      }
     }
+    if (cur.length) rows.push(cur);
+    return rows;
+  };
+
+  // The fewest rows that fit, then the narrowest width that still gives that many: rows come out
+  // about equally full, so the last one is never a lone leftover.
+  const rowCount = pack(maxW).length;
+  let lo = Math.max(...nodes.map((n) => n.w));
+  let hi = maxW;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) / 2;
+    if (pack(mid).length <= rowCount) hi = mid;
+    else lo = mid;
   }
-  if (cur.length) rows.push(cur);
-  return rows;
+  const even = pack(hi);
+  // Rows that end at a phase break read better, as long as that costs no extra row.
+  const byPhase = pack(maxW, total / rowCount, rowCount);
+  if (byPhase.length > rowCount) return even;
+  const rowW = (row: readonly T[]) => row.reduce((w, n, i) => w + n.w + (i > 0 ? gapBefore(n) : 0), 0);
+  const shortest = (rows: readonly T[][]) => Math.min(...rows.map(rowW));
+  return shortest(byPhase) >= shortest(even) * 0.6 ? byPhase : even;
 }

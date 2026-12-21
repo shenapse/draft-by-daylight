@@ -82,7 +82,7 @@ export function TopBar() {
 
   return (
     <div
-      className={`flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-sm transition-colors ${barTone}`}
+      className={`relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-sm transition-colors ${barTone}`}
       data-testid="top-bar"
       data-turn-team={acting.length === 1 ? acting[0] : acting.length > 1 ? 'both' : 'none'}
     >
@@ -98,6 +98,7 @@ export function TopBar() {
         )}
         {view.status === 'drafting' && <Timer acting={acting} />}
       </div>
+      {view.status === 'drafting' && <TimerBar />}
     </div>
   );
 }
@@ -121,6 +122,7 @@ function Timer({ acting }: { acting: TeamSlot[] }) {
       </span>
     );
   const warn = remaining <= 10_000;
+  const low = !warn && tm.durationMs !== null && remaining <= tm.durationMs / 3;
   return (
     <span className="inline-flex items-center gap-2">
       {tm.paused && (
@@ -131,12 +133,38 @@ function Timer({ acting }: { acting: TeamSlot[] }) {
       <span
         role="timer"
         aria-label={t('room.timer')}
-        className={`rounded px-2 py-0.5 font-mono text-lg leading-tight font-bold tabular-nums ${
-          tm.paused ? 'bg-surface-3 text-muted' : warn ? 'animate-pulse bg-ban text-white' : 'bg-surface-3'
+        className={`rounded-md px-2.5 py-0.5 font-mono text-2xl leading-tight font-bold tabular-nums ${
+          tm.paused ? 'bg-surface-3 text-muted' : warn ? 'animate-pulse bg-ban text-white' : low ? 'bg-warn/20 text-warn' : 'bg-surface-3'
         }`}
       >
         {fmtClock(remaining)}
       </span>
+    </span>
+  );
+}
+
+/**
+ * The time left as a bar draining along the bottom edge of the turn banner: read without looking at
+ * the clock. Amber in the last third, red in the last 10 seconds. Decorative; the clock is the timer.
+ */
+function TimerBar() {
+  const m = useRoomModel();
+  const now = useNow(200);
+  const tm = m.view.timer;
+  if (tm.durationMs === null || tm.durationMs <= 0) return null;
+  let remaining: number;
+  if (tm.paused) remaining = tm.pausedRemainingMs ?? 0;
+  else if (tm.deadline !== null) remaining = tm.deadline - serverTime(m, now);
+  else remaining = 0;
+  const expired = tm.expired || (!tm.paused && tm.deadline !== null && remaining <= 0);
+  const frac = expired ? 1 : Math.max(0, Math.min(1, remaining / tm.durationMs));
+  const tone = expired || remaining <= 10_000 ? 'bg-ban' : remaining <= tm.durationMs / 3 ? 'bg-warn' : 'bg-fg/70';
+  return (
+    <span aria-hidden data-testid="timer-bar" className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-surface-3/60">
+      <span
+        className={`block h-full origin-left transition-[transform,background-color] duration-200 ease-linear ${tone} ${tm.paused ? 'opacity-40' : ''} ${expired ? 'animate-pulse' : ''}`}
+        style={{ transform: `scaleX(${frac})` }}
+      />
     </span>
   );
 }

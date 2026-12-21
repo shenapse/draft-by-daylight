@@ -1,9 +1,10 @@
 // The editor's "Sets and sides" section: starting sides are left out of the draft by default.
 import { expect, test } from '@playwright/test';
-import { L, expectNoRawKeys } from './helpers';
+import { L, expectNoRawKeys, openAdvanced } from './helpers';
 
 test('starting sides start off and can be turned on and back off', async ({ page }) => {
   await page.goto('/new');
+  await openAdvanced(page);
   const toggle = page.getByRole('checkbox', { name: L('en', 'editor.sets.draftSides') });
   const sideSelects = page.locator('select[id^="side-"]');
   const note = page.getByText(L('en', 'editor.sets.sidesOff'));

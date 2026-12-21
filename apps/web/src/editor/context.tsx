@@ -1,10 +1,16 @@
 import { createContext, useContext } from 'react';
 import type { RulesetIssue, RulesetPreview, Ruleset, TeamSlot } from '@pb/core';
-import type { ConfigIssue, EditorState, EngineResult } from './model';
+import type { ConfigField, ConfigIssue, EditorState, EngineResult } from './model';
 
-export type SectionId = 'room' | 'pool' | 'sequence' | 'sets' | 'timer' | 'preview' | 'issues' | 'review';
-export const SECTION_IDS: readonly SectionId[] = ['room', 'pool', 'sequence', 'sets', 'timer', 'preview', 'issues', 'review'];
+export type SectionId = 'room' | 'options' | 'pool' | 'sequence' | 'sets' | 'timer' | 'preview' | 'issues' | 'review';
+export const SECTION_IDS: readonly SectionId[] = ['room', 'options', 'pool', 'sequence', 'sets', 'timer', 'preview', 'issues', 'review'];
+/** Sections behind the "Advanced settings" disclosure: a first room needs none of them. */
+export const ADVANCED_SECTIONS: readonly SectionId[] = ['options', 'pool', 'sequence', 'sets', 'timer', 'preview'];
 export const sectionAnchor = (s: SectionId) => `ed-sec-${s}`;
+/** `data-anchor` of the input of a required room field. */
+export const fieldAnchor = (f: ConfigField) => `ed-field-${f}`;
+/** The human check, in the review section. */
+export const HUMAN_ANCHOR = 'ed-human';
 export const blockAnchor = (blockId: string) => `ed-block-${blockId}`;
 export const stepAnchor = (blockId: string, stepIndex: number) => `ed-step-${blockId}-${stepIndex}`;
 export const setAnchor = (setIndex: number) => `ed-set-${setIndex}`;
@@ -23,8 +29,13 @@ export interface EditorCtx {
   built: boolean;
   validation: EngineResult<RulesetIssue[]>;
   preview: EngineResult<RulesetPreview>;
-  /** Problems of the room settings (a template may leave its title blank). */
+  /**
+   * Problems of the room settings to show (a template may leave its title blank). A required field
+   * still blank is left out until it was touched or the user asked to continue.
+   */
   roomIssues: ConfigIssue[];
+  /** The user has been in this field: its problems may show from now on. */
+  touch: (f: ConfigField) => void;
   /** Rooms could be created from this as it is, apart from a blank title. */
   canSaveTemplate: boolean;
   /** Display name of a team (falls back to "Team 1"/"Player 1"). */
@@ -34,7 +45,7 @@ export interface EditorCtx {
   /** Issues located at a block (stepIndex undefined) or a step. */
   issuesAt: (blockId: string, stepIndex?: number) => RulesetIssue[];
   issuesAtSet: (setIndex: number) => RulesetIssue[];
-  /** Scroll to and briefly highlight an element (falls back to a section). */
+  /** Scroll to and briefly highlight an element (falls back to a section), opening the advanced settings if it is there. */
   reveal: (anchor: string, fallback: SectionId) => void;
 }
 

@@ -16,6 +16,15 @@ export function soundsOn(): boolean {
   }
 }
 
+/** Whether this browser has ever chosen (on or off): until then the lobby asks once. */
+export function soundsChosen(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
 let ctx: AudioContext | null = null;
 
 function audio(): AudioContext | null {
