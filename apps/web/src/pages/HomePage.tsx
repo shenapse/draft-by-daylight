@@ -204,7 +204,7 @@ export function HomePage() {
         </ul>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Link to="/new" className={buttonClass()}>
+          <Link to="/new" aria-describedby={hasDraft ? undefined : 'custom-room-hint'} className={buttonClass()}>
             {!hasDraft && <IconPlus />}
             {hasDraft ? t('home.continue') : t('home.customRoom')}
           </Link>
@@ -220,6 +220,9 @@ export function HomePage() {
             </Button>
           )}
         </div>
+        {!hasDraft && (
+          <p id="custom-room-hint" className="mt-1 text-xs text-muted">{t('home.customRoomHint')}</p>
+        )}
       </section>
 
       {/* Nothing saved yet: no empty list, and the actions for it stay out of the way. */}
@@ -228,7 +231,7 @@ export function HomePage() {
         aria-label={hasSaved ? undefined : t('home.savedTitle')}
         className="border-t border-border pt-5"
       >
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <div className="mb-2 flex flex-wrap items-start gap-1.5">
           {hasSaved ? (
             <h2 id="saved-h" className="mr-auto text-lg font-semibold">
               {t('home.savedTitle')}
@@ -241,10 +244,13 @@ export function HomePage() {
           )}
           {(hasSaved || more) && (
             <>
-              <Link to="/template/new" className={buttonClass()}>
-                <IconPlus />
-                {t('home.tpl.new')}
-              </Link>
+              <div>
+                <Link to="/template/new" aria-describedby="new-template-hint" className={buttonClass()}>
+                  <IconPlus />
+                  {t('home.tpl.new')}
+                </Link>
+                <p id="new-template-hint" className="mt-1 text-xs text-muted">{t('home.tpl.newHint')}</p>
+              </div>
               <div className={cx('flex flex-wrap gap-1.5', hasSaved && 'justify-end max-sm:w-full')}>
                 <Button onClick={() => setOpenLink(true)}>
                   <IconLink />

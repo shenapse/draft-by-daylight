@@ -3,6 +3,7 @@ export const editorEn = {
   // ---- home
   'home.newRoom': 'New room',
   'home.customRoom': 'Custom room',
+  'home.customRoomHint': 'Set your own draft rules.',
   'home.pitch': 'Live killer pick & ban drafts for two teams. No sign-up.',
   'home.strip.label': 'Draft order: {bans} {bans|ban|bans}, {picks} {picks|pick|picks}',
   'home.more': 'More options',
@@ -22,6 +23,7 @@ export const editorEn = {
   'home.tpl.forkHint': 'Make your own copy to change. The original stays as it is.',
   'home.tpl.edit': 'Edit',
   'home.tpl.new': 'New template',
+  'home.tpl.newHint': 'Build a reusable draft setup.',
   'home.tpl.summary': '{sides} · {mode} · {pool} killers · {sets} sets',
   'home.tpl.imported': 'Imported template “{name}”.',
   'home.tpl.importErrors': 'Template “{name}” was not imported because its rules have {n} {n|error|errors}. To fix them, import the file in a new template instead.',
@@ -454,6 +456,7 @@ export const editorJa: Record<keyof typeof editorEn, string> = {
   // ---- home
   'home.newRoom': 'ルームを新規設定',
   'home.customRoom': 'カスタムルーム',
+  'home.customRoomHint': 'ドラフトのルールを自分で設定',
   'home.pitch': '2チームで進めるキラーのピック＆バンを、リアルタイムで。登録不要です。',
   'home.strip.label': 'ドラフトの流れ：バン{bans}回、ピック{picks}回',
   'home.more': 'その他の操作',
@@ -473,6 +476,7 @@ export const editorJa: Record<keyof typeof editorEn, string> = {
   'home.tpl.forkHint': '自分用のコピーを作って変更します。元のテンプレートはそのままです。',
   'home.tpl.edit': '編集',
   'home.tpl.new': '新しいテンプレート',
+  'home.tpl.newHint': '繰り返し使えるドラフト設定を作成',
   'home.tpl.summary': '{sides}・{mode}・キラー{pool}体・{sets}セット',
   'home.tpl.imported': 'テンプレート「{name}」を読み込みました。',
   'home.tpl.importErrors': 'テンプレート「{name}」はルールにエラーが{n}件あるため、読み込みませんでした。修正するには、新しいテンプレートの画面でファイルを読み込んでください。',
