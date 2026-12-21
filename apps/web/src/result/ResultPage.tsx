@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { finalDraftEntries, indexRoster, type DraftSet, type ResultDoc, type RoomHistoryEntry, type RosterIndex } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
-import { Segmented } from '../components/ui';
-import { useI18n } from '../i18n';
+import { IconDown, IconUp, LogoMark, Segmented } from '../components/ui';
+import { translateError, useI18n } from '../i18n';
 import { api, ApiError } from '../lib/api';
 import { shownTeamNames } from '../lib/sideNames';
+import { StatusScreen } from '../pages/NotFoundPage';
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { fmtDateTime, killerName, mapName, publicHistory, resultAsText, teamName, type DescribeCtx } from '../room/describe';
 import { HistoryDownload, HistoryList, RulesView } from '../room/Header';
-import { Notice } from '../room/RoomPage';
 import { Button, CopyButton, Portrait, TeamBadge, TeamName } from '../room/ui';
 import { ShareImageButton } from '../share/ShareImage';
 import { buildResolvedRights, buildResultPool, buildResultTimeline, type ResultPoolItem } from './model';
@@ -18,7 +18,7 @@ import { ResultTimeline } from './ResultTimeline';
 /** /result/:resultId — read-only shared result. */
 export function ResultPage() {
   const { resultId = '' } = useParams();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [doc, setDoc] = useState<ResultDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
   useNoindex();
@@ -34,13 +34,13 @@ export function ResultPage() {
   }, [resultId]);
   if (error)
     return error === 'expired' ? (
-      <Notice title={t('result.expired.title')} body={t('result.expired.body')} />
+      <StatusScreen title={t('result.expired.title')} body={t('result.expired.body')} />
     ) : error === 'not_found' ? (
-      <Notice title={t('result.notFound.title')} body={t('result.notFound.body')} />
+      <StatusScreen title={t('result.notFound.title')} body={t('result.notFound.body')} />
     ) : (
-      <Notice title={t('result.error')} body={error} />
+      <StatusScreen tone="error" title={t('result.error')} body={translateError(lang, error)} />
     );
-  if (!doc) return <Notice title={t('room.loading')} />;
+  if (!doc) return <StatusScreen tone={null} title={t('room.loading')} createRoom={false} />;
   return <ResultView doc={doc} />;
 }
 
@@ -95,7 +95,8 @@ export function ResultView({ doc, practice }: { doc: ResultDoc; practice?: boole
       <main className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:py-6">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-            <Link to="/" className="hover:text-fg">
+            <Link to="/" className="flex items-center gap-1.5 hover:text-fg">
+              <LogoMark className="size-4" />
               {t('app.name')}
             </Link>
             <span aria-hidden className="text-faint">
@@ -127,6 +128,7 @@ export function ResultView({ doc, practice }: { doc: ResultDoc; practice?: boole
           <div className="flex flex-wrap gap-2 pt-1">
             <ShareImageButton
               size="md"
+              variant="primary"
               input={{ d, title: doc.roomTitle, completedAt: doc.completedAt, sets: doc.sets, history: doc.history, url }}
             />
             <CopyButton size="md" text={resultAsText(d, doc, url)} label={t('result.copyText')} />
@@ -140,47 +142,81 @@ export function ResultView({ doc, practice }: { doc: ResultDoc; practice?: boole
 
         <ResultPool pool={pool} d={d} roster={roster} />
 
-        <section className="rounded-lg border border-border bg-surface p-3 sm:p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">{t('result.history')}</h2>
-            <Segmented
-              size="sm"
-              label={t('result.history.filter')}
-              value={historyMode}
-              onChange={setHistoryMode}
-              options={[
-                { value: 'final', label: t('result.history.final') },
-                { value: 'all', label: t('result.history.all') },
-              ]}
-            />
-          </div>
-          <div className="text-sm">
+        <Disclosure title={t('result.history')} testId="result-history">
+          <Segmented
+            size="sm"
+            label={t('result.history.filter')}
+            value={historyMode}
+            onChange={setHistoryMode}
+            options={[
+              { value: 'final', label: t('result.history.final') },
+              { value: 'all', label: t('result.history.all') },
+            ]}
+          />
+          <div className="mt-3 text-sm">
             <HistoryList d={d} history={historyMode === 'final' ? finalHistory : history} />
           </div>
           <div className="mt-3 border-t border-border pt-3">
             <HistoryDownload d={d} history={history} room={doc.roomTitle} resultUrl={url} />
           </div>
-        </section>
+        </Disclosure>
 
-        <section className="rounded-lg border border-border bg-surface p-3 sm:p-4">
-          <h2 className="mb-3 font-semibold">{t('result.rules')}</h2>
+        <Disclosure
+          title={t('result.rules')}
+          testId="result-rules"
+          action={
+            <Button size="sm" onClick={() => navigate('/new', { state: fromResult })}>
+              {t('result.newRoom')}
+            </Button>
+          }
+        >
           <div className="text-sm">
-            <RulesView
-              d={d}
-              ruleset={doc.ruleset}
-              roster={roster}
-              title={doc.roomTitle}
-              hidePoolList
-              extraActions={
-                <Button size="sm" variant="primary" onClick={() => navigate('/new', { state: fromResult })}>
-                  {t('result.newRoom')}
-                </Button>
-              }
-            />
+            <RulesView d={d} ruleset={doc.ruleset} roster={roster} title={doc.roomTitle} hidePoolList />
           </div>
-        </section>
+        </Disclosure>
       </main>
     </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- details
+
+/**
+ * A section most viewers never need, closed until asked for. The whole heading is the switch;
+ * `action` stays in reach beside it either way.
+ */
+function Disclosure({ title, action, testId, children }: { title: string; action?: ReactNode; testId: string; children: ReactNode }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <section className="rounded-lg border border-border bg-surface" data-testid={testId}>
+      <div className="flex flex-wrap items-center gap-2 p-1.5">
+        <h2 className="min-w-0 flex-1 font-semibold">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((v) => !v)}
+            className="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-surface-2 sm:px-2.5"
+          >
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-3 text-fg">
+              {open ? <IconUp /> : <IconDown />}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <span aria-hidden className="shrink-0 text-xs font-medium text-muted">
+              {t(open ? 'btn.hide' : 'btn.show')}
+            </span>
+          </button>
+        </h2>
+        {action && <div className="shrink-0 pr-1.5">{action}</div>}
+      </div>
+      {open && (
+        <div id={panelId} className="border-t border-border p-3 sm:p-4">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
