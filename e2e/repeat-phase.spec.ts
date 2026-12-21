@@ -1,9 +1,10 @@
 // The Custom editor's "Repeat" setting on a phase: from the form to the rules shown in the room.
 import { expect, test } from '@playwright/test';
-import { createRoom, expectNoHorizontalOverflow, expectNoRawKeys, joinAs, L } from './helpers';
+import { createRoom, expectNoHorizontalOverflow, expectNoRawKeys, joinAs, L, openAdvanced } from './helpers';
 
 test('a phase repeats its steps, swapping the turn order', async ({ page }) => {
   await page.goto('/new');
+  await openAdvanced(page);
   await page.getByText(L('en', 'editor.seq.custom'), { exact: true }).first().click();
   const phase = page.getByRole('article', { name: L('en', 'editor.block.phaseN', { n: 1 }), exact: true });
   await phase.getByRole('button', { name: L('en', 'editor.steps.addBan', { role: L('en', 'editor.role.first') }) }).click();

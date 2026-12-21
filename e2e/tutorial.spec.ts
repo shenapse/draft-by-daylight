@@ -107,7 +107,7 @@ test('practice draft tutorial: complete walkthrough, undo and result preview', a
   }
 });
 
-test('quick guide (/guide): role tabs, language switch and navigation to practice draft', async ({ browser }) => {
+test('quick guide (/guide): roles, collapsed FAQ, language switch and navigation to practice draft', async ({ browser }) => {
   const people: Person[] = [];
   try {
     const p = await newPerson(browser, 'reader');
@@ -121,12 +121,14 @@ test('quick guide (/guide): role tabs, language switch and navigation to practic
     await expectNoRawKeys(page);
     await expectNoHorizontalOverflow(page);
 
-    // Switch role tabs (click the visible segmented labels).
-    await expect(page.getByTestId('guide-role-captain')).toBeVisible();
-    await page.getByText(L('en', 'guide.roles.member.tab')).click();
-    await expect(page.getByTestId('guide-role-member')).toBeVisible();
-    await page.getByText(L('en', 'guide.roles.duel.tab')).click();
-    await expect(page.getByTestId('guide-role-duel')).toBeVisible();
+    // Every role is shown at once, each under its own name.
+    for (const role of ['captain', 'member', 'duel'] as const)
+      await expect(page.getByTestId(`guide-role-${role}`).getByRole('heading', { name: L('en', `guide.roles.${role}.tab`) })).toBeVisible();
+
+    // The questions are listed; an answer shows only once its question is opened.
+    await expect(page.getByText(L('en', 'guide.faq.1.a'))).toBeHidden();
+    await page.getByText(L('en', 'guide.faq.1.q')).click();
+    await expect(page.getByText(L('en', 'guide.faq.1.a'))).toBeVisible();
 
     // Switch to Japanese and check summary & no raw keys.
     await page.getByRole('button', { name: L('en', 'lang.ja') }).click();

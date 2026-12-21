@@ -2,14 +2,14 @@
 // home page, open the read-only copy link in another browser, update it through the management
 // link, replace the copy link and delete it.
 import { expect, test, type Page } from '@playwright/test';
-import { closeAll, communityCupGroup, expectNoRawKeys, L, Lre, linkPath, newPerson, type Person } from './helpers';
+import { closeAll, communityCupGroup, editorToolbar, expectNoRawKeys, L, Lre, linkPath, newPerson, type Person } from './helpers';
 
 const NAME = 'E2E server ruleset';
 const RENAMED = 'E2E server ruleset v2';
 
 async function importRuleset(page: Page) {
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: L('en', 'editor.import') }).first().click();
+  await editorToolbar(page).getByRole('button', { name: L('en', 'editor.import') }).click();
   await (await chooser).setFiles({ name: 'cc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(communityCupGroup)) });
   await expect(page.getByText(L('en', 'editor.import.rulesetOk', { name: communityCupGroup.name }))).toBeVisible();
 }
@@ -18,6 +18,9 @@ test('home shows only populated categories and keeps setup actions accessible', 
   await page.goto('/');
   const saved = page.getByRole('region', { name: L('en', 'home.savedTitle') });
   const categories = saved.getByRole('heading', { level: 3 });
+  // Nothing saved yet: the setup actions are behind "More options".
+  await expect(saved.getByRole('heading')).toHaveCount(0);
+  await saved.getByRole('button', { name: L('en', 'home.more') }).click();
   await expect(saved.getByRole('link', { name: L('en', 'home.tpl.new') })).toBeVisible();
   await expect(categories).toHaveCount(0);
 
@@ -133,6 +136,7 @@ test('open a saved link from the home page', async ({ browser, request }) => {
   const p = await newPerson(browser, 'visitor');
   try {
     await p.page.goto('/');
+    await p.page.getByRole('button', { name: L('en', 'home.more') }).click();
     await p.page.getByRole('button', { name: L('en', 'saved.openLink') }).click();
     const field = p.page.getByRole('dialog').getByLabel(L('en', 'saved.linkLabel'));
     await field.fill('https://example.com/nope');

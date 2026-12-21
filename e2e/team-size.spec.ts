@@ -1,11 +1,12 @@
 // The optional per-team member limit: the editor control, and a room limited to one member per team.
 import { expect, test } from '@playwright/test';
-import { L, createRoom, expectNoRawKeys, joinAs, newPerson, linkPath, screen } from './helpers';
+import { L, createRoom, expectNoRawKeys, joinAs, newPerson, linkPath, openAdvanced, screen } from './helpers';
 
 const GRACE_SEC = 15;
 
 test('the editor limits team size, with a note for one member per team', async ({ page }) => {
   await page.goto('/new');
+  await openAdvanced(page);
   const group = page.getByRole('radiogroup', { name: L('en', 'editor.room.teamSize') });
   const off = group.getByRole('radio', { name: L('en', 'editor.room.teamSizeOff'), exact: true });
   const on = group.getByRole('radio', { name: L('en', 'editor.room.teamSizeOn'), exact: true });

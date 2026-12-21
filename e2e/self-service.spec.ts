@@ -12,6 +12,7 @@ import {
   closeAll,
   confirmFinalize,
   confirmToss,
+  editorToolbar,
   expectNoHorizontalOverflow,
   expectNoRawKeys,
   expectStatus,
@@ -49,7 +50,7 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await ed.goto('/new');
     const chooser = ed.waitForEvent('filechooser');
     // The ruleset toolbar's import (the pool section has its own).
-    await ed.getByRole('button', { name: L('en', 'editor.import') }).first().click();
+    await editorToolbar(ed).getByRole('button', { name: L('en', 'editor.import') }).click();
     await (await chooser).setFiles({ name: 'cc.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(communityCupGroup)) });
     await expect(ed.getByText(L('en', 'editor.import.rulesetOk', { name: communityCupGroup.name }))).toBeVisible();
     await ed.getByLabel(L('en', 'editor.room.roomTitle')).fill(TITLE);
@@ -59,10 +60,10 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await expectNoRawKeys(ed);
     const create = ed.getByRole('button', { name: L('en', 'home.new.create'), exact: true });
     await create.scrollIntoViewIfNeeded();
-    // Enabled once the Turnstile test widget has produced a token.
-    await expect(create).toBeEnabled({ timeout: 30_000 });
+    // Never blocked: pressed before the Turnstile test widget has a token, the room follows once it has.
+    await expect(create).toBeEnabled();
     await create.click();
-    await expect(ed.getByText(L('en', 'home.new.created'))).toBeVisible();
+    await expect(ed.getByText(L('en', 'home.new.created'))).toBeVisible({ timeout: 30_000 });
     await expectNoRawKeys(ed);
 
     // ---- copy the invitations from the created view
@@ -236,7 +237,10 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await r.setViewportSize({ width: 1366, height: 768 });
 
     // Action history defaults to final draft steps and switches to full room log (including undo/confirmations).
+    // The section is closed until its heading is pressed.
     const history = r.locator('section', { has: r.getByRole('heading', { name: L('en', 'result.history') }) });
+    await expect(history.getByRole('list')).toHaveCount(0);
+    await history.getByRole('button', { name: L('en', 'result.history') }).click();
     const finalRows = await history.getByRole('list').first().locator(':scope > li').count();
     expect(finalRows).toBeGreaterThanOrEqual(13);
     await history.getByText(L('en', 'result.history.all'), { exact: true }).click();
