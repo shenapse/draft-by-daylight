@@ -97,10 +97,10 @@ test('staffed room: force start, act for a team, pause, remove, regenerate, rest
     await expect.poll(() => turnOf(actor)).toBe('select');
     await sp.getByRole('button', { name: `⏸ ${L('en', 'room.staff.pause')}` }).click();
     for (const p of [a, b]) await expect(p.page.getByText(L('en', 'room.pausedByStaff'))).toBeVisible();
-    await expect(actor.page.getByTestId('confirm-select')).toHaveCount(0);
+    await expect(actor.page.getByTestId('select-prompt')).toHaveCount(0);
     await sp.getByRole('button', { name: `▶ ${L('en', 'room.staff.resume')}` }).click();
     for (const p of [a, b]) await expect(p.page.getByText(L('en', 'room.pausedByStaff'))).toHaveCount(0);
-    await expect(actor.page.getByTestId('confirm-select')).toBeVisible();
+    await expect(actor.page.getByTestId('select-prompt')).toBeVisible();
 
     // ---- remove Rex
     await sp.getByRole('button', { name: L('en', 'room.staff.participants'), exact: true }).click();
@@ -133,6 +133,10 @@ test('staffed room: force start, act for a team, pause, remove, regenerate, rest
     // ---- the whole draft, then a staff override of set 1
     await runDraft(live, { rightFor: (p) => (p === a ? 0 : 1) });
     await expectStatus(live, 'complete');
+    // The final-result window opens by itself for staff; close it to use the staff tools first.
+    const finalizeWin = sp.getByTestId('finalize-confirm-dialog');
+    await expect(finalizeWin).toBeVisible();
+    await finalizeWin.getByRole('button', { name: L('en', 'room.actionModal.peek'), exact: true }).click();
     await sp.getByRole('button', { name: `✎ ${L('en', 'room.staff.override')}` }).click();
     const ov = sp.getByRole('dialog', { name: L('en', 'room.staff.override') });
     await ov.getByRole('combobox').nth(1).selectOption({ index: 1 });

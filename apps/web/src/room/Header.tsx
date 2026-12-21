@@ -7,8 +7,8 @@ import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, sideText, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
+import { ClaimCaptain, SideMembers } from './Members';
 import { Button, Drawer, Portrait, TeamName } from './ui';
-import { SEQ_VIEWS, useSeqView, type SeqView } from './seqView';
 import { useSoundPref } from './sounds';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
@@ -50,36 +50,14 @@ function SoundToggle() {
   );
 }
 
-/** How the action sequence above the pool is shown (this browser). */
-function SeqViewSelect() {
-  const t = useT();
-  const [view, setView] = useSeqView();
-  return (
-    <label className="inline-flex items-center gap-1.5 text-xs text-muted" title={t('room.seqView.help')}>
-      <span className="sr-only 2xl:not-sr-only">{t('room.seqView.label')}</span>
-      <select
-        value={view}
-        onChange={(e) => setView(e.target.value as SeqView)}
-        className="h-7 rounded-md border border-border bg-bg px-1.5 text-xs text-fg"
-        data-testid="seq-view"
-      >
-        {SEQ_VIEWS.map((v) => (
-          <option key={v} value={v}>
-            {t(`room.seqView.${v}`)}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 export function RoomHeader() {
   const m = useRoomModel();
   const t = useT();
   const { view } = m;
-  const [panel, setPanel] = useState<'history' | 'rules' | null>(null);
+  const [panel, setPanel] = useState<'members' | 'history' | 'rules' | null>(null);
   const meRole =
     m.isStaff ? t('room.role.staff') : m.isOrganizer ? t('room.role.organizer') : m.myTeam ? (m.isCaptain ? t('room.role.captain') : t('room.role.member')) : sideText(m.d, 'room.role.noTeam');
+  const anyOffline = view.participants.some((p) => p.role === 'member' && p.team && !p.connected);
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-1.5">
       <Link to="/" className="text-xs font-semibold text-muted hover:text-fg">
@@ -112,8 +90,13 @@ export function RoomHeader() {
             </>
           )}
         </span>
-        {view.draft && <SeqViewSelect />}
         <SoundToggle />
+        {view.draft && (
+          <Button size="sm" variant="ghost" onClick={() => setPanel('members')}>
+            {anyOffline && <span aria-hidden className="size-1.5 rounded-full bg-warn" />}
+            {t('room.members')}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={() => setPanel('history')}>
           {t('room.history')}
         </Button>
@@ -122,6 +105,22 @@ export function RoomHeader() {
         </Button>
         <LangSwitch />
       </div>
+      <Drawer open={panel === 'members'} onClose={() => setPanel(null)} title={t('room.members')}>
+        <div className="space-y-4">
+          {(['team1', 'team2'] as const).map((slot, idx) => (
+            <section key={slot} aria-label={m.teamNames[idx]} className="space-y-2 rounded-lg border border-border bg-surface-2 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <TeamName slot={slot} names={m.teamNames} className="text-sm" />
+                {m.myTeam === slot && !m.playerSides && (
+                  <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-muted">{t('room.yourTeam')}</span>
+                )}
+              </div>
+              <SideMembers slot={slot} />
+              <ClaimCaptain slot={slot} />
+            </section>
+          ))}
+        </div>
+      </Drawer>
       <Drawer open={panel === 'history'} onClose={() => setPanel(null)} title={t('room.history')}>
         <div className="space-y-4">
           <HistoryList d={m.d} history={view.history} />

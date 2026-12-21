@@ -126,8 +126,16 @@ test('self-service room: editor → captains → draft → undo → finalize →
     const choosing = (await a.page.getByTestId('action-choice').getByRole('radio').count()) ? a : b;
     await chooseTeam(choosing, 0);
     await sync([a, b]);
-    const banner = (await a.page.getByTestId('confirm-select').count()) ? a : b;
+    const banner = (await a.page.getByTestId('select-prompt').count()) ? a : b;
     const other = banner === a ? b : a;
+    // Confirmation window only appears after selecting a killer, and can be cancelled.
+    await expect(banner.page.getByTestId('confirm-select')).toHaveCount(0);
+    await banner.page.getByRole('list', { name: L('en', 'room.pool.label') }).getByRole('button', { disabled: false }).first().click();
+    const confirmDlg = banner.page.getByTestId('select-confirm-dialog');
+    await expect(confirmDlg).toBeVisible();
+    await confirmDlg.getByRole('button', { name: L('en', 'btn.cancel'), exact: true }).click();
+    await expect(banner.page.getByTestId('confirm-select')).toHaveCount(0);
+    for (const p of [a, b]) await expect(remaining(p, 15)).toBeVisible();
     const banned = await selectAndConfirm(banner);
     for (const p of [a, b]) await expect(remaining(p, 14)).toBeVisible();
     await expect(other.page.getByRole('button', { name: `${banned} — ${L('en', 'room.pool.bannedBy', { team: banner === a ? TEAMS[0] : TEAMS[1] })}` })).toBeVisible();
@@ -138,14 +146,17 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await expect(other.page.getByRole('alert').filter({ hasText: L('en', 'room.undo.requested', { team: banner === a ? TEAMS[0] : TEAMS[1] }) })).toBeVisible();
     await other.page.getByRole('button', { name: L('en', 'room.undo.approve'), exact: true }).click();
     for (const p of [a, b]) await expect(remaining(p, 15)).toBeVisible();
-    await expect(banner.page.getByTestId('confirm-select')).toBeVisible();
+    await expect(banner.page.getByTestId('select-prompt')).toBeVisible();
     await expect(other.page.getByRole('alert')).toHaveCount(0);
 
     // ---- reload restores identity (captain of the same team)
     await b.page.reload();
     await expect(screen(b)).toHaveAttribute('data-status', 'drafting');
     await expect(b.page.getByText(L('en', 'room.me', { name: NAME_B, role: L('en', 'room.role.captain') }))).toBeVisible();
-    await expect(b.page.getByRole('region', { name: TEAMS[1] }).getByText(L('en', 'room.yourTeam'))).toBeVisible();
+    await b.page.getByRole('button', { name: L('en', 'room.members'), exact: true }).click();
+    const membersDrawer = b.page.getByRole('dialog', { name: L('en', 'room.members') });
+    await expect(membersDrawer.getByRole('region', { name: TEAMS[1] }).getByText(L('en', 'room.yourTeam'))).toBeVisible();
+    await membersDrawer.getByRole('button', { name: L('en', 'btn.close') }).click();
 
     // ---- the rest of the draft
     await runDraft([a, b]);
@@ -154,7 +165,7 @@ test('self-service room: editor → captains → draft → undo → finalize →
 
     // ---- both captains confirm
     await confirmFinalize(a);
-    await expect(b.page.getByText(`✓ ${L('en', 'room.finalize.confirmed')}`)).toBeVisible();
+    await expect(b.page.getByText(`✓ ${L('en', 'room.finalize.confirmed')}`).first()).toBeVisible();
     await expectStatus([a, b], 'complete');
     await confirmFinalize(b);
     await expectStatus([a, b], 'finalized');
