@@ -29,9 +29,23 @@ function marksOf(ruleset: Ruleset): Mark[][] {
   return groups;
 }
 
-// Shape as well as color: bans are squares, picks are dots.
-const BAN = 'rounded-[2px] bg-ban';
-const PICK = 'rounded-full bg-pick';
+// The logo's marks: a neutral tile carrying a stroked cross (ban) or check (pick). Shape as well as color.
+const TILE = 'rounded-[3px] bg-surface-3';
+
+function Glyph({ ban }: { ban: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={cx('block h-auto w-full', ban ? 'stroke-mark-ban' : 'stroke-mark-pick')}
+      fill="none"
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={ban ? 'M4.5 4.5l7 7M11.5 4.5l-7 7' : 'M3.5 8.5l3 3 6-7'} />
+    </svg>
+  );
+}
 
 /**
  * Two lanes, First above Second, read left to right. Purely a picture: the text next to it says
@@ -46,20 +60,24 @@ export function SequenceStrip({ ruleset, className }: { ruleset: Ruleset; classN
   return (
     <div role="img" aria-label={t('home.strip.label', { bans, picks: all.length - bans })} className={cx('grid gap-1.5', className)}>
       <div className="flex items-stretch gap-2">
-        <div className="grid shrink-0 grid-rows-2 gap-0.5 text-[10px] leading-3 text-faint">
+        <div className="grid shrink-0 grid-rows-2 items-center gap-0.5 text-[10px] leading-3 text-faint">
           <span>{t('editor.role.first')}</span>
           <span>{t('editor.role.second')}</span>
         </div>
-        {/* The marks shrink to fit: a long draft stays on one line. */}
+        {/* The tiles shrink to fit: a long draft stays on one line. */}
         <div className="flex min-w-0 flex-1 gap-0.5">
           {groups.map((g, i) =>
             g.map((m, k) => (
-              <span key={`${i}-${k}`} className={cx('grid max-w-3 min-w-0 flex-1 grid-rows-2 gap-0.5', i > 0 && k === 0 && 'ml-1')}>
+              <span key={`${i}-${k}`} className={cx('grid max-w-4 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-2 gap-0.5', i > 0 && k === 0 && 'ml-1.5')}>
                 {m.lane === null ? (
-                  <span className={cx('row-span-2 opacity-60', m.ban ? BAN : PICK)} />
+                  <span className={cx('row-span-2 grid items-center opacity-60', TILE)}>
+                    <Glyph ban={m.ban} />
+                  </span>
                 ) : (
                   ([0, 1] as const).map((lane) => (
-                    <span key={lane} className={cx('aspect-square', lane === m.lane ? (m.ban ? BAN : PICK) : 'rounded-[2px] bg-white/5')} />
+                    <span key={lane} className={cx('aspect-square', lane === m.lane ? TILE : 'rounded-[3px] bg-surface-2')}>
+                      {lane === m.lane && <Glyph ban={m.ban} />}
+                    </span>
                   ))
                 )}
               </span>
@@ -68,14 +86,14 @@ export function SequenceStrip({ ruleset, className }: { ruleset: Ruleset; classN
         </div>
       </div>
       <p className="flex gap-3 text-[11px] leading-3 text-muted">
-        <span className="flex items-center gap-1">
-          <span className={cx('size-2.5', BAN)} />
-          {t('editor.pv.tagBan')}
-        </span>
-        <span className="flex items-center gap-1">
-          <span className={cx('size-2.5', PICK)} />
-          {t('editor.pv.tagPick')}
-        </span>
+        {[true, false].map((ban) => (
+          <span key={String(ban)} className="flex items-center gap-1">
+            <span className={cx('size-3.5', TILE)}>
+              <Glyph ban={ban} />
+            </span>
+            {t(ban ? 'editor.pv.tagBan' : 'editor.pv.tagPick')}
+          </span>
+        ))}
       </p>
     </div>
   );

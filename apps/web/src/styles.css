@@ -30,6 +30,9 @@
   --color-ban-hover: #d13e44;
   --color-pick: #30a46c;
   --color-pick-text: #6fdca6;
+  /* The logo's strokes (components/ui/Logo.tsx), for marks drawn on a neutral tile. */
+  --color-mark-ban: #ff6369;
+  --color-mark-pick: #4cc38a;
   --color-warn: #f5d90a;
   --color-focus: #a78bfa;
 
