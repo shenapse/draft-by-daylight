@@ -56,10 +56,14 @@ const C = {
   pickText: '#6fdca6',
   warn: '#f5d90a',
 };
-const FONT_FAMILY = `'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', 'Meiryo', ui-sans-serif, system-ui, sans-serif`;
+// The pages' fonts (styles.css), then the same fallbacks.
+const FONT_FAMILY = `'Plus Jakarta Sans Variable', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', 'Meiryo', ui-sans-serif, system-ui, sans-serif`;
 
 const teamColor = (s: TeamSlot | null | undefined) => (s === 'team1' ? C.team1 : s === 'team2' ? C.team2 : C.muted);
-const font = (px: number, weight = 400) => `${weight} ${px}px ${FONT_FAMILY}`;
+/** What 600 is drawn at. Japanese uses medium, as the pages do (styles.css): where a font has no
+ *  semibold the browser draws bold. Set before each paint. */
+let semibold = 600;
+const font = (px: number, weight = 400) => `${weight === 600 ? semibold : weight} ${px}px ${FONT_FAMILY}`;
 
 // ----------------------------------------------------------------------------- entry point
 
@@ -73,7 +77,10 @@ export async function drawResultImage(input: ResultImageInput, mode: ResultImage
   await document.fonts?.ready;
   const model = buildModel(input);
   const images = await loadImages(model, input.d.roster);
+  await loadFonts(input.d.lang, (ctx) => paint(ctx, model, images, mode, true, MIN_HEIGHT));
   // Lay out once on a scratch context to learn the height, then draw for real.
+  // Both paints run without a pause in between, so another render cannot change this under them.
+  semibold = input.d.lang === 'ja' ? 500 : 600;
   const probe = document.createElement('canvas').getContext('2d')!;
   const height = Math.max(MIN_HEIGHT, paint(probe, model, images, mode, false));
   const canvas = document.createElement('canvas');
@@ -83,6 +90,41 @@ export async function drawResultImage(input: ResultImageInput, mode: ResultImage
   ctx.scale(SCALE, SCALE);
   paint(ctx, model, images, mode, true, height);
   return canvas;
+}
+
+/**
+ * A canvas draws text with what is loaded at that moment, and the pages' fonts come in pieces
+ * that the browser fetches only for characters a page has shown. So `run` paints once on a
+ * scratch context to collect the image's text by weight, and the pieces for it are loaded before
+ * the real passes. A piece that fails to load leaves that text in a fallback font.
+ */
+async function loadFonts(lang: DescribeCtx['lang'], run: (ctx: CanvasRenderingContext2D) => void): Promise<void> {
+  if (!document.fonts?.load) return;
+  // The Japanese font's rules are loaded apart from the page's first paint (main.tsx).
+  await import('../fonts-ja.css').catch(() => {});
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  const chars = new Map<string, Set<string>>();
+  const note = (text: string) => {
+    // The context gives the font back as "600 15px …", "bold 24px …" or, for regular, "15px …".
+    const w = /^(\d+|bold)\s/.exec(ctx.font)?.[1] ?? '400';
+    const weight = w === 'bold' ? '700' : w;
+    let set = chars.get(weight);
+    if (!set) chars.set(weight, (set = new Set()));
+    for (const ch of text) set.add(ch);
+  };
+  const fill = ctx.fillText.bind(ctx);
+  const measure = ctx.measureText.bind(ctx);
+  ctx.fillText = (text: string, x: number, y: number, max?: number) => {
+    note(text);
+    fill(text, x, y, max);
+  };
+  ctx.measureText = (text: string) => {
+    note(text);
+    return measure(text);
+  };
+  semibold = lang === 'ja' ? 500 : 600;
+  run(ctx);
+  await Promise.all([...chars].map(([weight, set]) => document.fonts.load(`${weight} 16px ${FONT_FAMILY}`, [...set].join('')).catch(() => {})));
 }
 
 // ----------------------------------------------------------------------------- data
@@ -285,6 +327,8 @@ function paint(ctx: CanvasRenderingContext2D, m: Model, img: Images, mode: Resul
   const { d } = m;
   const t = d.t;
   ctx.textBaseline = 'alphabetic';
+  // As on the pages (styles.css): the font's own spaces are narrow. Browsers without it keep them.
+  ctx.wordSpacing = '0.08em';
 
   if (draw) {
     ctx.fillStyle = C.bg;
