@@ -4,8 +4,10 @@
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { commonEn, commonJa } from '../apps/web/src/i18n/common';
 import { editorEn, editorJa } from '../apps/web/src/i18n/editor';
+import { guideEn, guideJa } from '../apps/web/src/i18n/guide';
 import { roomEn, roomJa } from '../apps/web/src/i18n/room';
 import { savedEn, savedJa } from '../apps/web/src/i18n/saved';
+import { tutorialEn, tutorialJa } from '../apps/web/src/i18n/tutorial';
 import { communityCupGroup } from '../packages/core/src/fixtures';
 
 export { communityCupGroup };
@@ -13,8 +15,8 @@ export { communityCupGroup };
 // ----------------------------------------------------------------------------- i18n
 
 export type Lang = 'en' | 'ja';
-const en = { ...commonEn, ...editorEn, ...roomEn, ...savedEn };
-const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...roomJa, ...savedJa };
+const en = { ...commonEn, ...editorEn, ...guideEn, ...roomEn, ...savedEn, ...tutorialEn };
+const ja: Record<keyof typeof en, string> = { ...commonJa, ...editorJa, ...guideJa, ...roomJa, ...savedJa, ...tutorialJa };
 const DICTS: Record<Lang, Record<keyof typeof en, string>> = { en, ja };
 export type Key = keyof typeof en;
 
