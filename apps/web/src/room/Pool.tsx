@@ -5,25 +5,37 @@ import { useRoomModel } from './context';
 import { killerName } from './describe';
 import { Portrait, TeamBadge } from './ui';
 
-type KillerState =
+export type KillerState =
   | { s: 'available' }
   | { s: 'banned'; by: TeamSlot | null }
   | { s: 'picked'; by: TeamSlot | null; set: number };
 
+export interface PoolTapBlocked {
+  killer: string;
+  state: KillerState;
+}
+
 /**
  * The killer pool: localized alphabetical order, search by name or alias. Unavailable killers stay
- * in place, dimmed and marked. Only the acting captain (or staff acting for a team) can select.
+ * in place, dimmed and marked. Only the acting captain (or staff acting for a team) can select;
+ * tapping a tile when not allowed reports the tap so the room can explain the current state.
  */
 export function KillerPool({
   selectable,
+  selectKind = null,
   selected,
   onSelect,
+  onBlockedTap,
   teammateChoice,
 }: {
   /** The viewer may select a killer now (select step for their team). */
   selectable: boolean;
+  /** Whether the current selectable step is a ban or a pick, for hover guidance. */
+  selectKind?: 'ban' | 'pick' | null;
   selected: string | null;
   onSelect: (killer: string) => void;
+  /** Called when the viewer taps a tile they cannot select right now. */
+  onBlockedTap?: (info: PoolTapBlocked) => void;
   /** The captain's tentative selection, shown to teammates. */
   teammateChoice: string | null;
 }) {
@@ -90,23 +102,32 @@ export function KillerPool({
               : st.s === 'picked'
                 ? t('room.pool.pickedFor', { n: st.set + 1 })
                 : '';
+          const canPickThis = selectable && !unavailable;
+          const hoverTone = canPickThis
+            ? selectKind === 'ban'
+              ? 'cursor-pointer hover:border-ban hover:bg-ban/15 hover:shadow-[0_0_12px_rgb(229_72_77/0.25)]'
+              : selectKind === 'pick'
+                ? 'cursor-pointer hover:border-pick hover:bg-pick/15 hover:shadow-[0_0_12px_rgb(48_164_108/0.25)]'
+                : 'cursor-pointer hover:border-border-strong hover:bg-surface-3'
+            : unavailable
+              ? 'cursor-default opacity-45'
+              : 'cursor-default opacity-80 hover:border-border-strong hover:opacity-95';
           return (
             <li key={k.id}>
               <button
                 type="button"
-                disabled={!selectable || unavailable}
+                data-pool-tile
+                aria-disabled={!canPickThis || undefined}
                 aria-pressed={selectable ? isSel : undefined}
                 aria-label={[name, status, isMate ? t('room.pool.captainChoice') : ''].filter(Boolean).join(' — ')}
-                onClick={() => onSelect(k.id)}
+                onClick={() => (canPickThis ? onSelect(k.id) : onBlockedTap?.({ killer: k.id, state: st }))}
                 className={`group relative flex w-full flex-col items-center gap-0.5 rounded-md border p-1 text-center transition ${
                   isSel
                     ? 'border-fg bg-surface-3 ring-2 ring-fg'
                     : isMate
                       ? 'border-dashed border-warn bg-surface-2 ring-1 ring-warn'
                       : 'border-border bg-surface-2'
-                } ${selectable && !unavailable ? 'cursor-pointer hover:border-border-strong hover:bg-surface-3' : 'cursor-default'} ${
-                  unavailable ? 'opacity-45' : ''
-                }`}
+                } ${hoverTone}`}
               >
                 <Portrait roster={m.roster} slug={k.id} lang={d.lang} className={`aspect-square w-full max-w-16 text-base ${unavailable ? 'grayscale' : ''}`} />
                 <span className="line-clamp-2 min-h-[2lh] text-[11px] leading-tight">
@@ -120,6 +141,16 @@ export function KillerPool({
                   >
                     {st.by && <TeamBadge slot={st.by} className="!size-2.5 !text-[7px]" />}
                     {st.s === 'banned' ? t('room.pool.banned') : t('room.pool.picked')}
+                  </span>
+                )}
+                {canPickThis && !isSel && selectKind && (
+                  <span
+                    aria-hidden
+                    className={`pointer-events-none absolute top-0.5 right-0.5 hidden rounded px-1 text-[9px] font-extrabold uppercase group-hover:inline-block ${
+                      selectKind === 'ban' ? 'bg-ban text-white' : 'bg-pick text-black'
+                    }`}
+                  >
+                    {selectKind === 'ban' ? t('room.pool.hoverBan') : t('room.pool.hoverPick')}
                   </span>
                 )}
                 {isMate && (

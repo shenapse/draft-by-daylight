@@ -3,6 +3,7 @@ import { actingTeams, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { serverTime, useRoomModel } from './context';
 import { describePending, sideText, teamName } from './describe';
+import { useDraftStepProgress } from './Sequence';
 import { fmtClock, TeamName, useNow } from './ui';
 
 /** Current phase, acting team, the action required and the timer. */
@@ -12,6 +13,28 @@ export function TopBar() {
   const { view, d } = m;
   const p = view.draft?.pending ?? null;
   const acting = actingTeams(p);
+  const progress = useDraftStepProgress();
+
+  const isMyTurn = !!m.actorTeam && (m.actorTeam === m.myTeam || m.isStaff);
+  const isMyTeamsTurn = !m.isCaptain && !m.isStaff && !!m.myTeam && acting.includes(m.myTeam);
+
+  // Team-colored left rail + subtle gradient tint so viewers immediately feel whose turn it is.
+  let barTone = 'bg-surface-2';
+  if (view.status === 'drafting' && p) {
+    if (acting.length === 1 && acting[0] === 'team1') {
+      barTone = 'border-l-4 border-l-team1 bg-gradient-to-r from-team1/18 via-surface-2 to-surface-2';
+    } else if (acting.length === 1 && acting[0] === 'team2') {
+      barTone = 'border-l-4 border-l-team2 bg-gradient-to-r from-team2/18 via-surface-2 to-surface-2';
+    } else {
+      barTone = 'border-l-4 border-l-accent bg-gradient-to-r from-accent/18 via-surface-2 to-surface-2';
+    }
+  } else if (view.status === 'finalized') {
+    barTone = 'border-l-4 border-l-pick bg-surface-2';
+  } else if (view.status === 'abandoned') {
+    barTone = 'border-l-4 border-l-ban bg-surface-2';
+  } else if (view.status === 'complete') {
+    barTone = 'border-l-4 border-l-accent bg-surface-2';
+  }
 
   let body: ReactNode;
   if (view.status === 'complete')
@@ -20,8 +43,25 @@ export function TopBar() {
   else if (view.status === 'abandoned') body = <span className="font-semibold text-ban">✕ {t('room.top.abandoned')}</span>;
   else if (p) {
     const txt = describePending(d, p);
+    const turnBadgeTone =
+      txt.tone === 'ban' ? 'bg-ban text-white' : txt.tone === 'pick' ? 'bg-pick text-black' : 'bg-accent text-white';
     body = (
       <>
+        {isMyTurn ? (
+          <span className={`inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs font-extrabold ${turnBadgeTone}`} data-testid="top-your-turn">
+            <span aria-hidden>▶</span>
+            {t('room.yourTurn')}
+          </span>
+        ) : isMyTeamsTurn ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded border border-border-strong bg-surface-3 px-2 py-0.5 text-xs font-semibold text-fg">
+            {t('room.yourTeamsTurn')}
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-surface-3/70 px-2 py-0.5 text-xs font-medium text-muted">
+            <span aria-hidden>⏳</span>
+            {t('room.waitingBadge')}
+          </span>
+        )}
         <span className="hidden max-w-[12rem] truncate text-xs text-muted sm:inline">{txt.phase}</span>
         <span className="inline-flex min-w-0 items-center gap-2">
           {p.type === 'rights' || p.type === 'confirmToss' ? (
@@ -30,26 +70,29 @@ export function TopBar() {
             <TeamName slot={p.team} names={m.teamNames} />
           )}
           <span
-            className={`truncate font-semibold ${txt.tone === 'ban' ? 'text-ban' : txt.tone === 'pick' ? 'text-pick' : ''}`}
+            className={`truncate font-semibold ${txt.tone === 'ban' ? 'text-ban' : txt.tone === 'pick' ? 'text-pick-text' : ''}`}
           >
             {txt.tone === 'ban' ? '✕ ' : txt.tone === 'pick' ? '✓ ' : ''}
             {txt.action}
           </span>
         </span>
-        {m.actorTeam && m.actorTeam === m.myTeam && (
-          <span className="animate-pulse rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-white">{t('room.yourTurn')}</span>
-        )}
-        {!m.isCaptain && m.myTeam && acting.includes(m.myTeam) && !m.isStaff && (
-          <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs">{t('room.yourTeamsTurn')}</span>
-        )}
       </>
     );
   }
 
   return (
-    <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface-2 px-3 py-1.5 text-sm">
+    <div
+      className={`flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-sm transition-colors ${barTone}`}
+      data-testid="top-bar"
+      data-turn-team={acting.length === 1 ? acting[0] : acting.length > 1 ? 'both' : 'none'}
+    >
       {body}
       <div className="ml-auto flex items-center gap-2">
+        {progress && (
+          <span className="hidden rounded border border-border bg-surface/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted sm:inline-flex">
+            {t('room.stepProgress', { current: progress.current, total: progress.total })}
+          </span>
+        )}
         {view.paused && (
           <span className="rounded border border-warn/60 px-1.5 py-0.5 text-xs font-semibold text-warn">⏸ {t('room.pausedByStaff')}</span>
         )}

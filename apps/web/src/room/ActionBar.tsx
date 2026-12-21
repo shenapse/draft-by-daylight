@@ -14,17 +14,25 @@ import { SetsRow } from './SetsPanel';
  * bans/picks (confirmation opens in a modal window when a killer is selected), two options +
  * confirm for choices and rights, waiting text otherwise, abandoning and finalization.
  */
-export function ActionBar() {
+export function ActionBar({
+  promptMinimized,
+  onPromptMinimizedChange,
+}: {
+  promptMinimized?: boolean;
+  onPromptMinimizedChange?: (minimized: boolean) => void;
+} = {}) {
   const t = useT();
   const m = useRoomModel();
   const { view } = m;
   const p = view.draft?.pending ?? null;
   const isPromptOverlay =
     view.status === 'drafting' && !!m.actorTeam && !!p && (p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'rights');
-  const [minimized, setMinimized] = useState(false);
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const minimized = promptMinimized ?? localMinimized;
+  const setMinimized = onPromptMinimizedChange ?? setLocalMinimized;
 
   // Re-open the decision window whenever a new non-pick/ban turn arrives (or staff starts acting for a team).
-  useEffect(() => setMinimized(false), [m.pKey, m.actorTeam]);
+  useEffect(() => setMinimized(false), [m.pKey, m.actorTeam, setMinimized]);
 
   let main: ReactNode = null;
   if (view.status === 'abandoned') main = <AbandonedPanel />;
@@ -54,15 +62,20 @@ export function ActionBar() {
   const canConfirmFinalize =
     view.status === 'complete' &&
     (view.finalize.requires === 'staff' ? m.isStaff && !view.finalize.confirmed.staff : m.isCaptain && !!m.myTeam && !view.finalize.confirmed[m.myTeam]);
+  const isSelectTurn = view.status === 'drafting' && !!m.actorTeam && p?.type === 'select';
   const highlighted = isPromptOverlay || canConfirmFinalize;
+
+  const barTone = isSelectTurn
+    ? p.kind === 'ban'
+      ? 'border-ban/55 bg-ban/12'
+      : 'border-pick/55 bg-pick/12'
+    : highlighted
+      ? 'border-accent/60 bg-accent/12'
+      : 'border-border bg-surface-2/40';
 
   return (
     <>
-      <div
-        className={`flex flex-col gap-2 rounded-t-lg border-b px-3 py-2 ${
-          highlighted ? 'border-accent/60 bg-accent/12' : 'border-border bg-surface-2/40'
-        }`}
-      >
+      <div className={`flex flex-col gap-2 rounded-t-lg border-b px-3 py-2 transition-colors ${barTone}`}>
         {m.onBehalfOf && !showOverlay && (
           <p className="rounded bg-warn/15 px-2 py-1 text-xs font-semibold text-warn" role="status">
             ⚠ {t_actingFor(m)}
@@ -140,8 +153,18 @@ function Waiting({ teams, what }: { teams: TeamSlot[]; what: string }) {
   const m = useRoomModel();
   const t = useT();
   return (
-    <p className="text-sm text-muted">
-      {t('room.waitingFor', { team: teams.map((s) => teamName(m.d, s)).join(' / ') })} <span className="text-fg">{what}</span>
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted">
+      <span aria-hidden className="text-xs">⏳</span>
+      {teams.length === 1 ? (
+        <>
+          <TeamName slot={teams[0]!} names={m.teamNames} />
+          <span className="text-fg">{what}</span>
+        </>
+      ) : (
+        <>
+          {t('room.waitingFor', { team: teams.map((s) => teamName(m.d, s)).join(' / ') })} <span className="text-fg">{what}</span>
+        </>
+      )}
     </p>
   );
 }
@@ -165,10 +188,19 @@ function SelectAction({ p }: { p: Extract<PendingItem, { type: 'select' }> }) {
       />
     );
   }
+  const guide = isBan ? t('room.selectGuide.ban') : t('room.selectGuide.pick', { set: (p.setIndex ?? 0) + 1 });
   return (
-    <span className="text-sm text-muted" data-testid="select-prompt">
-      {t('room.selectHint')}
-    </span>
+    <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="select-prompt">
+      <span
+        className={`inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs font-extrabold uppercase ${
+          isBan ? 'bg-ban text-white' : 'bg-pick text-black'
+        }`}
+      >
+        <span aria-hidden>↓</span>
+        {isBan ? t('room.selectConfirm.banBadge') : t('room.selectConfirm.pickBadge', { set: (p.setIndex ?? 0) + 1 })}
+      </span>
+      <span className="font-medium text-fg">{guide}</span>
+    </div>
   );
 }
 

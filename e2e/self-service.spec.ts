@@ -128,6 +128,13 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await sync([a, b]);
     const banner = (await a.page.getByTestId('select-prompt').count()) ? a : b;
     const other = banner === a ? b : a;
+    // Tapping a killer when it is the opponent's turn shows a status notice explaining whose turn it is.
+    await other.page.getByRole('list', { name: L('en', 'room.pool.label') }).getByRole('button').first().click({ force: true });
+    const notice = other.page.getByTestId('pool-status-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(L('en', 'room.poolNotice.opponentTurnTitle', { team: banner === a ? TEAMS[0] : TEAMS[1] }));
+    await notice.getByRole('button', { name: L('en', 'btn.close') }).click();
+    await expect(notice).toHaveCount(0);
     // Confirmation window only appears after selecting a killer, and can be cancelled.
     await expect(banner.page.getByTestId('confirm-select')).toHaveCount(0);
     await banner.page.getByRole('list', { name: L('en', 'room.pool.label') }).getByRole('button', { disabled: false }).first().click();
