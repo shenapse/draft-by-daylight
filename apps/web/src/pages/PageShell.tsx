@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
-import { buttonClass } from '../components/ui';
+import { buttonClass, LogoMark } from '../components/ui';
 import { useT } from '../i18n';
 
 /** Header with the product name (links home), guide and language switch. */
@@ -12,9 +12,17 @@ export function PageShell({ children, wide, home }: { children: ReactNode; wide?
       <header className="border-b border-border">
         <div className={`mx-auto flex items-center justify-between gap-3 px-3 sm:px-4 ${home ? 'py-4' : 'h-12'} ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>
           {home ? (
-            <h1 className="text-xl font-bold tracking-tight sm:text-3xl">{t('app.name')}</h1>
+            <h1 aria-label={t('app.name')} className="flex items-center gap-2.5 sm:gap-4">
+              <LogoMark className="size-10 sm:size-14" />
+              {/* "Draft" at 2.32em is as wide as "by Daylight" in Plus Jakarta Sans (800 / 500). */}
+              <span className="flex flex-col gap-1 text-xs sm:gap-1.5 sm:text-sm">
+                <span className="text-[2.32em] leading-none font-extrabold tracking-[-0.03em]">Draft</span>
+                <span className="leading-none font-medium tracking-[0.02em] text-muted">by Daylight</span>
+              </span>
+            </h1>
           ) : (
-            <Link to="/" className="text-sm font-semibold tracking-tight hover:text-white">
+            <Link to="/" className="flex items-center gap-2 text-sm font-semibold tracking-tight hover:text-white">
+              <LogoMark />
               {t('app.name')}
             </Link>
           )}

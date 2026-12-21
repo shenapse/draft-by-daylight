@@ -17,6 +17,7 @@ import { buttonClass, type ButtonSize, type ButtonVariant } from './button';
 
 export * from './button';
 export * from './icons';
+export * from './Logo';
 export * from './Portrait';
 
 const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ');
