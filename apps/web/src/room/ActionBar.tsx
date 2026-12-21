@@ -697,7 +697,25 @@ export function FinalizePanel() {
     return (
       <div className="flex w-full flex-wrap items-center gap-2">
         <span className="font-semibold text-pick">✓ {t('room.finalize.done')}</span>
-        {url ? (
+        {m.onViewResult ? (
+          <>
+            <Button size="sm" variant="primary" onClick={m.onViewResult}>
+              {t('tutorial.viewResult')}
+            </Button>
+            {view.draft && (
+              <ShareImageButton
+                input={{
+                  d: { ...m.d, includeNames: false },
+                  title: view.config.title,
+                  completedAt: view.completedAt ?? view.serverNow,
+                  sets: view.draft.sets,
+                  history: view.history,
+                  url: `${location.origin}/tutorial`,
+                }}
+              />
+            )}
+          </>
+        ) : url ? (
           <>
             <a href={url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-sm text-team1 underline">
               {url}

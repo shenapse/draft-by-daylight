@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ROOM_LIMITS, type LinkInfo } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
 import { translateError, useI18n } from '../i18n';
@@ -210,6 +210,19 @@ export function JoinPage() {
             {t('room.join.submit')}
           </Button>
         </form>
+      )}
+
+      {info.kind !== 'manage' && !closed && (
+        <p className="text-center text-xs text-muted">
+          {t('tutorial.joinHint')}{' '}
+          <Link to="/guide" target="_blank" rel="noreferrer" className="text-team1 underline" data-testid="join-guide-link">
+            {t('guide.nav')}
+          </Link>
+          {' · '}
+          <Link to="/tutorial" target="_blank" rel="noreferrer" className="text-team1 underline" data-testid="join-tutorial-link">
+            {t('tutorial.nav')}
+          </Link>
+        </p>
       )}
     </main>
   );

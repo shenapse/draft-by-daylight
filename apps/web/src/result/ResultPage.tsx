@@ -57,7 +57,7 @@ function useNoindex() {
 
 type HistoryMode = 'final' | 'all';
 
-export function ResultView({ doc }: { doc: ResultDoc }) {
+export function ResultView({ doc, practice }: { doc: ResultDoc; practice?: boolean }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [historyMode, setHistoryMode] = useState<HistoryMode>('final');
@@ -77,7 +77,7 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
   const timeline = useMemo(() => buildResultTimeline(d, draftEntries), [d, draftEntries]);
   const pool = useMemo(() => buildResultPool(d, draftEntries, doc.sets, timeline), [d, draftEntries, doc.sets, timeline]);
   const rights = useMemo(() => buildResolvedRights(d, draftEntries), [d, draftEntries]);
-  const url = `${location.origin}/result/${doc.resultId}`;
+  const url = practice ? `${location.origin}/tutorial` : `${location.origin}/result/${doc.resultId}`;
 
   useEffect(() => {
     const prev = document.title;
@@ -114,9 +114,15 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
             <TeamName slot="team2" names={teamNames} />
           </p>
           <p className="text-sm text-muted">
-            {t('result.completed')}
-            {t('room.list.colon')}
-            {fmtDateTime(lang, doc.completedAt)} · {t('result.expires', { date: fmtDateTime(lang, doc.expiresAt) })}
+            {practice ? (
+              t('tutorial.resultNotice')
+            ) : (
+              <>
+                {t('result.completed')}
+                {t('room.list.colon')}
+                {fmtDateTime(lang, doc.completedAt)} · {t('result.expires', { date: fmtDateTime(lang, doc.expiresAt) })}
+              </>
+            )}
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <ShareImageButton
@@ -124,7 +130,7 @@ export function ResultView({ doc }: { doc: ResultDoc }) {
               input={{ d, title: doc.roomTitle, completedAt: doc.completedAt, sets: doc.sets, history: doc.history, url }}
             />
             <CopyButton size="md" text={resultAsText(d, doc, url)} label={t('result.copyText')} />
-            <CopyButton size="md" text={url} label={t('result.copyLink')} />
+            {!practice && <CopyButton size="md" text={url} label={t('result.copyLink')} />}
           </div>
         </header>
 

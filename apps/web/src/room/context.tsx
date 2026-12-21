@@ -31,6 +31,8 @@ export interface RoomModel {
   /** onBehalfOf to attach to act/submitRight (staff only). */
   onBehalfOf: TeamSlot | undefined;
   pKey: string;
+  /** Practice mode: open an in-page result preview instead of a server /result/:id URL. */
+  onViewResult?: () => void;
 }
 
 const Ctx = createContext<RoomModel | null>(null);
@@ -40,12 +42,14 @@ export function RoomProvider({
   send,
   status,
   clockOffset,
+  onViewResult,
   children,
 }: {
   view: RoomView;
   send: SendFn;
   status: ConnStatus;
   clockOffset: number;
+  onViewResult?: () => void;
   children: ReactNode;
 }) {
   const { t, lang } = useI18n();
@@ -86,8 +90,9 @@ export function RoomProvider({
       actorTeam,
       onBehalfOf: isStaff && actorTeam ? actorTeam : undefined,
       pKey: pendingKey(p),
+      onViewResult,
     };
-  }, [view, send, status, clockOffset, roster, teamNames, sideNames, t, lang, actingFor]);
+  }, [view, send, status, clockOffset, roster, teamNames, sideNames, t, lang, actingFor, onViewResult]);
   return <Ctx.Provider value={model}>{children}</Ctx.Provider>;
 }
 

@@ -39,10 +39,22 @@ function LiveRoom({ roomId }: { roomId: string }) {
   return <RoomScreen view={view} send={send} status={status} clockOffset={clockOffset} />;
 }
 
-/** Renders a RoomView (live or mock). */
-export function RoomScreen({ view, send, status, clockOffset }: { view: RoomView; send: SendFn; status: ConnStatus; clockOffset: number }) {
+/** Renders a RoomView (live, mock or practice). */
+export function RoomScreen({
+  view,
+  send,
+  status,
+  clockOffset,
+  onViewResult,
+}: {
+  view: RoomView;
+  send: SendFn;
+  status: ConnStatus;
+  clockOffset: number;
+  onViewResult?: () => void;
+}) {
   return (
-    <RoomProvider view={view} send={send} status={status} clockOffset={clockOffset}>
+    <RoomProvider view={view} send={send} status={status} clockOffset={clockOffset} onViewResult={onViewResult}>
       {view.status === 'lobby' ? <Lobby /> : <DraftScreen />}
       <RoomEffects />
     </RoomProvider>

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
+import { buttonClass } from '../components/ui';
 import { useT } from '../i18n';
 
-/** Header with the product name (links home) and the language switch. */
+/** Header with the product name (links home), practice draft link and the language switch. */
 export function PageShell({ children, wide, home }: { children: ReactNode; wide?: boolean; home?: boolean }) {
   const t = useT();
   return (
@@ -17,7 +18,15 @@ export function PageShell({ children, wide, home }: { children: ReactNode; wide?
               {t('app.name')}
             </Link>
           )}
-          <LangSwitch />
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link to="/guide" className={buttonClass('ghost', 'sm')} data-testid="nav-guide">
+              {t('guide.nav')}
+            </Link>
+            <Link to="/tutorial" className={buttonClass('ghost', 'sm')} data-testid="nav-tutorial">
+              {t('tutorial.nav')}
+            </Link>
+            <LangSwitch />
+          </div>
         </div>
       </header>
       <main className={`mx-auto px-3 py-4 sm:px-4 sm:py-6 ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>{children}</main>
