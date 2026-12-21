@@ -231,27 +231,30 @@ export function HomePage() {
         aria-label={hasSaved ? undefined : t('home.savedTitle')}
         className="border-t border-border pt-5"
       >
-        <div className="mb-2 flex flex-wrap items-start gap-1.5">
+        {/* Phones: the heading takes a line, and the actions stack below it from the left. */}
+        <div className="mb-2 flex flex-wrap items-start gap-x-1.5 gap-y-2">
           {hasSaved ? (
-            <h2 id="saved-h" className="mr-auto text-lg font-semibold">
+            <h2 id="saved-h" className="mr-auto text-lg font-semibold max-sm:w-full">
               {t('home.savedTitle')}
             </h2>
           ) : (
-            <Button variant="ghost" aria-expanded={more} className="-ml-2" onClick={() => setMore((v) => !v)}>
-              {t('home.more')}
-              <IconDown className={cx('size-4 transition-transform', more && 'rotate-180')} />
-            </Button>
+            <div className="max-sm:w-full">
+              <Button variant="ghost" aria-expanded={more} className="-ml-2" onClick={() => setMore((v) => !v)}>
+                {t('home.more')}
+                <IconDown className={cx('size-4 transition-transform', more && 'rotate-180')} />
+              </Button>
+            </div>
           )}
           {(hasSaved || more) && (
             <>
-              <div>
+              <div className="max-sm:w-full">
                 <Link to="/template/new" aria-describedby="new-template-hint" className={buttonClass()}>
                   <IconPlus />
                   {t('home.tpl.new')}
                 </Link>
                 <p id="new-template-hint" className="mt-1 text-xs text-muted">{t('home.tpl.newHint')}</p>
               </div>
-              <div className={cx('flex flex-wrap gap-1.5', hasSaved && 'justify-end max-sm:w-full')}>
+              <div className={cx('flex flex-wrap gap-1.5', hasSaved && 'sm:justify-end')}>
                 <Button onClick={() => setOpenLink(true)}>
                   <IconLink />
                   {t('saved.openLink')}
