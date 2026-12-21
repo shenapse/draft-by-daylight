@@ -483,6 +483,8 @@ function sectionTitle(ctx: CanvasRenderingContext2D, text: string, y: number, dr
 
 const CARD_MAX_W = 188;
 const CARD_GAP = 14;
+/** Art height / card width: above 1 keeps the killer art portrait-shaped. */
+const SET_ART_RATIO = 1.2;
 
 function setColumns(n: number): number {
   if (n <= 5) return Math.max(1, n);
@@ -507,7 +509,8 @@ function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   if (!n) return top;
   const cols = setColumns(n);
   const cardW = Math.min(CARD_MAX_W, (CONTENT - CARD_GAP * (cols - 1)) / cols);
-  const artH = Math.round(cardW * 0.54);
+  // Square-to-tall art box so the killer portrait is never squashed into a wide strip.
+  const artH = Math.round(cardW * SET_ART_RATIO);
   const textH = setCardTextHeight(m);
   const cardH = artH + textH;
   const rows = Math.ceil(n / cols);
@@ -555,7 +558,7 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
     ctx.textAlign = 'left';
   }
   if (textH > 0) {
-    const fade = ctx.createLinearGradient(0, y + artH * 0.55, 0, y + artH);
+    const fade = ctx.createLinearGradient(0, y + artH * 0.7, 0, y + artH);
     fade.addColorStop(0, 'rgba(31,35,44,0)');
     fade.addColorStop(1, C.surface2);
     ctx.fillStyle = fade;
