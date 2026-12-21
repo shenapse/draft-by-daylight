@@ -3,6 +3,9 @@ export const editorEn = {
   // ---- home
   'home.newRoom': 'New room',
   'home.customRoom': 'Custom room',
+  'home.practice.title': 'New to drafting?',
+  'home.practice.hint': 'No setup needed · 1 min',
+  'home.practice.action': 'Practice against a bot',
   'home.continue': 'Resume setup',
   'home.discardDraft': 'Discard',
   'home.savedTitle': 'Saved',
@@ -445,6 +448,9 @@ export const editorJa: Record<keyof typeof editorEn, string> = {
   // ---- home
   'home.newRoom': 'ルームを新規設定',
   'home.customRoom': 'カスタムルーム',
+  'home.practice.title': '初めての方へ',
+  'home.practice.hint': '準備不要・約1分',
+  'home.practice.action': 'Bot相手に練習する',
   'home.continue': '設定を再開',
   'home.discardDraft': '破棄',
   'home.savedTitle': '保存済み',

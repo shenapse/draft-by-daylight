@@ -28,9 +28,10 @@ test('practice draft tutorial: complete walkthrough, undo and result preview', a
     people.push(p);
     const { page } = p;
 
-    // Navigate from home header link.
+    // Practice is offered above the room cards on the homepage.
     await page.goto('/');
-    await page.getByTestId('nav-tutorial').click();
+    await expect(page.locator('header a[href="/tutorial"]')).toHaveCount(0);
+    await page.getByRole('main').getByRole('link', { name: L('en', 'home.practice.action') }).click();
     await expect(page).toHaveURL(/\/tutorial$/);
     await expectStatus([p], 'lobby');
     await expectNoRawKeys(page);

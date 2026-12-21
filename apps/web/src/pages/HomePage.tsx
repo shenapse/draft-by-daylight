@@ -10,6 +10,7 @@ import {
   IconDownload,
   IconExternal,
   IconLink,
+  IconPlay,
   IconPlus,
   IconTrash,
   IconUpload,
@@ -157,6 +158,22 @@ export function HomePage() {
           <span role="status">{arrival}</span>
         </Notice>
       )}
+      <Link
+        to="/tutorial"
+        className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5 text-sm hover:bg-surface sm:px-4"
+      >
+        <span className="flex items-center gap-2">
+          <IconPlay className="hidden size-5 text-muted sm:block" />
+          <span>
+            <span className="block font-semibold">{t('home.practice.title')}</span>
+            <span className="block text-xs text-muted">{t('home.practice.hint')}</span>
+          </span>
+        </span>
+        <span className="font-semibold text-team1">
+          {t('home.practice.action')} <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+
       <section className="pb-6">
         <ul className="grid gap-3 sm:grid-cols-2">
           {BUILT_IN_ENTRIES.map((e) => (
