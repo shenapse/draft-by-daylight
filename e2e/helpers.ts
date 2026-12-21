@@ -260,8 +260,10 @@ export async function runDraft(people: Person[], opts: { rightFor?: (p: Person) 
 
 /** Confirms finalization (captain or staff) through the dialog. */
 export async function confirmFinalize(p: Person): Promise<void> {
-  await p.page.getByRole('button', { name: L(p.lang, 'room.finalize.button'), exact: true }).click();
-  await p.page.getByRole('dialog').getByRole('button', { name: L(p.lang, 'room.finalize.button'), exact: true }).click();
+  // The confirmation window opens by itself when the draft completes; reopen it from the action bar if it was closed.
+  const dialog = p.page.getByTestId('finalize-confirm-dialog');
+  if (!(await dialog.isVisible())) await p.page.getByTestId('finalize-open').click();
+  await dialog.getByTestId('confirm-finalize').click();
   await expect(p.page.getByRole('dialog')).toHaveCount(0);
 }
 
