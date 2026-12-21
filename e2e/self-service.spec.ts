@@ -12,6 +12,7 @@ import {
   closeAll,
   confirmFinalize,
   confirmToss,
+  expectNoHorizontalOverflow,
   expectNoRawKeys,
   expectStatus,
   L,
@@ -194,19 +195,55 @@ test('self-service room: editor → captains → draft → undo → finalize →
     await expect(sets.getByRole('listitem')).toHaveCount(2);
     for (const n of [1, 2]) await expect(sets.getByText(L('en', 'room.setN', { n }))).toBeVisible();
     await expect(sets.getByText('—', { exact: true })).toHaveCount(0);
-    const history = r.locator('section', { has: r.getByRole('heading', { name: L('en', 'result.history') }) });
-    expect(await history.getByRole('listitem').count()).toBeGreaterThanOrEqual(13);
-    await expectNoRawKeys(r);
-    // Bans as the draft ended: the ban taken back by the undo is not listed again.
-    const bansBox = r.locator('section', { has: r.getByRole('heading', { name: L('en', 'result.bans'), exact: true }) });
-    const banNames = (await bansBox.locator('li > span:last-child').allTextContents())
-      .flatMap((s) => s.split(L('en', 'room.list.sep')))
-      .filter((s) => s !== '—');
+
+    // Draft timeline (desktop 2-lane rows + resolved rights) and killer pool: the undone ban is not listed again.
     const banSteps = communityCupGroup.blocks
       .flatMap((b) => (b.type === 'phase' ? b.steps : []))
       .filter((s) => s.type === 'ban' || s.type === 'randomBan').length;
-    expect(banNames).toHaveLength(banSteps);
-    expect(new Set(banNames).size).toBe(banNames.length);
+    const pickSteps = communityCupGroup.blocks
+      .flatMap((b) => (b.type === 'phase' ? b.steps : []))
+      .filter((s) => s.type === 'pick' || s.type === 'lastKiller').length;
+
+    const desktopTl = r.getByTestId('result-timeline-desktop');
+    const mobileTl = r.getByTestId('result-timeline-mobile');
+    await expect(desktopTl).toBeVisible();
+    await expect(mobileTl).toBeHidden();
+    await expect(r.getByTestId('result-rights-bar')).toBeVisible();
+    await expect(desktopTl.getByText(String(banSteps + pickSteps), { exact: true })).toBeVisible();
+    await expect(desktopTl.getByText(String(banSteps + pickSteps + 1), { exact: true })).toHaveCount(0);
+
+    const poolBox = r.getByTestId('result-pool');
+    await expect(poolBox.getByRole('listitem')).toHaveCount(communityCupGroup.pool.length);
+    await expect(poolBox.getByText(`${L('en', 'room.pool.picked')} (${pickSteps})`)).toBeVisible();
+    await expect(poolBox.getByText(`${L('en', 'room.pool.banned')} (${banSteps})`)).toBeVisible();
+    await expect(
+      poolBox.getByText(`${L('en', 'result.pool.unused')} (${communityCupGroup.pool.length - pickSteps - banSteps})`),
+    ).toBeVisible();
+
+    // Mobile viewport: switches to the vertical 2-lane timeline flowing top-to-bottom with no horizontal overflow.
+    await r.setViewportSize({ width: 390, height: 844 });
+    await expect(mobileTl).toBeVisible();
+    await expect(desktopTl).toBeHidden();
+    await expectNoHorizontalOverflow(r, 'mobile result page');
+    const mobileItems = mobileTl.locator('ol > li');
+    const mobileCount = await mobileItems.count();
+    expect(mobileCount).toBeGreaterThanOrEqual(banSteps + pickSteps);
+    const firstBox = await mobileItems.first().boundingBox();
+    const lastBox = await mobileItems.last().boundingBox();
+    expect(firstBox).not.toBeNull();
+    expect(lastBox).not.toBeNull();
+    expect(lastBox!.y).toBeGreaterThan(firstBox!.y);
+    await r.setViewportSize({ width: 1366, height: 768 });
+
+    // Action history defaults to final draft steps and switches to full room log (including undo/confirmations).
+    const history = r.locator('section', { has: r.getByRole('heading', { name: L('en', 'result.history') }) });
+    const finalRows = await history.getByRole('list').first().locator(':scope > li').count();
+    expect(finalRows).toBeGreaterThanOrEqual(13);
+    await history.getByText(L('en', 'result.history.all'), { exact: true }).click();
+    const rows = await history.getByRole('list').first().locator(':scope > li').count();
+    expect(rows).toBeGreaterThan(finalRows);
+    await expectNoRawKeys(r);
+
     await r.getByRole('button', { name: L('en', 'result.copyText') }).click();
     await expect(r.getByRole('button', { name: L('en', 'btn.copied') })).toBeVisible();
     const text = await r.evaluate(() => navigator.clipboard.readText());
@@ -217,8 +254,7 @@ test('self-service room: editor → captains → draft → undo → finalize →
     // Names are not on the page either.
     for (const name of [NAME_A, NAME_B]) await expect(r.getByText(name)).toHaveCount(0);
 
-    // ---- the action history downloads as JSON and CSV, one entry per listed action, without names
-    const rows = await history.getByRole('list').first().locator(':scope > li').count();
+    // ---- the action history downloads as JSON and CSV, one entry per full-log action, without names
     const jsonDownload = r.waitForEvent('download');
     await history.getByRole('button', { name: L('en', 'room.history.downloadJson') }).click();
     const jsonFile = await jsonDownload;
@@ -280,6 +316,10 @@ test('self-service room: editor → captains → draft → undo → finalize →
     expect(heights[1]).toBeGreaterThan(heights[0]!);
     await dialog.getByRole('button', { name: L('en', 'result.image.close') }).click();
     await expect(dialog).toBeHidden();
+
+    // ---- start a new room preloaded with the result's ruleset
+    await r.getByRole('button', { name: L('en', 'result.newRoom') }).click();
+    await expect(r).toHaveURL(/\/new$/);
 
     // ---- the finalized room offers the same image
     await expect(a.page.getByRole('button', { name: L('en', 'result.image.button') })).toBeVisible();

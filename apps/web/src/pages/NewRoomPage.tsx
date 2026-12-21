@@ -10,14 +10,14 @@ import { ApiError, api } from '../lib/api';
 import { CreatedView, type Created } from './CreatedView';
 import { PageShell } from './PageShell';
 
-/** Navigation state from an abandoned room: start a new room with its settings and rules. */
+/** Navigation state from an abandoned room or a shared result: start a new room with its rules (and settings, if given). */
 export interface FromRoomState {
-  fromRoom: { config: RoomConfig; ruleset: Ruleset };
+  fromRoom: { config?: RoomConfig; ruleset: Ruleset };
 }
 
 function fromRoomOf(state: unknown): FromRoomState['fromRoom'] | null {
   const f = (state as Partial<FromRoomState> | null)?.fromRoom;
-  return f && typeof f === 'object' && f.config && f.ruleset ? f : null;
+  return f && typeof f === 'object' && f.ruleset ? f : null;
 }
 
 type Start = { status: 'none' | 'loaded' | 'missing' | 'loading' } | { status: 'fallback'; reason: string };
