@@ -21,8 +21,17 @@ const STORAGE_KEY = 'pb.lang';
 
 export function translate(lang: Lang, key: MessageKey, vars?: Vars): string {
   let s: string = DICTS[lang][key] ?? en[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  if (vars) {
+    // "{n|member|members}" picks a word by the number in `n` (English plurals; Japanese has none).
+    s = s.replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (m, k: string, one: string, other: string) => (k in vars ? plural(Number(vars[k]), one, other) : m));
+    for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  }
   return s;
+}
+
+/** The singular word for exactly one, the plural otherwise. */
+export function plural(n: number, one: string, other: string): string {
+  return n === 1 ? one : other;
 }
 
 /** Translate an API error code, falling back to a generic message with the code. */
