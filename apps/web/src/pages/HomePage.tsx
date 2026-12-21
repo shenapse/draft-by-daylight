@@ -7,6 +7,7 @@ import {
   Dialog,
   Field,
   FileButton,
+  IconDown,
   IconDownload,
   IconExternal,
   IconLink,
@@ -16,10 +17,12 @@ import {
   IconUpload,
   Notice,
   TextInput,
+  cx,
   downloadText,
   fileSlug,
 } from '../components/ui';
 import { SavedBadge } from '../editor/SavedBadge';
+import { SequenceStrip } from '../editor/SequenceStrip';
 import { NEW_ROOM_DRAFT_KEY, clearDraft, detectSimple, loadDraft, safeValidate } from '../editor/model';
 import {
   BUILT_IN_ENTRIES,
@@ -84,6 +87,8 @@ export function HomePage() {
   const [arrival] = useState(() => noticeOf(location.state));
   const [confirm, setConfirm] = useState<{ kind: SavedKind; id: string; name: string; server?: string } | null>(null);
   const [openLink, setOpenLink] = useState(false);
+  const [more, setMore] = useState(false);
+  const hasSaved = templates.length + rulesets.length + pools.length > 0;
   const date = (ms: number) => new Date(ms).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
   useEffect(() => {
@@ -158,31 +163,28 @@ export function HomePage() {
           <span role="status">{arrival}</span>
         </Notice>
       )}
-      <Link
-        to="/tutorial"
-        className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5 text-sm hover:bg-surface sm:px-4"
-      >
-        <span className="flex items-center gap-2">
-          <IconPlay className="hidden size-5 text-muted sm:block" />
-          <span>
-            <span className="block font-semibold">{t('home.practice.title')}</span>
-            <span className="block text-xs text-muted">{t('home.practice.hint')}</span>
-          </span>
-        </span>
-        <span className="font-semibold text-team1">
-          {t('home.practice.action')} <span aria-hidden="true">→</span>
-        </span>
-      </Link>
+      <p className="mb-4 text-base text-muted sm:text-lg">{t('home.pitch')}</p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2.5 text-sm sm:px-4">
+        <p>
+          <span className="block font-semibold">{t('home.practice.title')}</span>
+          <span className="block text-xs text-muted">{t('home.practice.hint')}</span>
+        </p>
+        <Link to="/tutorial" className={buttonClass('secondary', 'md', 'max-sm:w-full')}>
+          <IconPlay />
+          {t('home.practice.action')}
+        </Link>
+      </div>
 
       <section className="pb-6">
         <ul className="grid gap-3 sm:grid-cols-2">
           {BUILT_IN_ENTRIES.map((e) => (
-            <li key={e.id} className="flex flex-col gap-3 rounded-lg border border-border-strong bg-surface p-4">
+            <li key={e.id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border-strong bg-surface p-4">
               <div className="flex-1">
                 <h2 id={`tpl-${e.id}`} className="text-lg font-bold">
                   {e.name}
                 </h2>
                 <p className="mt-1 text-sm text-muted">{t(BUILT_IN_TEXT[e.id]!)}</p>
+                <SequenceStrip ruleset={e.template.ruleset} className="mt-3" />
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" aria-describedby={`tpl-${e.id}`} onClick={() => start(e)}>
@@ -220,25 +222,41 @@ export function HomePage() {
         </div>
       </section>
 
-      <section aria-labelledby="saved-h" className="border-t border-border pt-5">
+      {/* Nothing saved yet: no empty list, and the actions for it stay out of the way. */}
+      <section
+        aria-labelledby={hasSaved ? 'saved-h' : undefined}
+        aria-label={hasSaved ? undefined : t('home.savedTitle')}
+        className="border-t border-border pt-5"
+      >
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          <h2 id="saved-h" className="text-lg font-semibold">
-            {t('home.savedTitle')}
-          </h2>
-          <Link to="/template/new" className={buttonClass('secondary', 'md', 'ml-auto')}>
-            <IconPlus />
-            {t('home.tpl.new')}
-          </Link>
-          <div className="flex flex-wrap justify-end gap-1.5 max-sm:w-full">
-            <Button onClick={() => setOpenLink(true)}>
-              <IconLink />
-              {t('saved.openLink')}
+          {hasSaved ? (
+            <h2 id="saved-h" className="mr-auto text-lg font-semibold">
+              {t('home.savedTitle')}
+            </h2>
+          ) : (
+            <Button variant="ghost" aria-expanded={more} className="-ml-2" onClick={() => setMore((v) => !v)}>
+              {t('home.more')}
+              <IconDown className={cx('size-4 transition-transform', more && 'rotate-180')} />
             </Button>
-            <FileButton onText={onImport}>
-              <IconUpload />
-              {t('home.import')}
-            </FileButton>
-          </div>
+          )}
+          {(hasSaved || more) && (
+            <>
+              <Link to="/template/new" className={buttonClass()}>
+                <IconPlus />
+                {t('home.tpl.new')}
+              </Link>
+              <div className={cx('flex flex-wrap gap-1.5', hasSaved && 'justify-end max-sm:w-full')}>
+                <Button onClick={() => setOpenLink(true)}>
+                  <IconLink />
+                  {t('saved.openLink')}
+                </Button>
+                <FileButton onText={onImport}>
+                  <IconUpload />
+                  {t('home.import')}
+                </FileButton>
+              </div>
+            </>
+          )}
         </div>
         {notice && (
           <Notice tone={notice.tone} className="mb-3">

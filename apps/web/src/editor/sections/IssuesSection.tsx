@@ -1,7 +1,7 @@
 import type { RulesetIssue } from '@pb/core';
 import { Notice, Section, StatusIcon, cx } from '../../components/ui';
 import { useI18n, type MessageKey } from '../../i18n';
-import { sectionAnchor, useEditor } from '../context';
+import { fieldAnchor, sectionAnchor, useEditor } from '../context';
 import { issueAnchor, issueMessage, issueSection, issueWhere, type DescribeCtx } from '../describe';
 
 export function IssuesSection({ issues }: { issues: RulesetIssue[] }) {
@@ -13,7 +13,7 @@ export function IssuesSection({ issues }: { issues: RulesetIssue[] }) {
       severity: r.severity,
       message: t(`editor.roomIssue.${r.field}` as MessageKey),
       where: t('editor.sec.room'),
-      go: () => reveal(sectionAnchor('room'), 'room'),
+      go: () => reveal(fieldAnchor(r.field), 'room'),
     })),
     ...issues.map((i) => ({
       severity: i.severity,

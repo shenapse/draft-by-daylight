@@ -2,12 +2,12 @@ import { useRef } from 'react';
 import { ROOM_LIMITS, sideNamesOf, type RoomConfig, type SideNames } from '@pb/core';
 import { Checkbox, Field, IconLock, NumberInput, Notice, RadioCards, Section, Segmented, TextInput } from '../../components/ui';
 import { useT } from '../../i18n';
-import { sectionAnchor, useEditor } from '../context';
+import { fieldAnchor, sectionAnchor, useEditor } from '../context';
 import { TitleExample } from '../TemplateSaveDialog';
 
 export function RoomSection() {
   const t = useT();
-  const { state, update, mode, roomIssues: issues } = useEditor();
+  const { state, update, mode, roomIssues: issues, touch } = useEditor();
   const c = state.config;
   const set = (patch: Partial<RoomConfig>) => update((s) => ({ ...s, config: { ...s.config, ...patch } }));
   const has = (f: string) => issues.some((i) => i.field === f);
@@ -41,8 +41,12 @@ export function RoomSection() {
               value={c.title}
               maxLength={ROOM_LIMITS.titleMax}
               placeholder={t('editor.room.roomTitlePh')}
-              onChange={(e) => set({ title: e.target.value })}
-              data-anchor="title"
+              onChange={(e) => {
+                touch('title');
+                set({ title: e.target.value });
+              }}
+              onBlur={() => touch('title')}
+              data-anchor={fieldAnchor('title')}
             />
           )}
         </Field>
@@ -95,8 +99,11 @@ export function RoomSection() {
                     onChange={(e) => {
                       const names: [string, string] = [...c.teamNames];
                       names[i] = e.target.value;
+                      touch(i === 0 ? 'team1' : 'team2');
                       set({ teamNames: names });
                     }}
+                    onBlur={() => touch(i === 0 ? 'team1' : 'team2')}
+                    data-anchor={fieldAnchor(i === 0 ? 'team1' : 'team2')}
                   />
                 )}
               </Field>
@@ -127,7 +134,23 @@ export function RoomSection() {
             </p>
           </div>
         )}
+      </div>
+    </Section>
+  );
+}
 
+/** How people join and how the draft starts: the defaults suit a first room. */
+export function RoomOptionsSection() {
+  const t = useT();
+  const { state, update } = useEditor();
+  const c = state.config;
+  const set = (patch: Partial<RoomConfig>) => update((s) => ({ ...s, config: { ...s.config, ...patch } }));
+  const limit = c.maxTeamMembers ?? null;
+  const byPlayer = sideNamesOf(c) === 'player';
+
+  return (
+    <Section id={sectionAnchor('options')} title={t('editor.sec.options')}>
+      <div className="grid gap-3">
         {c.mode === 'staffed' ? (
           <RadioCards
             legend={t('editor.room.startMode')}

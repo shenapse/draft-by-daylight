@@ -404,7 +404,7 @@ function RepeatRow({ block, replace }: { block: PhaseBlock; replace: (f: (b: Pha
     <>
       <Row label={t('editor.repeat.label')} htmlFor={id}>
         <NumberInput id={id} aria-describedby={`${id}-hint`} className="w-20" value={times} min={1} max={max} onValue={(n) => set({ times: n })} />
-        <span className="text-sm text-muted">{t('editor.repeat.unit')}</span>
+        <span className="text-sm text-muted">{t('editor.repeat.unit', { n: times })}</span>
         {times > 1 && (
           <Select aria-label={t('editor.repeat.order')} value={swap ? 'swap' : 'same'} onChange={(e) => set({ swap: e.target.value === 'swap' })} className="w-auto min-w-56">
             <option value="same">{t('editor.repeat.same')}</option>

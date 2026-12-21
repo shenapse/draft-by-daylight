@@ -1,11 +1,13 @@
 // Room settings + ruleset editor (single page). Used by /new (create), by the room lobby (edit) and
 // for room templates (template).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { RulesetSchema, instantiateTemplate, localIsoDate, sideNamesOf, simpleExtraBans, type RoomConfig, type Ruleset, type RulesetIssue, type TeamSlot } from '@pb/core';
 import {
   Button,
   ErrorBoundary,
   FileButton,
+  IconDown,
   IconDownload,
   IconSave,
   IconUpload,
@@ -18,8 +20,8 @@ import {
 import { translateError, useI18n, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api';
 import { shownTeamNames } from '../lib/sideNames';
-import { EditorContext, SECTION_IDS, sectionAnchor, useEditor, type EditorCtx, type SectionId } from './context';
-import { issueSection } from './describe';
+import { ADVANCED_SECTIONS, EditorContext, HUMAN_ANCHOR, SECTION_IDS, fieldAnchor, sectionAnchor, useEditor, type EditorCtx, type SectionId } from './context';
+import { issueAnchor, issueSection } from './describe';
 import {
   blockTitle,
   clearDraft,
@@ -35,7 +37,9 @@ import {
   stateFromTemplate,
   templateFromState,
   trimConfig,
+  totalSteps,
   tryEngine,
+  type ConfigField,
   type EditorState,
   type EngineResult,
 } from './model';
@@ -43,7 +47,7 @@ import { IssuesSection } from './sections/IssuesSection';
 import { PoolSection } from './sections/PoolSection';
 import { PreviewSection } from './sections/PreviewSection';
 import { ReviewSection } from './sections/ReviewSection';
-import { RoomSection } from './sections/RoomSection';
+import { RoomOptionsSection, RoomSection } from './sections/RoomSection';
 import { SequenceSection } from './sections/SequenceSection';
 import { SetsSection } from './sections/SetsSection';
 import { TimerSection } from './sections/TimerSection';
@@ -118,6 +122,14 @@ function initialState(p: RoomEditorProps): EditorState {
   return p.initialConfig ? { ...s, config: p.initialConfig } : s;
 }
 
+/** Nothing but the names was changed yet: the settings a first room does not need can stay folded away. */
+function startsFromDefaults(s: EditorState): boolean {
+  const d = defaultState();
+  const rules = (x: EditorState) => JSON.stringify(RulesetSchema.safeParse(effectiveRuleset(x).ruleset).data ?? null);
+  const options = ({ config: c }: EditorState) => [c.startMode, c.joinMode, c.captainGraceSec, c.maxTeamMembers ?? null].join();
+  return s.seq === d.seq && options(s) === options(d) && rules(s) === rules(d);
+}
+
 function EditorInner(props: RoomEditorProps) {
   const { t, lang } = useI18n();
   const { mode } = props;
@@ -128,7 +140,15 @@ function EditorInner(props: RoomEditorProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const [token, setToken] = useState<string | null>(null);
+  /** "Create" was pressed before the human check finished: the room is created as soon as it has. */
+  const [pending, setPending] = useState(false);
   const done = useRef(false);
+  // A blank required field is no error until the user has been there or asked to continue. A room
+  // that exists has none of these left blank, so there everything shows.
+  const [touched, setTouched] = useState<ReadonlySet<ConfigField>>(() => new Set());
+  const [showAll, setShowAll] = useState(mode === 'edit');
+  const [advanced, setAdvanced] = useState(() => !(mode === 'create' && startsFromDefaults(initial)));
 
   // ---- persistence of unsaved work
   const { draftKey } = props;
@@ -177,14 +197,21 @@ function EditorInner(props: RoomEditorProps) {
     return list;
   }, [validation, ruleset, state.seq, state.simple]);
 
-  const roomIssues = useMemo(() => {
+  const allRoomIssues = useMemo(() => {
     const all = configIssues(state.config);
     return mode === 'template' ? all.filter((i) => i.field !== 'title') : all;
   }, [state.config, mode]);
+  /** The ones to show. */
+  const roomIssues = useMemo(
+    () => (showAll ? allRoomIssues : allRoomIssues.filter((i) => i.severity !== 'error' || touched.has(i.field))),
+    [allRoomIssues, showAll, touched],
+  );
   const ruleErrors = issues.filter((i) => i.severity === 'error').length;
-  const errors = ruleErrors + roomIssues.filter((i) => i.severity === 'error').length;
-  const canSaveTemplate = validation.ok && ruleErrors === 0 && !roomIssues.some((i) => i.severity === 'error' && i.field !== 'title');
-  const warnings = issues.length + roomIssues.length - errors;
+  /** Everything that stops a submit, shown or not. */
+  const errors = ruleErrors + allRoomIssues.filter((i) => i.severity === 'error').length;
+  const shownErrors = ruleErrors + roomIssues.filter((i) => i.severity === 'error').length;
+  const canSaveTemplate = validation.ok && ruleErrors === 0 && !allRoomIssues.some((i) => i.severity === 'error' && i.field !== 'title');
+  const warnings = issues.length + roomIssues.length - shownErrors;
 
   // ---- context
   const update = useCallback((f: (s: EditorState) => EditorState) => setState(f), []);
@@ -195,8 +222,13 @@ function EditorInner(props: RoomEditorProps) {
   );
   const blockName = useCallback((id: string) => blockTitle(ruleset.blocks, id, t), [ruleset.blocks, t]);
 
+  const touch = useCallback((f: ConfigField) => setTouched((prev) => (prev.has(f) ? prev : new Set(prev).add(f))), []);
+
   const reveal = useCallback((anchor: string, fallback: SectionId) => {
-    const el = document.getElementById(anchor) ?? document.getElementById(sectionAnchor(fallback));
+    // Only ever called from an event handler, so the section can be opened before looking for the element.
+    if (ADVANCED_SECTIONS.includes(fallback)) flushSync(() => setAdvanced(true));
+    const el =
+      document.getElementById(anchor) ?? document.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`) ?? document.getElementById(sectionAnchor(fallback));
     if (!el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
@@ -218,6 +250,7 @@ function EditorInner(props: RoomEditorProps) {
       validation,
       preview,
       roomIssues,
+      touch,
       canSaveTemplate,
       teamName,
       blockName,
@@ -225,7 +258,7 @@ function EditorInner(props: RoomEditorProps) {
       issuesAtSet: (setIndex) => issues.filter((i) => i.setIndex === setIndex && i.blockId === undefined),
       reveal,
     }),
-    [mode, state, update, updateRuleset, ruleset, eff.built, validation, preview, roomIssues, canSaveTemplate, teamName, blockName, issues, reveal],
+    [mode, state, update, updateRuleset, ruleset, eff.built, validation, preview, roomIssues, touch, canSaveTemplate, teamName, blockName, issues, reveal],
   );
 
   // ---- per-section counts for the navigation
@@ -239,13 +272,22 @@ function EditorInner(props: RoomEditorProps) {
     return c;
   }, [issues, roomIssues]);
 
+  // A problem in a folded-away section must not stay out of sight.
+  const advancedErrors = ADVANCED_SECTIONS.some((s) => counts[s].e > 0);
+  useEffect(() => {
+    if (advancedErrors) setAdvanced(true);
+  }, [advancedErrors]);
+  const advancedWarnings = ADVANCED_SECTIONS.reduce((n, s) => n + counts[s].w, 0);
+  const showIssues = issues.length + roomIssues.length > 0 || !validation.ok;
+
   // ---- submit
-  const submit = async (token: string) => {
-    if (props.mode === 'template') return setSavingTemplate(true);
+  const needToken = mode === 'create';
+  const send = async (turnstileToken: string) => {
+    if (props.mode === 'template') return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await props.onSubmit(trimConfig(state.config), structuredClone(ruleset), token);
+      await props.onSubmit(trimConfig(state.config), structuredClone(ruleset), turnstileToken);
       done.current = true;
       if (draftKey) clearDraft(draftKey);
     } catch (e) {
@@ -257,27 +299,70 @@ function EditorInner(props: RoomEditorProps) {
     }
   };
 
+  /** Show every problem and go to the first one. */
+  const revealFirstProblem = () => {
+    setShowAll(true);
+    const field = allRoomIssues.find((i) => i.severity === 'error');
+    if (field) return reveal(fieldAnchor(field.field), 'room');
+    const rule = issues.find((i) => i.severity === 'error');
+    if (rule) reveal(issueAnchor(rule), issueSection(rule));
+  };
+
+  const submit = () => {
+    if (submitting || pending) return;
+    if (errors > 0) return revealFirstProblem();
+    if (props.mode === 'template') return setSavingTemplate(true);
+    if (needToken && !token) {
+      // The check usually finishes by itself: wait for it where the user can see it.
+      setPending(true);
+      setSubmitError(null);
+      return reveal(HUMAN_ANCHOR, 'review');
+    }
+    void send(token ?? '');
+  };
+
+  useEffect(() => {
+    if (!pending || !token) return;
+    setPending(false);
+    if (errors === 0) void send(token);
+  }, [pending, token]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <EditorContext.Provider value={ctx}>
       <div className="lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-6">
-        <SectionNav counts={counts} errors={errors} warnings={warnings} />
-        <div className="grid min-w-0 gap-4">
-          {mode === 'template' ? <TemplateToolbar /> : <RulesetToolbar />}
-          <RoomSection />
-          <PoolSection />
-          <SequenceSection />
-          <SetsSection />
-          <TimerSection />
-          <PreviewSection />
-          <IssuesSection issues={issues} />
-          <ReviewSection
-            errors={errors}
-            warnings={warnings}
+        <SectionNav sections={showIssues ? SECTION_IDS : SECTION_IDS.filter((s) => s !== 'issues')} counts={counts} errors={shownErrors} warnings={warnings} />
+        {/* Not a grid itself: the bar at the end sticks to the bottom of this whole column. */}
+        <div className="min-w-0">
+          <div className="grid gap-4">
+            <RoomSection />
+            <AdvancedToggle open={advanced} onToggle={() => setAdvanced((v) => !v)} errors={advancedErrors} warnings={advancedWarnings} />
+            <div id={ADVANCED_ID} className={cx('grid gap-4', !advanced && 'hidden')}>
+              <RoomOptionsSection />
+              <PoolSection />
+              <SequenceSection />
+              <SetsSection />
+              <TimerSection />
+              <PreviewSection />
+            </div>
+            {showIssues && <IssuesSection issues={issues} />}
+            <ReviewSection
+              ready={errors === 0}
+              errors={shownErrors}
+              warnings={warnings}
+              waiting={pending}
+              turnstileReset={turnstileReset}
+              onToken={setToken}
+              onCheckFailed={() => setPending(false)}
+            />
+            {mode === 'template' ? <TemplateToolbar /> : <RulesetToolbar />}
+          </div>
+          <SubmitBar
+            errors={shownErrors}
             submitLabel={props.submitLabel}
-            submitting={submitting}
+            busy={submitting || pending}
             submitError={submitError}
-            turnstileReset={turnstileReset}
             onSubmit={submit}
+            onProblems={revealFirstProblem}
             onCancel={props.onCancel}
           />
           {props.mode === 'template' && (
@@ -305,7 +390,17 @@ function EditorInner(props: RoomEditorProps) {
 
 // ----------------------------------------------------------------------------- navigation
 
-function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { e: number; w: number }>; errors: number; warnings: number }) {
+function SectionNav({
+  sections,
+  counts,
+  errors,
+  warnings,
+}: {
+  sections: readonly SectionId[];
+  counts: Record<SectionId, { e: number; w: number }>;
+  errors: number;
+  warnings: number;
+}) {
   const { t } = useI18n();
   const { reveal, mode } = useEditor();
   const label = (s: SectionId) => t(s === 'review' && mode === 'template' ? 'editor.template.review' : (`editor.sec.${s}` as MessageKey));
@@ -339,7 +434,7 @@ function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { 
 
   const list = (
     <ul className="grid gap-0.5">
-      {SECTION_IDS.map((s) => {
+      {sections.map((s) => {
         const c = counts[s];
         return (
           <li key={s}>
@@ -392,6 +487,104 @@ function SectionNav({ counts, errors, warnings }: { counts: Record<SectionId, { 
         </details>
       </nav>
     </>
+  );
+}
+
+// ----------------------------------------------------------------------------- advanced settings
+
+const ADVANCED_ID = 'ed-advanced';
+
+/** Opens and closes the settings a first room does not need. Says what is in there, and whether something needs a look. */
+function AdvancedToggle({ open, onToggle, errors, warnings }: { open: boolean; onToggle: () => void; errors: boolean; warnings: number }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={ADVANCED_ID}
+      onClick={onToggle}
+      className="flex w-full items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-left hover:border-border-strong hover:bg-surface-2 sm:px-4"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-base font-semibold">
+          {t('editor.advanced')}
+          {(errors || warnings > 0) && <StatusIcon tone={errors ? 'error' : 'warn'} />}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted">
+          {ADVANCED_SECTIONS.filter((s) => s !== 'preview')
+            .map((s) => t(`editor.sec.${s}` as MessageKey))
+            .join(' · ')}
+        </span>
+      </span>
+      <IconDown className={cx('size-5 shrink-0 text-muted transition-transform', open && 'rotate-180')} />
+    </button>
+  );
+}
+
+// ----------------------------------------------------------------------------- submit bar
+
+/** Always in reach at the bottom of the view: what is being made, and the button that makes it. */
+function SubmitBar({
+  errors,
+  submitLabel,
+  busy,
+  submitError,
+  onSubmit,
+  onProblems,
+  onCancel,
+}: {
+  /** Problems on show. */
+  errors: number;
+  submitLabel: string;
+  busy: boolean;
+  submitError: string | null;
+  onSubmit: () => void;
+  onProblems: () => void;
+  onCancel?: () => void;
+}) {
+  const { t } = useI18n();
+  const { mode, state, ruleset, teamName } = useEditor();
+  const title = state.config.title.trim() || (mode === 'template' ? state.template?.name : '') || '';
+  const rules = t('editor.bar.rules', { pool: ruleset.pool.length, sets: ruleset.setCount, steps: totalSteps(ruleset.blocks) });
+  return (
+    <div
+      data-testid="editor-bar"
+      className="sticky bottom-2 z-20 mt-4 rounded-xl border border-border-strong bg-surface-2/95 px-3 py-2 shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop-blur"
+    >
+      {submitError && (
+        <p role="alert" className="mb-2 flex items-start gap-2 text-sm">
+          <StatusIcon tone="error" className="mt-0.5" />
+          {submitError}
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        <div className="mr-auto min-w-0">
+          {errors > 0 ? (
+            <button type="button" onClick={onProblems} className="flex items-center gap-2 text-left text-sm font-medium hover:underline">
+              <StatusIcon tone="error" />
+              {t('editor.bar.problems', { n: errors })}
+            </button>
+          ) : (
+            <>
+              {title && <p className="truncate text-sm font-semibold">{title}</p>}
+              <p className={cx('truncate text-xs text-muted', title && 'max-sm:hidden')}>
+                <span className="text-team1">■</span> {teamName('team1')} <span className="text-faint">vs</span> <span className="text-team2">■</span>{' '}
+                {teamName('team2')}
+                <span className="max-sm:hidden"> · {rules}</span>
+              </p>
+            </>
+          )}
+        </div>
+        {onCancel && (
+          <Button variant="ghost" className="max-sm:hidden" onClick={onCancel}>
+            {t('btn.cancel')}
+          </Button>
+        )}
+        <Button variant="primary" size="lg" disabled={busy} onClick={onSubmit}>
+          {busy ? t('editor.review.submitting') : submitLabel}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -471,7 +664,7 @@ function RulesetToolbar() {
   const editorHint = { seq: state.seq, simple: state.simple };
 
   return (
-    <div className="rounded-lg border border-border bg-surface px-3 py-2">
+    <div data-testid="editor-toolbar" className="rounded-lg border border-border bg-surface px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
           <span>
@@ -535,7 +728,7 @@ function TemplateToolbar() {
   const linked = state.source ? getTemplate(state.source) : undefined;
 
   return (
-    <div className="rounded-lg border border-border bg-surface px-3 py-2">
+    <div data-testid="editor-toolbar" className="rounded-lg border border-border bg-surface px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
           <span>
