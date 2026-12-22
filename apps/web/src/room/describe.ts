@@ -391,8 +391,11 @@ export interface RuleLine {
   text: string;
 }
 
-/** Human-readable ruleset: sequence blocks, sides, timer, pool size. */
-export function rulesetSummary(c: DescribeCtx): RuleLine[] {
+/**
+ * Human-readable ruleset: sequence blocks, sides, timer, pool size. With `hideOpenSides`, a ruleset
+ * that leaves every starting side out of the draft says nothing about sides.
+ */
+export function rulesetSummary(c: DescribeCtx, hideOpenSides = false): RuleLine[] {
   const t = c.t;
   const r = c.ruleset;
   const lines: RuleLine[] = [
@@ -412,7 +415,7 @@ export function rulesetSummary(c: DescribeCtx): RuleLine[] {
       lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${repeat}${timer}` });
     }
   }
-  const sides = r.sides.map((s) => describeSide(c, s));
+  const sides = hideOpenSides && r.sides.every((s) => s.type === 'none') ? [] : r.sides.map((s) => describeSide(c, s));
   if (sides.length && sides.every((s) => s === sides[0])) lines.push({ title: t('room.rules.sidesTitle'), text: t('room.rules.allSets', { rule: sides[0]! }) });
   else sides.forEach((s, i) => lines.push({ title: t('room.rules.sideSet', { set: i + 1 }), text: s }));
   lines.push({

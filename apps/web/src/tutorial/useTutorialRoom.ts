@@ -42,13 +42,15 @@ const TUTORIAL_POOL = [
   'the-mastermind',
 ];
 
-const TUTORIAL_RULESET: Ruleset = buildSimpleRuleset({
+const TUTORIAL_PRESET = buildSimpleRuleset({
   name: 'Practice BO3',
   pool: TUTORIAL_POOL,
   bansPerTeam: 1,
   setCount: 3,
   order: 'alternating',
 });
+/** Starting sides are left out, as in a new ruleset. */
+const TUTORIAL_RULESET: Ruleset = { ...TUTORIAL_PRESET, sides: TUTORIAL_PRESET.sides.map(() => ({ type: 'none' })) };
 
 const TUTORIAL_ROSTER = snapshotRoster(fullRoster, TUTORIAL_RULESET);
 
