@@ -1,6 +1,6 @@
 // Draws a finished draft as a PNG to post on social media: the sets, a 2-lane draft timeline,
-// the killer pool they came from, and optionally the text draft log. Canvas 2D only, so it needs
-// no library. Text comes from describe.ts, so the image says what the result page says, in the
+// the killer pool they came from and the text draft log, each as the viewer chooses. Canvas 2D
+// only, so it needs no library. Text comes from describe.ts, so the image says what the result page says, in the
 // viewer's language. Participant names never appear, except as the sides' own names.
 import { finalDraftEntries, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
 import {
@@ -14,7 +14,10 @@ import {
 } from '../result/model';
 import { describeDraftEntry, fmtDateTime, mapName, teamName, type DescribeCtx } from '../room/describe';
 
-export type ResultImageMode = 'summary' | 'detailed';
+/** What the viewer can show or leave out. The room and side names and each set's killer always show. */
+export const RESULT_IMAGE_ITEMS = ['timeline', 'pool', 'log', 'date', 'map', 'side', 'link'] as const;
+export type ResultImageItem = (typeof RESULT_IMAGE_ITEMS)[number];
+export type ResultImageItems = Readonly<Record<ResultImageItem, boolean>>;
 
 export interface ResultImageInput {
   d: DescribeCtx;
@@ -24,6 +27,21 @@ export interface ResultImageInput {
   history: readonly RoomHistoryEntry[];
   /** The shared result's link, shown in the footer. */
   url: string | null;
+}
+
+/** The items this result has something to show for. */
+export function availableImageItems(input: ResultImageInput): ResultImageItem[] {
+  const entries = finalDraftEntries(input.history);
+  const has: ResultImageItems = {
+    timeline: entries.length > 0,
+    pool: input.d.ruleset.pool.length > 0,
+    log: entries.length > 0,
+    date: true,
+    map: input.sets.some((s) => s.map),
+    side: input.sets.some((s) => s.killerFirst),
+    link: !!input.url,
+  };
+  return RESULT_IMAGE_ITEMS.filter((i) => has[i]);
 }
 
 // ----------------------------------------------------------------------------- look
@@ -68,27 +86,27 @@ const font = (px: number, weight = 400) => `${weight === 600 ? semibold : weight
 // ----------------------------------------------------------------------------- entry point
 
 /** Draw the image and return it as a PNG. */
-export async function renderResultImage(input: ResultImageInput, mode: ResultImageMode): Promise<Blob> {
-  const canvas = await drawResultImage(input, mode);
+export async function renderResultImage(input: ResultImageInput, items: ResultImageItems): Promise<Blob> {
+  const canvas = await drawResultImage(input, items);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
 }
 
-export async function drawResultImage(input: ResultImageInput, mode: ResultImageMode): Promise<HTMLCanvasElement> {
+export async function drawResultImage(input: ResultImageInput, items: ResultImageItems): Promise<HTMLCanvasElement> {
   await document.fonts?.ready;
-  const model = buildModel(input);
+  const model = buildModel(input, items);
   const images = await loadImages(model, input.d.roster);
-  await loadFonts(input.d.lang, (ctx) => paint(ctx, model, images, mode, true, MIN_HEIGHT));
+  await loadFonts(input.d.lang, (ctx) => paint(ctx, model, images, true, MIN_HEIGHT));
   // Lay out once on a scratch context to learn the height, then draw for real.
   // Both paints run without a pause in between, so another render cannot change this under them.
   semibold = input.d.lang === 'ja' ? 500 : 600;
   const probe = document.createElement('canvas').getContext('2d')!;
-  const height = Math.max(MIN_HEIGHT, paint(probe, model, images, mode, false));
+  const height = Math.max(MIN_HEIGHT, paint(probe, model, images, false));
   const canvas = document.createElement('canvas');
   canvas.width = IMAGE_WIDTH * SCALE;
   canvas.height = Math.ceil(height) * SCALE;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(SCALE, SCALE);
-  paint(ctx, model, images, mode, true, height);
+  paint(ctx, model, images, true, height);
   return canvas;
 }
 
@@ -140,6 +158,7 @@ interface LogItem {
   kind: 'ban' | 'pick' | 'toss' | 'other';
 }
 
+/** Only what the image shows: an item left out is empty here. */
 interface Model {
   d: DescribeCtx;
   title: string;
@@ -170,24 +189,34 @@ function logTeam(e: DraftHistoryEntry): TeamSlot | null {
   }
 }
 
-function buildModel(input: ResultImageInput): Model {
+/** The entries without anything about starting sides. */
+function withoutSides(entries: readonly DraftHistoryEntry[]): DraftHistoryEntry[] {
+  return entries.flatMap((e) => {
+    if (e.type === 'side' || (e.type === 'toss' && e.purpose === 'side')) return [];
+    if (e.type === 'override' && e.killerFirst) return e.killer ? [{ ...e, killerFirst: undefined }] : [];
+    return [e];
+  });
+}
+
+function buildModel(input: ResultImageInput, items: ResultImageItems): Model {
   const { d } = input;
-  const entries = finalDraftEntries(input.history);
+  const all = finalDraftEntries(input.history);
+  const entries = items.side ? all : withoutSides(all);
   const timeline = buildResultTimeline(d, entries);
   return {
     d,
     title: input.title,
-    date: fmtDateTime(d.lang, input.completedAt),
-    sets: input.sets,
-    timeline,
-    pool: buildResultPool(d, entries, input.sets, timeline),
-    log: entries.map((e, i) => ({
+    date: items.date ? fmtDateTime(d.lang, input.completedAt) : '',
+    sets: input.sets.map((s) => ({ ...s, map: items.map ? s.map : null, killerFirst: items.side ? s.killerFirst : null })),
+    timeline: items.timeline ? timeline : [],
+    pool: items.pool ? buildResultPool(d, entries, input.sets, timeline) : [],
+    log: (items.log ? entries : []).map((e, i) => ({
       n: i + 1,
       text: describeDraftEntry(d, e),
       team: e.type === 'ban' && e.random ? null : logTeam(e),
       kind: e.type === 'ban' ? 'ban' : e.type === 'pick' || e.type === 'lastKiller' ? 'pick' : e.type === 'toss' ? 'toss' : 'other',
     })),
-    url: input.url,
+    url: items.link ? input.url : null,
   };
 }
 
@@ -323,7 +352,7 @@ function initials(name: string): string {
  * Lays out and (when `draw`) paints the whole image. Returns the height used, so a first pass
  * without drawing sizes the canvas.
  */
-function paint(ctx: CanvasRenderingContext2D, m: Model, img: Images, mode: ResultImageMode, draw: boolean, height = 0): number {
+function paint(ctx: CanvasRenderingContext2D, m: Model, img: Images, draw: boolean, height = 0): number {
   const { d } = m;
   const t = d.t;
   ctx.textBaseline = 'alphabetic';
@@ -376,7 +405,7 @@ function paint(ctx: CanvasRenderingContext2D, m: Model, img: Images, mode: Resul
   y = paintSets(ctx, m, img, y, draw);
   y = paintTimeline(ctx, m, img, y + 22, draw);
   y = paintPool(ctx, m, img, y + 22, draw);
-  if (mode === 'detailed' && m.log.length) y = paintLog(ctx, m, y + 22, draw);
+  if (m.log.length) y = paintLog(ctx, m, y + 22, draw);
 
   // Footer: the result's link, pinned to the bottom when the image is taller than its content.
   const baseline = Math.max(y + 30, height - 24);
@@ -444,6 +473,8 @@ function sectionTitle(ctx: CanvasRenderingContext2D, text: string, y: number, dr
 // ---- sets
 
 const CARD_MAX_W = 188;
+/** With no section below them, the sets fill the image. */
+const CARD_MAX_W_ALONE = 312;
 const CARD_GAP = 14;
 /** Art height / card width: above 1 keeps the killer art portrait-shaped. */
 const SET_ART_RATIO = 1.2;
@@ -470,7 +501,8 @@ function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   const n = m.sets.length;
   if (!n) return top;
   const cols = setColumns(n);
-  const cardW = Math.min(CARD_MAX_W, (CONTENT - CARD_GAP * (cols - 1)) / cols);
+  const alone = !m.timeline.length && !m.pool.length && !m.log.length;
+  const cardW = Math.min(alone ? CARD_MAX_W_ALONE : CARD_MAX_W, (CONTENT - CARD_GAP * (cols - 1)) / cols);
   // Square-to-tall art box so the killer portrait is never squashed into a wide strip.
   const artH = Math.round(cardW * SET_ART_RATIO);
   const textH = setCardTextHeight(m);
