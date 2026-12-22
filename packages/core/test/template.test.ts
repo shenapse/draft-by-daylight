@@ -71,6 +71,13 @@ describe('room templates', () => {
     }
   });
 
+  it('titles built-in rooms', () => {
+    expect(BUILT_IN_TEMPLATES.map(({ template }) => instantiateTemplate(template, DATE).config.title)).toEqual([
+      '1v1 Draft · 2026-12-19',
+      'Team vs Team · 2026-12-19',
+    ]);
+  });
+
   it('gives rooms their own copy', () => {
     const { template } = BUILT_IN_TEMPLATES[0]!;
     const room = instantiateTemplate(template, DATE);

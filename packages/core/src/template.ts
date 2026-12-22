@@ -101,12 +101,13 @@ function builtIn(
   name: string,
   rules: { pool: string[]; bansPerTeam: number },
   config: Pick<RoomTemplate['config'], 'sideNames' | 'joinMode' | 'maxTeamMembers'>,
+  titleText = name,
 ): RoomTemplate {
   return {
     kind: 'roomTemplate',
     schemaVersion: ROOM_TEMPLATE_SCHEMA_VERSION,
     name,
-    title: { text: name, appendDate: true },
+    title: { text: titleText, appendDate: true },
     config: {
       teamNames: ['', ''],
       mode: 'selfService',
@@ -122,7 +123,12 @@ function builtIn(
 export const BUILT_IN_TEMPLATES: readonly { id: string; template: RoomTemplate }[] = [
   {
     id: 'builtin-1v1',
-    template: builtIn('1v1', { pool: DUEL_POOL, bansPerTeam: 3 }, { sideNames: 'player', joinMode: 'open', maxTeamMembers: 1 }),
+    template: builtIn(
+      '1v1',
+      { pool: DUEL_POOL, bansPerTeam: 3 },
+      { sideNames: 'player', joinMode: 'open', maxTeamMembers: 1 },
+      '1v1 Draft',
+    ),
   },
   {
     id: 'builtin-team',

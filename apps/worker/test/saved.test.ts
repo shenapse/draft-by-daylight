@@ -204,7 +204,7 @@ describe('room templates', () => {
       expect(r.status, id).toBe(201);
       expect(Object.keys(r.body.links).sort(), id).toEqual(t.config.joinMode === 'open' ? ['manage', 'open'] : ['manage', 'team1', 'team2']);
       const info = await req(`/api/rooms/${r.body.roomId}/link`, { token: tokenOf(r.body.links.manage) });
-      expect(info.body).toMatchObject({ roomTitle: `${t.name} · 2026-12-19`, teamNames: ['', ''], sideNames: t.config.sideNames });
+      expect(info.body).toMatchObject({ roomTitle: `${t.title.text} · 2026-12-19`, teamNames: ['', ''], sideNames: t.config.sideNames });
     }
   });
 });

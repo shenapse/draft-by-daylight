@@ -214,6 +214,7 @@ export function RulesView({
   roster,
   title,
   hidePoolList = false,
+  hideOpenSides = false,
   extraActions,
 }: {
   d: DescribeCtx;
@@ -221,6 +222,8 @@ export function RulesView({
   roster: RosterIndex;
   title: string;
   hidePoolList?: boolean;
+  /** Leave out the starting-side line when the draft decides no side. */
+  hideOpenSides?: boolean;
   extraActions?: ReactNode;
 }) {
   const t = d.t;
@@ -231,7 +234,7 @@ export function RulesView({
   return (
     <div className="space-y-4">
       <dl className="space-y-2">
-        {rulesetSummary(d).map((l, i) => (
+        {rulesetSummary(d, hideOpenSides).map((l, i) => (
           <div key={i}>
             <dt className="text-xs font-semibold text-muted">{l.title}</dt>
             <dd>{l.text}</dd>

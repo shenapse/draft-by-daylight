@@ -171,7 +171,7 @@ export function ResultView({ doc, practice }: { doc: ResultDoc; practice?: boole
           }
         >
           <div className="text-sm">
-            <RulesView d={d} ruleset={doc.ruleset} roster={roster} title={doc.roomTitle} hidePoolList />
+            <RulesView d={d} ruleset={doc.ruleset} roster={roster} title={doc.roomTitle} hidePoolList hideOpenSides />
           </div>
         </Disclosure>
       </main>

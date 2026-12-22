@@ -112,7 +112,7 @@ describe('names in the shared result', () => {
     const a = await enter(room.roomId, room.tokens.open!, 'Alice');
     const b = await enter(room.roomId, room.tokens.open!, 'Bob');
     const result = await finalizedResult({ room, a, b, all: [a, b, org] });
-    expect(result).toMatchObject({ roomTitle: '1v1 · 2026-12-19', teamNames: ['Alice', 'Bob'], sideNames: 'player' });
+    expect(result).toMatchObject({ roomTitle: '1v1 Draft · 2026-12-19', teamNames: ['Alice', 'Bob'], sideNames: 'player' });
     expect(result.sets).toHaveLength(3);
     expect(JSON.stringify(result)).not.toContain('Olga');
     expect(JSON.stringify({ ...result, teamNames: null })).not.toMatch(/Alice|Bob/);
