@@ -50,6 +50,8 @@ Both play a best of 3: a coin toss for who goes first, alternating bans, 1 pick 
 - **1v1:** 11 killers, with 3 bans each before the picks and 1 each after. Blight, Cannibal, Clown, Demogorgon, Doctor, Hillbilly, Mastermind, Nightmare, Pig, Trapper and Wraith.
 - **Team vs Team:** 25 killers, with 5 bans each before the picks and 6 each after. Artist, Blight, Cannibal, Cenobite, Clown, Dark Lord, Demogorgon, Doctor, Dredge, Ghost Face, Ghoul, Good Guy, Hillbilly, Krasue, Lich, Mastermind, Nightmare, Nurse, Oni, Pig, Slasher, Spirit, Twins, Unknown and Wraith.
 
+Rooms from the 1v1 template are titled "1v1 Draft" and the date.
+
 ## Ruleset editor
 
 Use a single page with section navigation, an editable step list, real-time validation and a preview showing who acts when, how many killers remain and how many sets the sequence produces.
