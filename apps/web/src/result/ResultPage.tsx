@@ -222,20 +222,12 @@ function Disclosure({ title, action, testId, children }: { title: string; action
 
 // ----------------------------------------------------------------------------- sets
 
-function setGridCols(n: number): string {
-  if (n <= 1) return 'grid-cols-1 max-w-sm';
-  if (n === 2) return 'grid-cols-1 sm:grid-cols-2 max-w-2xl';
-  if (n === 3) return 'grid-cols-1 sm:grid-cols-3';
-  if (n === 4) return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
-  return 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5';
-}
-
 function ResultSets({ sets, d, roster }: { sets: readonly DraftSet[]; d: DescribeCtx; roster: RosterIndex }) {
   const { t } = d;
   return (
     <section aria-label={t('room.sets')} className="space-y-2.5">
       <h2 className="text-lg font-semibold">{t('result.sets')}</h2>
-      <ol className={`grid gap-3 ${setGridCols(sets.length)}`}>
+      <ol className="flex flex-wrap justify-center gap-3">
         {sets.map((s) => (
           <ResultSetCard key={s.index} s={s} d={d} roster={roster} />
         ))}
@@ -258,11 +250,13 @@ function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: 
   const initials = (killer?.name ?? s.killer ?? '—').replace(/^The\s+/i, '').slice(0, 2).toUpperCase();
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface-2">
+    // Portrait-shaped at every width, like the set cards of the shared PNG (resultImage.ts):
+    // two across on a phone, up to five on a wide screen.
+    <li className="flex w-[calc(50%-0.375rem)] max-w-47 flex-col overflow-hidden rounded-lg border border-border bg-surface-2 sm:w-47">
       <div aria-hidden className={`h-1.5 w-full shrink-0 ${stripeColor}`} />
-      <div className="flex min-w-0 flex-1 items-stretch sm:flex-col">
-        {/* Artwork: compact left thumbnail on narrow mobile, tall portrait over map on sm+ */}
-        <div className="relative w-24 shrink-0 overflow-hidden bg-surface-3 sm:h-48 sm:w-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Artwork: tall killer portrait over the dimmed map */}
+        <div className="relative aspect-[5/6] w-full shrink-0 overflow-hidden bg-surface-3">
           {mapSrc && !mapFailed && (
             <img
               src={mapSrc}
@@ -280,21 +274,21 @@ function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: 
               loading="lazy"
               decoding="async"
               onError={() => setPortraitFailed(true)}
-              className="relative mx-auto size-full object-cover object-top sm:w-[88%] sm:pt-1"
+              className="relative mx-auto h-full w-[88%] object-cover object-top pt-1"
             />
           ) : (
-            <div aria-hidden className="relative flex size-full items-center justify-center text-lg font-bold text-muted sm:text-2xl">
+            <div aria-hidden className="relative flex size-full items-center justify-center text-2xl font-bold text-muted">
               {s.killer ? initials : '—'}
             </div>
           )}
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-14 bg-gradient-to-t from-surface-2 to-transparent sm:block" />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-surface-2 to-transparent" />
           <span className="absolute top-1.5 left-1.5 rounded bg-bg/85 px-1.5 py-0.5 text-[11px] font-bold text-fg">
             {t('room.setN', { n: s.index + 1 })}
           </span>
         </div>
 
         {/* Details: killer name, picking team, map and starting side */}
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3 text-xs leading-snug">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 text-xs leading-snug">
           <div className="flex flex-wrap items-center gap-1.5">
             {s.pickedBy && (
               <span
