@@ -18,7 +18,7 @@ const REPO = 'shenapse/dbd-assets';
 const OUT = new URL('../packages/core/src/roster.json', import.meta.url);
 const IMG_DIR = new URL('../apps/web/public/roster/', import.meta.url);
 const PORTRAIT_HEIGHT = 480; // masters are 512x976; a 96-160 px wide card at 2x DPR
-const ICON_SIZE = 160; // masters are 512x512; the largest killer image is 64 px, at 2x DPR
+const ICON_SIZE = 352; // masters are 512x512; the largest killer icon is a ~166 px pool tile, at 2x DPR
 const MAP_WIDTH = 480; // masters are 3840x2160
 const QUALITY = 80;
 
