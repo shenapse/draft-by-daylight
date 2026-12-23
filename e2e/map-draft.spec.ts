@@ -1,7 +1,7 @@
 // Map drafts: several maps per killer in the editor, the draft in the room, and staff changing a
 // killer after the draft.
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   applied, chooseMap, claimCaptain, closeAll, confirmFinalize, createRoom, editorToolbar, expectNoHorizontalOverflow, expectNoRawKeys, expectStatus,
   joinAs, L, newPerson, openAdvanced, pool, resultHref, revision, selectAndConfirm, setReady, sync, type Person,
@@ -12,6 +12,11 @@ const roster = JSON.parse(readFileSync(new URL('../packages/core/src/roster.json
 const TEAMS: [string, string] = ['Alpha', 'Bravo'];
 const [A, B, C] = roster.maps as [Roster['maps'][0], Roster['maps'][0], Roster['maps'][0]];
 const kName = (id: string) => roster.killers.find((k) => k.id === id)!.name;
+
+async function addMap(page: Page, killer: string, map: Roster['maps'][number]) {
+  await page.locator(`#map-${killer}`).click();
+  await page.getByRole('dialog').getByRole('button', { name: map.name, exact: true }).click();
+}
 
 const SHOTS = process.env.MAP_SHOTS;
 const shot = async (p: Person, name: string) => {
@@ -48,14 +53,17 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
     // ---- maps: three for the Nurse, two for the Blight, one for the Spirit
     await ed.getByText(L('en', 'editor.maps.title')).click();
     for (const [killer, maps] of [['the-nurse', [A, B, C]], ['the-blight', [A, B]], ['the-spirit', [C]]] as const)
-      for (const m of maps) await ed.locator(`#map-${killer}`).selectOption(m.id);
+      for (const m of maps) await addMap(ed, killer, m);
     const nurse = ed.getByTestId('maps-the-nurse');
     await expect(nurse.getByRole('listitem')).toHaveText([A, B, C].map((m) => new RegExp(m.name)));
     // Each map only once; removing one makes it available again.
-    await expect(nurse.locator(`option[value="${A.id}"]`)).toBeDisabled();
+    await ed.locator('#map-the-nurse').click();
+    const dialog = ed.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: A.name })).toBeDisabled();
+    await dialog.getByRole('button', { name: L('en', 'btn.close') }).click();
     await nurse.getByRole('button', { name: L('en', 'editor.maps.remove', { map: A.name, killer: kName('the-nurse') }) }).click();
     await expect(nurse.getByRole('listitem')).toHaveCount(2);
-    await ed.locator('#map-the-nurse').selectOption(A.id);
+    await addMap(ed, 'the-nurse', A);
 
     // ---- rules: set 1 opponent bans first, 2 bans, picker picks; set 2 the opponent picks
     await section.locator('#map-rule-0').selectOption('veto');
@@ -104,7 +112,12 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
     // Removed and added again, A is now the last of the Nurse's maps.
     const mapA = ban.getByRole('radio', { name: A.ja ?? A.name });
     await expect(ban.getByRole('radio')).toHaveCount(3);
+    await ban.getByRole('searchbox').fill(A.name);
+    await expect(ban.getByRole('radio')).toHaveCount(1);
     await mapA.click();
+    await ban.getByRole('searchbox').fill(B.name);
+    await expect(ban.getByTestId('confirm-map')).toBeDisabled();
+    await ban.getByRole('searchbox').clear();
     const considering = L('en', 'room.captainConsidering', { killer: A.name });
     await expect(mate.page.getByTestId('map-waiting')).toContainText(considering);
     await expect(a.page.getByText(considering)).toHaveCount(0);
@@ -143,9 +156,20 @@ test('editor: map rules follow the Simple settings, and an uncredited last kille
   await page.goto('/new');
   await openAdvanced(page);
   await page.getByText(L('en', 'editor.maps.title')).click();
-  await page.locator('#map-the-nurse').selectOption(A.id);
+  await page.locator('#map-the-nurse').click();
+  const dialog = page.getByRole('dialog');
+  const search = dialog.getByRole('searchbox');
+  const realm = roster.realms.find((r) => r.id === A.realm)!;
+  await search.fill(realm.ja ?? realm.name);
+  await expect(dialog.getByRole('button', { name: A.name })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: B.name })).toHaveCount(0);
+  await dialog.getByRole('combobox').selectOption(A.realm);
+  await search.fill(B.name);
+  await expect(dialog.getByRole('status')).toHaveText(L('en', 'maps.noMatch'));
+  await search.fill(A.ja ?? A.name);
+  await dialog.getByRole('button', { name: A.name }).click();
   await expect(page.locator('#map-rule-0')).toHaveCount(0);
-  await page.locator('#map-the-nurse').selectOption(B.id);
+  await addMap(page, 'the-nurse', B);
   await page.locator('#map-rule-1').selectOption('opponent');
   await page.getByLabel(L('en', 'editor.simple.sets')).fill('4');
   await expect(page.locator('select[id^="map-rule-"]')).toHaveCount(4);

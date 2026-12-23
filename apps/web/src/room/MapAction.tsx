@@ -1,6 +1,7 @@
 // A set's map draft: the maps of its killer, what is banned, and (for who acts) one to choose.
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PendingItem } from '@pb/core';
+import { MapFilter } from '../components/MapFilter';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describePending, killerName, mapName, teamName } from './describe';
@@ -66,60 +67,66 @@ export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingI
           </p>
         </div>
       </div>
-      <div role="radiogroup" aria-label={what} className="grid max-h-[50dvh] grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
-        {candidates.map((id) => {
-          const by = bans.get(id);
-          const on = choice === id;
-          const image = m.roster.map(id)?.image;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={!!by}
-              onClick={() => choose(id)}
-              className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border-2 text-left transition ${
-                on
-                  ? isBan
-                    ? 'border-ban ring-2 ring-ban'
-                    : 'border-pick ring-2 ring-pick'
-                  : by
-                    ? 'border-border opacity-50'
-                    : 'border-border-strong bg-surface-2 hover:bg-surface-3'
-              }`}
+      <MapFilter key={m.pKey} ids={candidates} index={m.roster}>
+        {(visible) => (
+          <>
+            <div role="radiogroup" aria-label={what} className="grid max-h-[50dvh] grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
+              {visible.map((id) => {
+                const by = bans.get(id);
+                const on = choice === id;
+                const image = m.roster.map(id)?.image;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={!!by}
+                    onClick={() => choose(id)}
+                    className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border-2 text-left transition ${
+                      on
+                        ? isBan
+                          ? 'border-ban ring-2 ring-ban'
+                          : 'border-pick ring-2 ring-pick'
+                        : by
+                          ? 'border-border opacity-50'
+                          : 'border-border-strong bg-surface-2 hover:bg-surface-3'
+                    }`}
+                  >
+                    {image ? <img src={image} alt="" className={`h-16 w-full object-cover ${by ? 'grayscale' : ''}`} /> : <span aria-hidden className="h-16 w-full bg-surface-3" />}
+                    <span className="px-2 py-1.5 text-xs leading-tight font-semibold">
+                      <span className={by ? 'line-through' : ''}>{mapName(d, id)}</span>
+                      {by && <span className="block font-normal text-ban">✕ {t('room.map.bannedBy', { team: teamName(d, by) })}</span>}
+                    </span>
+                    {on && (
+                      <span aria-hidden className={`absolute top-1 right-1 rounded px-1 text-sm font-black ${isBan ? 'bg-ban text-white' : 'bg-pick text-black'}`}>
+                        {isBan ? '✕' : '✓'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <Button
+              size="lg"
+              variant={isBan ? 'danger' : 'primary'}
+              // Long map names take a second line on a phone instead of running out of the button.
+              className="!h-auto min-h-11 w-full py-2 leading-snug text-balance !whitespace-normal"
+              data-testid="confirm-map"
+              disabled={!choice || !visible.includes(choice)}
+              busy={busy}
+              onClick={async () => {
+                if (!choice) return;
+                setBusy(true);
+                await m.send({ type: 'act', action: { kind: 'selectMap', map: choice }, onBehalfOf: m.onBehalfOf });
+                setBusy(false);
+              }}
             >
-              {image ? <img src={image} alt="" className={`h-16 w-full object-cover ${by ? 'grayscale' : ''}`} /> : <span aria-hidden className="h-16 w-full bg-surface-3" />}
-              <span className="px-2 py-1.5 text-xs leading-tight font-semibold">
-                <span className={by ? 'line-through' : ''}>{mapName(d, id)}</span>
-                {by && <span className="block font-normal text-ban">✕ {t('room.map.bannedBy', { team: teamName(d, by) })}</span>}
-              </span>
-              {on && (
-                <span aria-hidden className={`absolute top-1 right-1 rounded px-1 text-sm font-black ${isBan ? 'bg-ban text-white' : 'bg-pick text-black'}`}>
-                  {isBan ? '✕' : '✓'}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <Button
-        size="lg"
-        variant={isBan ? 'danger' : 'primary'}
-        // Long map names take a second line on a phone instead of running out of the button.
-        className="!h-auto min-h-11 w-full py-2 leading-snug text-balance !whitespace-normal"
-        data-testid="confirm-map"
-        disabled={!choice}
-        busy={busy}
-        onClick={async () => {
-          if (!choice) return;
-          setBusy(true);
-          await m.send({ type: 'act', action: { kind: 'selectMap', map: choice }, onBehalfOf: m.onBehalfOf });
-          setBusy(false);
-        }}
-      >
-        {choice ? t(isBan ? 'room.map.confirmBan' : 'room.map.confirmPick', { map: mapName(d, choice)!, set: p.setIndex + 1 }) : t('room.map.choose')}
-      </Button>
+              {choice ? t(isBan ? 'room.map.confirmBan' : 'room.map.confirmPick', { map: mapName(d, choice)!, set: p.setIndex + 1 }) : t('room.map.choose')}
+            </Button>
+          </>
+        )}
+      </MapFilter>
     </div>
   );
 }

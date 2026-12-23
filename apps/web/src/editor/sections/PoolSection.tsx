@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { localName, mapsOf, matchesSearch, sortByLocalName, withMaps, type KillerMaps, type KillerPool, type RosterMap } from '@pb/core';
+import { MapFilter } from '../../components/MapFilter';
 import { GuideLink } from '../../components/GuideLink';
 import {
   Button,
@@ -352,7 +353,7 @@ function MapsPerKiller() {
                           })}
                         </ul>
                       )}
-                      <MapSelect id={`map-${k.id}`} taken={maps} onAdd={(m) => setMaps(k.id, (xs) => [...xs, m])} />
+                      <MapSelect id={`map-${k.id}`} killer={localName(k, lang)} taken={maps} onAdd={(m) => setMaps(k.id, (xs) => [...xs, m])} />
                     </div>
                   </li>
                 );
@@ -376,7 +377,7 @@ function MapsPerKiller() {
 }
 
 /** Adds a map to a killer: the maps it does not have yet, grouped by realm (localized, sorted). */
-function MapSelect({ id, taken, onAdd }: { id: string; taken: readonly string[]; onAdd: (mapId: string) => void }) {
+function MapSelect({ id, killer, taken, onAdd }: { id: string; killer: string; taken: readonly string[]; onAdd: (mapId: string) => void }) {
   const { t, lang } = useI18n();
   const groups = useMemo(() => {
     const byRealm = new Map<string, RosterMap[]>();
@@ -384,21 +385,41 @@ function MapSelect({ id, taken, onAdd }: { id: string; taken: readonly string[];
     const realms = sortByLocalName(roster.realms.filter((r) => byRealm.has(r.id)), lang);
     const out = realms.map((r) => ({ id: r.id, name: localName(r, lang), maps: sortByLocalName(byRealm.get(r.id)!, lang) }));
     const orphans = roster.maps.filter((m) => !rosterIndex.realm(m.realm));
-    if (orphans.length) out.push({ id: '', name: t('editor.maps.otherRealm'), maps: sortByLocalName(orphans, lang) });
+    if (orphans.length) out.push({ id: '', name: t('maps.otherRealm'), maps: sortByLocalName(orphans, lang) });
     return out;
   }, [lang, t]);
+  const [open, setOpen] = useState(false);
   return (
-    <Select id={id} value="" onChange={(e) => e.target.value && onAdd(e.target.value)} className="h-8 min-w-0 text-xs">
-      <option value="">{t(taken.length ? 'editor.maps.add' : 'editor.maps.none')}</option>
-      {groups.map((g) => (
-        <optgroup key={g.id} label={g.name}>
-          {g.maps.map((m) => (
-            <option key={m.id} value={m.id} disabled={taken.includes(m.id)}>
-              {localName(m, lang)}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </Select>
+    <>
+      <Button id={id} size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <IconSearch className="size-4" />
+        {t('editor.maps.add')}
+      </Button>
+      <Dialog open={open} title={killer} onClose={() => setOpen(false)}
+        footer={<Button onClick={() => setOpen(false)}>{t('btn.close')}</Button>}>
+        <MapFilter ids={roster.maps.map((m) => m.id)} index={rosterIndex}>
+          {(visible) => (
+            <div className="mt-3 h-[45dvh] overflow-y-auto">
+              {groups.map((g) => {
+                const maps = g.maps.filter((m) => visible.includes(m.id));
+                return maps.length > 0 && (
+                  <div key={g.id}>
+                    <h3 className="sticky top-0 bg-surface-2 px-2 py-1 text-xs font-semibold text-muted">{g.name}</h3>
+                    {maps.map((m) => (
+                      <button key={m.id} type="button" disabled={taken.includes(m.id)}
+                        onClick={() => { onAdd(m.id); setOpen(false); }}
+                        className="flex w-full items-center justify-between px-2 py-2 text-left text-sm enabled:hover:bg-surface-3 disabled:text-faint">
+                        {localName(m, lang)}
+                        {taken.includes(m.id) && <IconCheck className="size-4" />}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </MapFilter>
+      </Dialog>
+    </>
   );
 }

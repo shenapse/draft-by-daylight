@@ -79,11 +79,11 @@ export function normalizeSearch(s: string): string {
     .replace(/[\s\-_'.&"・ー･]/g, '');
 }
 
-/** True if the killer/map matches the query by English name, Japanese name or alias. */
-export function matchesSearch(x: { name: string; ja?: string; aliases: string[] }, query: string): boolean {
+/** True if the killer, map or realm matches the query by English name, Japanese name or alias. */
+export function matchesSearch(x: { name: string; ja?: string; aliases?: string[] }, query: string): boolean {
   const q = normalizeSearch(query);
   if (!q) return true;
-  return [x.name, x.ja ?? '', ...x.aliases].some((s) => s && normalizeSearch(s).includes(q));
+  return [x.name, x.ja ?? '', ...(x.aliases ?? [])].some((s) => s && normalizeSearch(s).includes(q));
 }
 
 /** Sort by localized display name ("The " ignored in English). */
