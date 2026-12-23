@@ -1,7 +1,7 @@
 // Phone viewport (the `mobile` project): a captain can request, select and confirm, and staff
 // controls are reachable through the drawer.
 import { devices, expect, test } from '@playwright/test';
-import { ORGANIZER_CONTENT } from '../apps/web/src/guide/content';
+import { GUIDE_COMMON } from '../apps/web/src/guide/common';
 import {
   availableTiles,
   claimCaptain,
@@ -131,30 +131,34 @@ test('phone: captain selects and confirms; staff controls reachable', async ({ b
   }
 });
 
-test('phone: the organizer guide fits, and its contents unfold and lead on', async ({ browser }) => {
+test('phone: the long guides fit, and their contents unfold and lead on', async ({ browser }) => {
   const people: Person[] = [];
   try {
     const p = await newPerson(browser, 'organizer', { lang: 'ja', context: phone });
     people.push(p);
     const { page } = p;
-    const c = ORGANIZER_CONTENT.ja;
-    await page.goto('/guide/organizer');
-    const toc = page.getByTestId('toc-mobile');
-    const link = toc.getByRole('link', { name: c.parts['run-fix'], exact: true });
-    await expect(link).toBeHidden();
-    await toc.locator('summary').tap();
-    await link.tap();
-    await expect(link).toBeHidden();
-    await expect(page.locator('#run-fix-h')).toBeInViewport();
-    // The bar stays at the top without covering the heading.
-    const bar = (await toc.boundingBox())!;
-    expect(bar.y).toBe(0);
-    expect((await page.locator('#run-fix-h').boundingBox())!.y).toBeGreaterThanOrEqual(bar.height);
-    await expect(toc).toContainText(c.chapters.run.title);
+    const { titles } = GUIDE_COMMON.ja;
+    for (const [guide, part, chapter] of [['room', 'live-fix', 'live'], ['organizer', 'run-live', 'run']] as const) {
+      await page.goto('/guide');
+      await page.getByTestId(`guide-switch-${guide}`).tap();
+      const toc = page.getByTestId('toc-mobile');
+      const link = toc.getByRole('link', { name: titles[part], exact: true });
+      await expect(link).toBeHidden();
+      await toc.locator('summary').tap();
+      await link.tap();
+      await expect(link).toBeHidden();
+      const heading = page.locator(`#${part}-h`);
+      await expect(heading).toBeInViewport();
+      // The bar stays at the top without covering the heading.
+      const bar = (await toc.boundingBox())!;
+      expect(bar.y).toBe(0);
+      expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.height);
+      await expect(toc).toContainText(titles[chapter]);
 
-    await page.evaluate(() => document.querySelectorAll('article details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
-    await expectNoHorizontalOverflow(page, 'organizer guide');
-    await expectNoRawKeys(page);
+      await page.evaluate(() => document.querySelectorAll('article details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+      await expectNoHorizontalOverflow(page, `${guide} guide`);
+      await expectNoRawKeys(page);
+    }
   } finally {
     await closeAll(people);
   }

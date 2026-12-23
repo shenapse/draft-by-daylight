@@ -2,7 +2,7 @@
 // pictures of the real controls, a few words each, and the practice draft as the main thing to do.
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { GuideSwitch } from '../components/GuideLink';
+import { GuideNext, GuideSwitch } from '../components/GuideLink';
 import { buttonClass, IconCheck, IconClose, IconCoin, IconDown, IconLink, IconLock, IconPlay, Portrait, StatusIcon } from '../components/ui';
 import { useT, type MessageKey, type TFn } from '../i18n';
 import { PageShell } from './PageShell';
@@ -217,6 +217,7 @@ export function GuidePage() {
             {t('guide.tryCta')}
           </Link>
         </section>
+        <GuideNext current="player" />
       </article>
     </PageShell>
   );

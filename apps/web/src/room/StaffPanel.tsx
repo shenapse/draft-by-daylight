@@ -64,7 +64,7 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
         </div>
       )}
       <div className={`flex flex-wrap items-center gap-2 ${col ? '' : 'ml-auto'}`}>
-        <GuideLink to="run-live">{t('guide.link.live')}</GuideLink>
+        <GuideLink to="live-staff">{t('guide.link.live')}</GuideLink>
         {view.status === 'complete' && (
           <Button size="sm" onClick={() => setDlg('override')}>
             ✎ {t('room.staff.override')}

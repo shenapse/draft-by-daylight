@@ -44,7 +44,7 @@ import {
   type SavedEntry,
 } from '../editor/storage';
 import { useSavedPools, useSavedRulesets, useSavedTemplates } from '../editor/useSaved';
-import { guidePath } from '../guide/anchors';
+import { GUIDE_PATHS, guidePath } from '../guide/anchors';
 import { useI18n, type MessageKey } from '../i18n';
 import { CreatedView } from './CreatedView';
 import { useCreateFromTemplate } from './CreateFromTemplate';
@@ -171,6 +171,9 @@ export function HomePage() {
           <span className="block text-xs text-muted">{t('home.organizer.hint')}</span>
         </p>
         <div className="flex flex-wrap gap-2 max-sm:w-full">
+          <Link to={GUIDE_PATHS.room} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
+            {t('home.organizer.room')}
+          </Link>
           <Link to={guidePath('example')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
             {t('home.organizer.rules')}
           </Link>

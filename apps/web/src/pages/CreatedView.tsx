@@ -44,7 +44,7 @@ export function CreatedView({ created, onAnother }: { created: Created; onAnothe
           {config.title}
         </h1>
         <p className="mt-1 text-sm text-muted">
-          {t('home.new.createdIntro')} <GuideLink to="run-invite">{t('guide.link.invite')}</GuideLink>
+          {t('home.new.createdIntro')} <GuideLink to="live-invite">{t('guide.link.invite')}</GuideLink>
         </p>
       </div>
       {notice && <Notice tone="warn">{notice}</Notice>}

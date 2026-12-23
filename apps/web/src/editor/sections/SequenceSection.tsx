@@ -14,7 +14,11 @@ export function SequenceSection() {
     <Section
       id={sectionAnchor('sequence')}
       title={t('editor.sec.sequence')}
-      description={<>{t('editor.seq.desc')} <GuideLink to="recipes">{t('guide.link.sequence')}</GuideLink></>}
+      description={
+        <>
+          {t('editor.seq.desc')} <GuideLink to={state.seq}>{t(`guide.link.${state.seq}`)}</GuideLink> <GuideLink to="recipes">{t('guide.link.recipes')}</GuideLink>
+        </>
+      }
       actions={
         <Segmented<SeqMode>
           label={t('editor.seq.mode')}

@@ -60,7 +60,7 @@ export function PoolSection() {
     <Section
       id={sectionAnchor('pool')}
       title={t('editor.sec.pool')}
-      description={<>{t('editor.pool.desc')} <GuideLink to="design-pool">{t('guide.link.pool')}</GuideLink></>}
+      description={<>{t('editor.pool.desc')} <GuideLink to="pool">{t('guide.link.pool')}</GuideLink></>}
       status={
         <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-muted tabular-nums">
           {t('editor.pool.count', { n: pool.length, total: roster.killers.length })}

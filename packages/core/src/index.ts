@@ -5,6 +5,7 @@ export * from './roomConfig';
 export * from './template';
 export * from './planner';
 export * from './examples';
+export * from './eventExamples';
 export * from './protocol';
 export * from './engine';
 export * from './fixtures';

@@ -27,7 +27,7 @@ export function RoomSection() {
   };
 
   return (
-    <Section id={sectionAnchor('room')} title={t('editor.sec.room')} description={t('editor.room.desc')}>
+    <Section id={sectionAnchor('room')} title={t('editor.sec.room')} description={<>{t('editor.room.desc')} <GuideLink to="room">{t('guide.link.room')}</GuideLink></>}>
       <div className="grid gap-3">
         <Field
           label={t(mode === 'template' ? 'editor.template.titleText' : 'editor.room.roomTitle')}
@@ -150,7 +150,7 @@ export function RoomOptionsSection() {
   const byPlayer = sideNamesOf(c) === 'player';
 
   return (
-    <Section id={sectionAnchor('options')} title={t('editor.sec.options')} description={<GuideLink to="run-setup">{t('guide.link.setup')}</GuideLink>}>
+    <Section id={sectionAnchor('options')} title={t('editor.sec.options')} description={<GuideLink to="join">{t('guide.link.join')}</GuideLink>}>
       <div className="grid gap-3">
         {c.mode === 'staffed' ? (
           <RadioCards

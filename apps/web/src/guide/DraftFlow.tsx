@@ -3,11 +3,10 @@ import { localName, type DraftPlanStep, type SimpleDraftPlan } from '@pb/core';
 import { cx, IconCheck, IconClose, IconCoin, Portrait } from '../components/ui';
 import { useI18n } from '../i18n';
 import { rosterIndex } from '../lib/roster';
-import type { OrganizerContent } from './content';
+import type { FlowText } from './roomContent';
 
 /** `killers`: an example of what each step takes, in order. */
-export function DraftFlow({ plan, c, killers }: { plan: SimpleDraftPlan; c: OrganizerContent; killers?: readonly string[] }) {
-  const f = c.flow;
+export function DraftFlow({ plan, text: f, killers }: { plan: SimpleDraftPlan; text: FlowText; killers?: readonly string[] }) {
   return (
     <div>
       <ol className="grid gap-2">
@@ -26,7 +25,7 @@ export function DraftFlow({ plan, c, killers }: { plan: SimpleDraftPlan; c: Orga
             </p>
             <ol className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1.5">
               {s.steps.map((x) => (
-                <StepTile key={x.n} step={x} c={c} killer={killers?.[x.n - 1]} />
+                <StepTile key={x.n} step={x} text={f} killer={killers?.[x.n - 1]} />
               ))}
             </ol>
           </li>
@@ -37,7 +36,7 @@ export function DraftFlow({ plan, c, killers }: { plan: SimpleDraftPlan; c: Orga
   );
 }
 
-function StepTile({ step: s, c, killer }: { step: DraftPlanStep; c: OrganizerContent; killer?: string }) {
+function StepTile({ step: s, text, killer }: { step: DraftPlanStep; text: FlowText; killer?: string }) {
   const { t, lang } = useI18n();
   const k = killer ? rosterIndex.killer(killer) : undefined;
   const ban = s.kind === 'ban';
@@ -62,9 +61,9 @@ function StepTile({ step: s, c, killer }: { step: DraftPlanStep; c: OrganizerCon
       )}
       <span className={cx('inline-flex items-center gap-0.5 text-xs font-semibold', ban ? 'text-mark-ban' : 'text-mark-pick')}>
         {ban ? <IconClose className="size-3.5" /> : <IconCheck className="size-3.5" />}
-        {s.setIndex !== undefined ? c.flow.set(s.setIndex + 1) : t('editor.pv.tagBan')}
+        {s.setIndex !== undefined ? text.set(s.setIndex + 1) : t('editor.pv.tagBan')}
       </span>
-      {ban && <span className="text-[11px] leading-4 text-muted tabular-nums">{c.flow.leftShort(s.remainingAfter)}</span>}
+      {ban && <span className="text-[11px] leading-4 text-muted tabular-nums">{text.leftShort(s.remainingAfter)}</span>}
     </li>
   );
 }

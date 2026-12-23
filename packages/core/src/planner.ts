@@ -37,6 +37,8 @@ export interface DraftStage {
 
 export interface SimpleDraftPlan {
   ruleset: Ruleset;
+  /** The settings behind it, which the rules alone do not always tell (best of 1). */
+  simple: Pick<SimpleOptions, 'bansPerTeam' | 'setCount' | 'order'>;
   issues: RulesetIssue[];
   /** Bans after the picks, until one killer is left. Negative: that many killers are missing. */
   extraBans: number;
@@ -79,6 +81,7 @@ export function planSimpleDraft(o: DraftPlanOptions, roster?: Roster): SimpleDra
 
   return {
     ruleset,
+    simple,
     issues: [...validateRuleset(ruleset, roster), ...(warning ? [warning] : [])],
     extraBans: simpleExtraBans({ bansPerTeam, setCount, poolSize: o.pool.length }),
     actions: stages.reduce((sum, s) => sum + s.first + s.second, 0),

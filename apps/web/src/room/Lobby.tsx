@@ -369,7 +369,7 @@ function ManageCard() {
       </div>
       <p className="text-xs text-muted">
         {m.isStaff && !bothReady && <>{sideText(m.d, 'room.lobby.notReadyHint')} </>}
-        {sideText(m.d, 'room.lobby.editClears')} <GuideLink to="run-start">{t('guide.link.start')}</GuideLink>
+        {sideText(m.d, 'room.lobby.editClears')} <GuideLink to="live-lobby">{t('guide.link.start')}</GuideLink>
       </p>
       <ConfirmDialog
         open={force}

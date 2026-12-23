@@ -1,364 +1,218 @@
-// /guide/organizer — for the people who set the rules and run the event: worked examples first, then
-// the reasons, a lookup for house rules, and the day itself in order. The text is in guide/content.ts.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
-import { BUILT_IN_TEMPLATES, RULE_EXAMPLES, planSimpleDraft, type RuleExampleId } from '@pb/core';
-import { GuideSwitch } from '../components/GuideLink';
-import { Button, buttonClass, cx, IconCheck, IconClose, IconDown, Notice, StatusIcon } from '../components/ui';
+// /guide/organizer — for the people who run an event: finished setups to choose from, advice on rules,
+// preparation, the day itself and trouble. What each setting does is in the room guide (/guide/room).
+// The text is in guide/organizerContent.ts.
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { EVENT_EXAMPLES, RULE_EXAMPLES, eventTemplate, previewRuleset, type EventExample, type RuleExampleId } from '@pb/core';
+import { Button, Checkbox, cx, IconCheck, IconClose, Notice } from '../components/ui';
 import { SequenceStrip } from '../editor/SequenceStrip';
-import type { EditorState } from '../editor/model';
-import { CHAPTERS, guidePath, type ChapterId, type PartId } from '../guide/anchors';
-import { BASE_POOL, builderPlan, loadBuilder, storeBuilder, templateStateFrom, type BuilderState } from '../guide/builderState';
-import { ORGANIZER_CONTENT, type OrganizerContent } from '../guide/content';
-import { DraftFlow } from '../guide/DraftFlow';
+import { sidesDrafted, type EditorState } from '../editor/model';
+import { guidePath, movedTo, ORGANIZER_CHAPTERS } from '../guide/anchors';
+import { basePool, builderPlan, newTemplateState, storeBuilder, templateStateFrom } from '../guide/builderState';
+import { estimate, GUIDE_COMMON } from '../guide/common';
+import { Bullets, Chapter, Fold, GuideLayout, P, Part, See, Table } from '../guide/layout';
+import { ORGANIZER_CONTENT, type EventText, type OrganizerContent } from '../guide/organizerContent';
 import { Rich } from '../guide/Rich';
-import { TeamBuilder, useEstimate } from '../guide/TeamBuilder';
 import { useI18n } from '../i18n';
-import { roster } from '../lib/roster';
-import { PageShell } from './PageShell';
-import { forkPath, openFromGuide } from './templates';
-
-const DUEL = BUILT_IN_TEMPLATES.find((x) => x.id === 'builtin-1v1')!.template.ruleset;
-
-/** Goes to the place in the address, also when it is already the current one. */
-function useAnchorScroll() {
-  const { hash, key } = useLocation();
-  const nav = useNavigationType();
-  useEffect(() => {
-    const el = hash ? document.getElementById(hash.slice(1)) : null;
-    if (!el) {
-      // Going back returns to where the reader was.
-      if (nav !== 'POP') window.scrollTo({ top: 0 });
-      return;
-    }
-    const folded = el.querySelector<HTMLDetailsElement>(':scope > details');
-    if (folded) folded.open = true;
-    const go = () => el.scrollIntoView({ block: 'start' });
-    go();
-    el.querySelector<HTMLElement>('h2, h3')?.focus({ preventScroll: true });
-    // The fonts arrive after the first paint and change the height of everything above: stay at the
-    // place until the reader does something.
-    const settle = new ResizeObserver(go);
-    settle.observe(document.body);
-    const signs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
-    const stop = () => {
-      settle.disconnect();
-      window.clearTimeout(timer);
-      for (const s of signs) window.removeEventListener(s, stop);
-    };
-    const timer = window.setTimeout(stop, 5000);
-    for (const s of signs) window.addEventListener(s, stop, { passive: true });
-    return stop;
-  }, [hash, key, nav]);
-}
-
-function useActiveChapter(): ChapterId {
-  const [active, setActive] = useState<ChapterId>('example');
-  useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setActive(e.target.id as ChapterId);
-      },
-      // The chapter that crosses a line a little below the top.
-      { rootMargin: '-20% 0px -79% 0px' },
-    );
-    for (const c of CHAPTERS) {
-      const el = document.getElementById(c.id);
-      if (el) io.observe(el);
-    }
-    return () => io.disconnect();
-  }, []);
-  return active;
-}
+import { openFromGuide } from './templates';
 
 export function OrganizerGuidePage() {
-  const { t, lang } = useI18n();
+  const { hash } = useLocation();
+  const moved = movedTo(hash);
+  // Links from before the guides were split still lead to what they were about.
+  return moved ? <Navigate to={moved} replace /> : <Guide />;
+}
+
+function Guide() {
+  const { lang } = useI18n();
   const c = ORGANIZER_CONTENT[lang];
   const navigate = useNavigate();
-  const active = useActiveChapter();
-  const [builder, setBuilder] = useState<BuilderState>(loadBuilder);
-  useAnchorScroll();
-
-  useEffect(() => storeBuilder(builder), [builder]);
-
-  useEffect(() => {
-    const prev = document.title;
-    document.title = `${c.pageTitle} — ${t('app.name')}`;
-    return () => {
-      document.title = prev;
-    };
-  }, [c, t]);
-
   const open = (state: EditorState) => openFromGuide(navigate, state);
 
   return (
-    <PageShell wide>
-      <GuideSwitch current="organizer" />
-      <div className="lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8">
-        <Toc c={c} active={active} />
-        <article className="min-w-0 space-y-12">
-          <header>
-            <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">{c.title}</h1>
-            <p className="mt-2 max-w-3xl text-sm text-muted sm:text-base">{c.lead}</p>
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-              {c.goals.map((g) => (
-                <li key={g.to}>
-                  <Link to={guidePath(g.to)} className="block h-full rounded-lg border border-border bg-surface px-4 py-3 hover:border-border-strong hover:bg-surface-2">
-                    <span className="block text-sm font-bold">{g.title}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{g.body}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </header>
-
-          <Chapter id="example" c={c}>
-            <Duel c={c} />
-            <Part id="example-team" c={c}>
-              <P text={c.builder.lead} />
-              <TeamBuilder c={c} state={builder} onChange={setBuilder} onOpen={open} />
-            </Part>
-          </Chapter>
-          <Design c={c} onTry={(p) => setBuilder({ ...p, chosen: [...BASE_POOL] })} />
-          <Recipes c={c} onOpen={open} />
-          <Check c={c} />
-          <Run c={c} />
-
-          <Chapter id="sides" c={c}>
-            <Fold title={c.sides.summary}>
-              <Bullets items={c.sides.points} />
-            </Fold>
-          </Chapter>
-
-          <Chapter id="faq" c={c}>
-            <div className="divide-y divide-border rounded-lg border border-border bg-surface">
-              {c.faq.map((f) => (
-                <Fold key={f.q} title={f.q} bare testId="organizer-faq-item">
-                  <P text={f.a} />
-                  {f.to && (
-                    <Link to={guidePath(f.to)} className="mt-1.5 inline-block text-sm text-muted underline hover:text-fg">
-                      {c.more}
-                      <span className="sr-only"> ({c.parts[f.to as PartId]})</span>
-                    </Link>
-                  )}
-                </Fold>
-              ))}
-            </div>
-          </Chapter>
-        </article>
-      </div>
-    </PageShell>
+    <GuideLayout guide="organizer" head={c.head} chapters={ORGANIZER_CHAPTERS}>
+      <Chapter id="plan" lead={c.leads.plan}>
+        <Part id="plan-tool">
+          <Table head={c.plan.head} rows={c.plan.rows} />
+          <Notice>{c.plan.note}</Notice>
+        </Part>
+        <Part id="plan-order">
+          <Bullets ordered items={c.plan.order} />
+        </Part>
+      </Chapter>
+      <Examples c={c} onOpen={open} />
+      <Design c={c} />
+      <Recipes c={c} onOpen={open} />
+      <Prepare c={c} />
+      <Run c={c} />
+      <Trouble c={c} />
+    </GuideLayout>
   );
 }
 
-// ----------------------------------------------------------------------------- layout
+// ----------------------------------------------------------------------------- finished setups
 
-function Toc({ c, active }: { c: OrganizerContent; active: ChapterId }) {
-  const [open, setOpen] = useState(false);
-  const list = (all: boolean) => (
-    <ol className="space-y-0.5 text-sm">
-      {CHAPTERS.map((ch, i) => {
-        const on = ch.id === active;
-        return (
-          <li key={ch.id}>
-            <Link
-              to={guidePath(ch.id)}
-              onClick={() => setOpen(false)}
-              aria-current={on ? 'true' : undefined}
-              className={cx('flex gap-2 rounded-md px-2 py-1.5', on ? 'bg-surface-3 font-semibold text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
-            >
-              <span className="tabular-nums">{i + 1}</span>
-              {c.chapters[ch.id].title}
-            </Link>
-            {(all || on) && ch.parts.length > 0 && (
-              <ul className="my-0.5 ml-4 border-l border-border pl-2">
-                {ch.parts.map((p) => (
-                  <li key={p}>
-                    <Link to={guidePath(p)} onClick={() => setOpen(false)} className="block rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg">
-                      {c.parts[p]}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
+const exampleOf = (x: EventText): EventExample => EVENT_EXAMPLES.find((e) => e.id === x.id)!;
+
+/** Bans and picks a team has to make. */
+const choicesOf = (e: EventExample): number => previewRuleset(e.ruleset).items.filter((i) => i.kind === 'ban' || i.kind === 'pick').length;
+
+function Examples({ c, onOpen }: { c: OrganizerContent; onOpen: (s: EditorState) => void }) {
+  const { t, lang } = useI18n();
+  const common = GUIDE_COMMON[lang];
+  const x = c.examples;
   return (
-    <>
-      <nav aria-label={c.toc} className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto lg:block" data-testid="toc-desktop">
-        <p className="mb-2 px-2 text-xs font-semibold text-muted">{c.toc}</p>
-        {list(false)}
-      </nav>
-      <nav aria-label={c.toc} className="sticky top-0 z-20 -mx-3 mb-6 border-b border-border bg-bg sm:-mx-4 lg:hidden" data-testid="toc-mobile">
-        <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm sm:px-4 [&::-webkit-details-marker]:hidden">
-            <span className="font-semibold">{c.toc}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-muted">{c.chapters[active].title}</span>
-            <IconDown className="size-4 text-muted transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="max-h-[70dvh] overflow-y-auto border-t border-border px-1 py-2 sm:px-2">{list(true)}</div>
-        </details>
-      </nav>
-    </>
-  );
-}
-
-const SCROLL = 'scroll-mt-16 lg:scroll-mt-4';
-
-function Chapter({ id, c, children }: { id: ChapterId; c: OrganizerContent; children: ReactNode }) {
-  const n = CHAPTERS.findIndex((x) => x.id === id) + 1;
-  return (
-    <section id={id} aria-labelledby={`${id}-h`} className={cx(SCROLL, 'space-y-4')}>
-      <header className="border-b border-border pb-3">
-        <h2 id={`${id}-h`} tabIndex={-1} className="flex items-baseline gap-3 text-xl font-bold !outline-none sm:text-2xl">
-          <span className="text-accent-hover tabular-nums">{n}</span>
-          {c.chapters[id].title}
-        </h2>
-        <p className="mt-1 text-sm text-muted">{c.chapters[id].lead}</p>
-      </header>
-      {/* `details` is found as a direct child of the section when a link leads here. */}
-      {children}
-    </section>
-  );
-}
-
-function Part({ id, c, children, aside }: { id: PartId; c: OrganizerContent; children: ReactNode; aside?: ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-h`} className={cx(SCROLL, 'space-y-3 rounded-lg border border-border bg-surface p-3 sm:p-5')}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`${id}-h`} tabIndex={-1} className="text-base font-bold !outline-none sm:text-lg">
-          {c.parts[id]}
-        </h3>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Fold({ title, children, bare, testId }: { title: ReactNode; children: ReactNode; bare?: boolean; testId?: string }) {
-  return (
-    <details className={cx('group', !bare && 'rounded-lg border border-border bg-surface')} data-testid={testId}>
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm font-semibold hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1">{title}</span>
-        <IconDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="px-4 pt-1 pb-4">{children}</div>
-    </details>
-  );
-}
-
-function P({ text, className }: { text: string; className?: string }) {
-  return (
-    <p className={cx('text-sm leading-relaxed text-muted', className)}>
-      <Rich text={text} />
-    </p>
-  );
-}
-
-function Bullets({ items, ordered }: { items: readonly string[]; ordered?: boolean }) {
-  const List = ordered ? 'ol' : 'ul';
-  return (
-    <List className={cx('space-y-1.5 pl-5 text-sm leading-relaxed text-muted marker:text-faint', ordered ? 'list-decimal' : 'list-disc')}>
-      {items.map((x) => (
-        <li key={x}>
-          <Rich text={x} />
-        </li>
+    <Chapter id="example" lead={c.leads.example}>
+      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="example-chooser">
+        {x.list.map((e) => {
+          const { config, ruleset } = exampleOf(e);
+          return (
+            <li key={e.id}>
+              <Link to={guidePath(e.part)} className="flex h-full flex-col rounded-lg border border-border bg-surface px-4 py-3 hover:border-border-strong hover:bg-surface-2">
+                <span className="text-sm font-bold">{common.titles[e.part]}</span>
+                <span className="mt-0.5 flex-1 text-xs text-muted">{e.fits}</span>
+                <span className="mt-2 flex flex-wrap gap-1 text-xs font-medium text-muted">
+                  {[
+                    t(config.mode === 'staffed' ? 'editor.room.staffed' : 'editor.room.selfService'),
+                    x.labels.sets(ruleset.setCount),
+                    x.labels.killers(ruleset.pool.length),
+                    estimate(common, choicesOf(exampleOf(e))),
+                  ].map((tag) => (
+                    <span key={tag} className="rounded bg-surface-3 px-1.5 py-0.5">
+                      {tag}
+                    </span>
+                  ))}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs text-faint">{x.note}</p>
+      {x.list.map((e) => (
+        <Example key={e.id} text={e} c={c} onOpen={onOpen} />
       ))}
-    </List>
+    </Chapter>
   );
 }
 
-/** A table that becomes a list of cards on phones. The first column names the row. */
-function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
-  return (
-    <table className="w-full text-left text-sm max-sm:block">
-      <thead className="max-sm:sr-only">
-        <tr className="border-b border-border text-xs text-muted">
-          {head.map((h, i) => (
-            <th key={i} scope="col" className="px-2 py-2 font-semibold">
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="max-sm:block">
-        {rows.map((r, i) => (
-          <tr key={i} className="border-b border-border align-top last:border-0 max-sm:block max-sm:py-2">
-            {r.map((cell, k) =>
-              k === 0 ? (
-                <th key={k} scope="row" className="px-2 py-2 font-semibold max-sm:block max-sm:py-1">
-                  {cell}
-                </th>
-              ) : (
-                <td key={k} className="px-2 py-2 text-muted max-sm:block max-sm:py-0.5">
-                  {head[k] && <span className="mr-2 text-xs text-faint sm:hidden">{head[k]}</span>}
-                  {cell}
-                </td>
-              ),
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
+function Example({ text: x, c, onOpen }: { text: EventText; c: OrganizerContent; onOpen: (s: EditorState) => void }) {
+  const { t, lang } = useI18n();
+  const common = GUIDE_COMMON[lang];
+  const l = c.examples.labels;
+  const e = exampleOf(x);
+  const { config, ruleset } = e;
+  const choices = choicesOf(e);
+  const solo = config.sideNames === 'player';
+  // A phase with a time of its own: the bans of the streamed match.
+  const own = ruleset.blocks.flatMap((b) => (b.type === 'phase' && b.timerSec != null ? [b.timerSec] : []))[0];
+  const sec = ruleset.timer.defaultSec;
 
-// ----------------------------------------------------------------------------- chapters
+  // Read off the setup itself, so the list always says what the button opens.
+  const room: [string, string][] = [
+    [t('editor.room.mode'), t(config.mode === 'staffed' ? 'editor.room.staffed' : 'editor.room.selfService')],
+    [t('editor.room.startMode'), t(config.startMode === 'staff' ? 'editor.room.startStaff' : 'editor.room.startAuto')],
+    [t('editor.room.joinMode'), t(config.joinMode === 'open' ? 'editor.room.joinOpen' : 'editor.room.joinPerTeam')],
+    [t('editor.room.sideNames'), t(solo ? 'editor.room.sideNames.player' : 'editor.room.sideNames.captain')],
+    [t('editor.room.teamSize'), config.maxTeamMembers == null ? t('editor.room.teamSizeOff') : t('editor.review.teamSizeValue', { n: config.maxTeamMembers })],
+    [t('editor.room.grace'), t('editor.review.graceValue', { n: config.captainGraceSec })],
+  ];
+  const rules: [string, string][] = [
+    [t('editor.simple.sets'), l.sets(ruleset.setCount)],
+    [t('editor.sec.pool'), l.killers(ruleset.pool.length)],
+    [l.choices, `${common.actions(choices)}${lang === 'ja' ? '・' : ', '}${estimate(common, choices)}`],
+    [t('editor.sec.timer'), sec === null ? l.noLimit : own === undefined ? t('editor.review.timerValue', { n: sec }) : l.phaseTimer(own, sec)],
+    [t('editor.pv.sides'), sidesDrafted(ruleset.sides) ? l.sidesOn : l.sidesOff],
+  ];
 
-function Duel({ c }: { c: OrganizerContent }) {
-  const plan = useMemo(() => planSimpleDraft({ pool: DUEL.pool, bansPerTeam: 3, setCount: DUEL.setCount }, roster), []);
-  const d = c.duel;
   return (
-    <Part id="example-1v1" c={c}>
-      <P text={d.lead} />
-      <DraftFlow plan={plan} c={c} killers={DUEL.pool} />
-      <Bullets items={d.reads} />
-      <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+    <Part id={x.part} see={x.see} aside={<span className="text-xs text-muted">{x.fits}</span>}>
+      <P text={x.assumes} className="!text-fg" />
+      <div className="grid gap-3 md:grid-cols-2">
+        <Facts title={l.room} rows={room} testId={`event-room-${x.id}`} />
+        <Facts title={l.rules} rows={rules} testId={`event-rules-${x.id}`} />
+      </div>
+      <div className="rounded-md border border-border bg-bg/40 p-3">
+        <h4 className="text-sm font-semibold">{l.flow}</h4>
+        <P text={x.flow} className="mt-1" />
+        <SequenceStrip ruleset={ruleset} className="mt-3" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <h4 className="mb-2 text-sm font-semibold">{d.settingsTitle}</h4>
-          <Bullets items={d.settings} />
+          <h4 className="mb-1.5 text-sm font-semibold">{l.why}</h4>
+          <Bullets items={x.why} />
         </div>
         <div>
-          <h4 className="mb-2 text-sm font-semibold">{d.customizeTitle}</h4>
-          <Bullets ordered items={d.customize} />
+          <h4 className="mb-1.5 text-sm font-semibold">{l.watch}</h4>
+          <Bullets items={x.watch} />
         </div>
       </div>
-      <Link to={forkPath('builtin-1v1')} className={buttonClass('primary', 'lg', 'max-sm:w-full')} data-testid="guide-duel-fork">
-        {d.open}
-      </Link>
+      <div>
+        <h4 className="text-sm font-semibold">{l.changes}</h4>
+        <Table head={l.changeHead} rows={x.changes.map((r) => [r.want, r.how, r.effect])} />
+      </div>
+      <div className="rounded-lg border border-border bg-surface-2 p-3 sm:p-4">
+        <Button
+          variant="primary"
+          size="lg"
+          className="max-sm:w-full max-sm:!px-3 max-sm:!whitespace-normal"
+          aria-label={`${l.open}${lang === 'ja' ? '：' : ': '}${common.titles[x.part]}`}
+          onClick={() => onOpen(newTemplateState(eventTemplate(e, x.template), x.template, e.simple))}
+          data-testid={`event-open-${x.id}`}
+        >
+          {l.open}
+        </Button>
+        <p className="mt-2 text-xs text-muted">{l.openHint}</p>
+      </div>
     </Part>
   );
 }
 
-function Design({ c, onTry }: { c: OrganizerContent; onTry: (s: Omit<BuilderState, 'chosen'>) => void }) {
+function Facts({ title, rows, testId }: { title: string; rows: [string, string][]; testId: string }) {
+  return (
+    <div className="rounded-md border border-border bg-bg/40 px-3 py-2.5" data-testid={testId}>
+      <h4 className="mb-1 text-sm font-semibold">{title}</h4>
+      <dl className="divide-y divide-border text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-3 py-1">
+            <dt className="shrink-0 text-xs text-muted">{k}</dt>
+            <dd className="text-right font-medium">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- making the rules
+
+function Design({ c }: { c: OrganizerContent }) {
+  const { lang } = useI18n();
   const navigate = useNavigate();
-  const estimate = useEstimate(c);
+  const common = GUIDE_COMMON[lang];
   const d = c.design;
   const h = d.presetHead;
   return (
-    <Chapter id="design" c={c}>
-      <Part id="design-presets" c={c}>
+    <Chapter id="design" lead={c.leads.design}>
+      <Part id="design-presets">
         <P text={d.presetLead} />
         <Table
           head={[h.use, h.setup, h.actions, h.why, '']}
           rows={d.presets.map((p) => {
-            const s = { setCount: p.sets, size: p.pool, bansPerTeam: p.bans };
-            const { actions } = builderPlan({ ...s, chosen: [...BASE_POOL] });
+            const s = { kind: p.kind, setCount: p.sets, size: p.pool, bansPerTeam: p.bans, chosen: basePool(p.kind) };
+            const { actions } = builderPlan(s);
             return [
               p.use,
               <span className="font-medium text-fg sm:whitespace-nowrap">{d.presetSetup(p.sets, p.pool, p.bans)}</span>,
-              `${c.builder.actionsValue(actions)}${c === ORGANIZER_CONTENT.ja ? '・' : ', '}${estimate(actions)}`,
+              `${common.actions(actions)}${lang === 'ja' ? '・' : ', '}${estimate(common, actions)}`,
               p.why,
               <Button
                 size="sm"
                 aria-label={`${d.tryIt}: ${p.use}`}
                 onClick={() => {
-                  onTry(s);
-                  navigate(guidePath('example-team'));
+                  // The simulator of the room guide opens with what is stored.
+                  storeBuilder(s);
+                  navigate(guidePath('simple-try'));
                 }}
               >
                 {d.tryIt}
@@ -366,10 +220,10 @@ function Design({ c, onTry }: { c: OrganizerContent; onTry: (s: Omit<BuilderStat
             ];
           })}
         />
-        <p className="text-xs text-faint">{c.builder.timeNote}</p>
+        <P text={d.presetNote} />
       </Part>
       {d.topics.map((x) => (
-        <Part key={x.id} id={x.id} c={c}>
+        <Part key={x.id} id={x.id} see={x.see}>
           <div className={cx('grid gap-2', x.options.length === 3 ? 'md:grid-cols-3' : 'sm:grid-cols-2')}>
             {x.options.map((o) => (
               <div key={o.name} className="rounded-md border border-border bg-bg/40 px-3 py-2.5">
@@ -405,59 +259,40 @@ function Recipes({ c, onOpen }: { c: OrganizerContent; onOpen: (s: EditorState) 
   const { t } = useI18n();
   const r = c.recipes;
   return (
-    <Chapter id="recipes" c={c}>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {[r.choose.simple, r.choose.custom].map((x) => (
-          <div key={x} className="rounded-lg border border-border bg-surface px-4 py-3">
-            <P text={x} />
-          </div>
-        ))}
-      </div>
-      <ul className="space-y-2">
-        {RULE_EXAMPLES.map((e) => {
-          const x = r.examples[e.id as RuleExampleId];
-          return (
-            <li key={e.id} data-testid={`recipe-${e.id}`}>
-              <Fold
-                title={
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {x.want}
-                    <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-muted">{t(`editor.seq.${e.seq}`)}</span>
-                  </span>
-                }
-              >
-                <SequenceStrip ruleset={e.ruleset} className="mb-3 rounded-md border border-border bg-bg/40 p-3" />
-                <Bullets ordered items={x.how} />
-                {x.watch && (
-                  <Notice className="mt-3">
-                    <Rich text={x.watch} />
-                  </Notice>
-                )}
-                <Button className="mt-3 max-sm:w-full" onClick={() => onOpen(templateStateFrom(e.ruleset, x.want))}>
-                  {r.open}
-                </Button>
-                <p className="mt-1.5 text-xs text-faint">{r.openHint}</p>
-              </Fold>
-            </li>
-          );
-        })}
-      </ul>
-      <Part id="recipes-parts" c={c}>
-        <P text={r.partsLead} />
-        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {r.partsList.map((p) => (
-            <div key={p.name}>
-              <dt className="text-sm font-semibold">
-                <Rich text={p.name} />
-              </dt>
-              <dd>
-                <P text={p.body} />
-              </dd>
-            </div>
-          ))}
-        </dl>
+    <Chapter id="recipes" lead={c.leads.recipes}>
+      <Part id="recipes-list" see={['custom', 'simple']}>
+        <P text={r.lead} />
+        <ul className="space-y-2">
+          {RULE_EXAMPLES.map((e) => {
+            const x = r.examples[e.id as RuleExampleId];
+            return (
+              <li key={e.id} data-testid={`recipe-${e.id}`}>
+                <Fold
+                  title={
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      {x.want}
+                      <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-muted">{t(`editor.seq.${e.seq}`)}</span>
+                    </span>
+                  }
+                >
+                  <SequenceStrip ruleset={e.ruleset} className="mb-3 rounded-md border border-border bg-bg/40 p-3" />
+                  <Bullets ordered items={x.how} />
+                  {x.watch && (
+                    <Notice className="mt-3">
+                      <Rich text={x.watch} />
+                    </Notice>
+                  )}
+                  <Button className="mt-3 max-sm:w-full" onClick={() => onOpen(templateStateFrom(e.ruleset, x.want))}>
+                    {r.open}
+                  </Button>
+                  <p className="mt-1.5 text-xs text-faint">{r.openHint}</p>
+                </Fold>
+              </li>
+            );
+          })}
+        </ul>
       </Part>
-      <Part id="recipes-limits" c={c}>
+      <Part id="recipes-limits">
         <P text={r.limitsLead} />
         <dl className="divide-y divide-border">
           {r.limits.map((l) => (
@@ -477,88 +312,115 @@ function Recipes({ c, onOpen }: { c: OrganizerContent; onOpen: (s: EditorState) 
   );
 }
 
-function Check({ c }: { c: OrganizerContent }) {
-  const { t } = useI18n();
-  const k = c.check;
+// ----------------------------------------------------------------------------- the event itself
+
+function Prepare({ c }: { c: OrganizerContent }) {
+  const p = c.prepare;
   return (
-    <Chapter id="check" c={c}>
-      <Part id="check-preview" c={c}>
-        <Bullets ordered items={k.previewList} />
-        <Notice>
-          <Rich text={k.rehearsal} />
-        </Notice>
+    <Chapter id="prepare" lead={c.leads.prepare}>
+      <Part id="prepare-rules" see={p.rulesSee}>
+        <Bullets items={p.rules} />
       </Part>
-      <Part id="check-errors" c={c}>
-        <P text={k.errorsLead} />
-        <dl className="divide-y divide-border">
-          {k.errors.map((e) => (
-            <div key={e.what} className="py-2.5">
-              <dt className="flex items-start gap-2 text-sm font-semibold">
-                {e.level !== 'none' && <StatusIcon tone={e.level === 'error' ? 'error' : 'warn'} className="mt-0.5" />}
-                <span>
-                  {e.level !== 'none' && <span className="sr-only">{t(e.level === 'error' ? 'editor.issues.error' : 'editor.issues.warning')}: </span>}
-                  {e.what}
-                </span>
-              </dt>
-              <dd className="pl-6">
-                <P text={e.fix} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Part>
-      <Part id="check-save" c={c}>
-        <Table
-          head={[k.saveHead.unit, k.saveHead.holds, k.saveHead.use]}
-          rows={k.units.map((u) => [<Rich text={u.unit} />, <Rich text={u.holds} />, <Rich text={u.use} />])}
-        />
-        <P text={k.placesLead} />
-        <dl className="space-y-2.5">
-          {k.places.map((p) => (
-            <div key={p.name}>
-              <dt className="text-sm font-semibold">
-                <Rich text={p.name} />
-              </dt>
-              <dd>
-                <P text={p.body} />
-              </dd>
-            </div>
-          ))}
-        </dl>
+      <Part id="prepare-rehearsal" see={p.rehearsalSee}>
+        <Bullets ordered items={p.rehearsal} />
         <Notice tone="warn">
-          <Rich text={k.copyRule} />
+          <Rich text={p.rehearsalNote} />
         </Notice>
+      </Part>
+      <Part id="run-staff" see={p.rolesSee}>
+        <Table head={p.rolesHead} rows={p.roles} />
+        <Bullets items={p.rolesNotes} />
       </Part>
     </Chapter>
   );
 }
 
+const CHECKS_KEY = 'pb.guide.checks';
+
+function loadChecks(): string[] {
+  try {
+    const x: unknown = JSON.parse(localStorage.getItem(CHECKS_KEY) ?? '[]');
+    return Array.isArray(x) ? x.filter((v) => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The checklist. Ticks are kept in this browser: the page is left and opened again during an event. */
 function Run({ c }: { c: OrganizerContent }) {
-  const { t } = useI18n();
   const r = c.run;
+  const [checked, setChecked] = useState<string[]>(loadChecks);
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECKS_KEY, JSON.stringify(checked));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [checked]);
+  const keys = r.steps.flatMap((s) => s.checks.map((_, i) => `${s.id}.${i}`));
+  const done = keys.filter((k) => checked.includes(k)).length;
+
   return (
-    <Chapter id="run" c={c}>
+    <Chapter id="run" lead={c.leads.run}>
+      <div className="flex flex-wrap items-center gap-3">
+        <p role="status" className="text-sm font-medium tabular-nums" data-testid="checklist-progress">
+          {r.progress(done, keys.length)}
+        </p>
+        <Button size="sm" disabled={!done} onClick={() => setChecked([])} data-testid="checklist-clear">
+          {r.clear}
+        </Button>
+      </div>
       <ol className="space-y-3 border-l-2 border-accent/50 pl-3 sm:pl-5">
         {r.steps.map((s) => (
           <li key={s.id} className="relative">
             <span aria-hidden className="absolute top-5 -left-[18px] size-2.5 rounded-full bg-accent sm:-left-[26px]" />
-            <Part id={s.id} c={c} aside={<span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-muted">{s.when}</span>}>
-              <Bullets items={s.points} />
+            <Part id={s.id} see={s.see} aside={<When>{s.when}</When>}>
+              <ul className="space-y-2">
+                {s.checks.map((label, i) => {
+                  const k = `${s.id}.${i}`;
+                  return (
+                    <li key={k}>
+                      <Checkbox label={label} checked={checked.includes(k)} onChange={(on) => setChecked((xs) => (on ? [...xs, k] : xs.filter((x) => x !== k)))} />
+                    </li>
+                  );
+                })}
+              </ul>
               {s.note && (
                 <Notice tone="warn">
                   <Rich text={s.note} />
                 </Notice>
               )}
-              {s.id === 'run-staff' && (
-                <Table
-                  head={[r.powersHead.action, t('editor.room.staffed'), t('editor.room.selfService')]}
-                  rows={r.powers.map((p) => [p.action, p.staffed, p.self])}
-                />
-              )}
             </Part>
           </li>
         ))}
       </ol>
+    </Chapter>
+  );
+}
+
+const When = ({ children }: { children: ReactNode }) => <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-muted">{children}</span>;
+
+function Trouble({ c }: { c: OrganizerContent }) {
+  const x = c.trouble;
+  return (
+    <Chapter id="trouble" lead={c.leads.trouble}>
+      <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+        {x.list.map((f) => (
+          <Fold key={f.q} title={f.q} bare testId="trouble-item">
+            <dl className="mb-3 grid gap-3 md:grid-cols-2">
+              {(['tool', 'event'] as const).map((k) => (
+                <div key={k} className="rounded-md border border-border bg-bg/40 px-3 py-2.5">
+                  <dt className="mb-1 text-xs font-semibold text-fg">{x[k]}</dt>
+                  <dd>
+                    <P text={f[k]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {f.see && <See to={f.see} from="organizer" />}
+          </Fold>
+        ))}
+      </div>
     </Chapter>
   );
 }

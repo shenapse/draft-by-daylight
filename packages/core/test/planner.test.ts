@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import rosterJson from '../src/roster.json';
-import { BUILT_IN_TEMPLATES, RULE_EXAMPLES, RulesetSchema, hasErrors, phaseSteps, planSimpleDraft, previewRuleset, resizePool, validateRuleset, type Roster } from '../src';
+import { buildSimpleRuleset, BUILT_IN_TEMPLATES, EVENT_EXAMPLES, RULE_EXAMPLES, RoomTemplateSchema, RulesetSchema, eventTemplate, hasErrors, phaseSteps, planSimpleDraft, previewRuleset, resizePool, validateRuleset, type EventExampleId, type Roster } from '../src';
 
 const roster = rosterJson as unknown as Roster;
 const all = roster.killers.map((k) => k.id);
@@ -43,6 +43,14 @@ describe('planSimpleDraft', () => {
     expect([extra.first, extra.second]).toEqual([7, 6]);
   });
 
+  it('may give Second the odd extra ban in snake order', () => {
+    const extra = (bans: number) => {
+      const s = plan(2 * bans + 4, bans, 3, 'snake').stages.find((x) => x.kind === 'extraBans')!;
+      return [s.first, s.second];
+    };
+    expect([extra(3), extra(4)]).toEqual([[1, 0], [0, 1]]);
+  });
+
   it('reports a pool that is too small as an error', () => {
     const p = plan(12, 5, 3);
     expect(p.extraBans).toBe(-1);
@@ -75,5 +83,38 @@ describe('rule examples of the organizer guide', () => {
   it('repeats with swapped roles as described: F S, S F, F S', () => {
     const p = RULE_EXAMPLES.find((e) => e.id === 'repeat')!.ruleset.blocks[0]!;
     expect(p.type === 'phase' && phaseSteps(p).map((s) => (s.type === 'ban' && s.actor === 'first' ? 'F' : 'S')).join('')).toBe('FSSFFS');
+  });
+});
+
+describe('event examples of the organizer guide', () => {
+  const by = (id: EventExampleId) => EVENT_EXAMPLES.find((e) => e.id === id)!;
+  const count = (id: EventExampleId) => previewRuleset(by(id).ruleset).items.filter((i) => i.kind === 'ban' || i.kind === 'pick').length;
+
+  it.each(EVENT_EXAMPLES.map((e) => [e.id, e] as const))('%s is a whole template without problems', (_, e) => {
+    const t = eventTemplate(e, 'Cup');
+    expect(RoomTemplateSchema.parse(t)).toEqual(t);
+    expect(validateRuleset(e.ruleset, roster)).toEqual([]);
+    expect(previewRuleset(e.ruleset).setsProduced).toBe(e.ruleset.setCount);
+    // Starting by hand needs staff.
+    if (e.config.startMode === 'staff') expect(e.config.mode).toBe('staffed');
+  });
+
+  it('takes the choices the guide speaks of', () => {
+    expect((['casualDuel', 'quickDuel', 'teamGroups', 'final', 'stream'] as const).map(count)).toEqual([10, 8, 14, 18, 12]);
+  });
+
+  it('carries the Simple settings its rules were made from', () => {
+    for (const { ruleset, simple } of EVENT_EXAMPLES.filter((e) => e.simple))
+      expect(buildSimpleRuleset({ name: '', pool: ruleset.pool, ...simple! }).blocks).toEqual(ruleset.blocks);
+    expect(by('quickDuel').simple).toEqual({ bansPerTeam: 3, setCount: 1, order: 'alternating' });
+  });
+
+  it('names 1v1 sides after their only player', () => {
+    for (const id of ['casualDuel', 'quickDuel'] as const) expect(by(id).config).toMatchObject({ sideNames: 'player', maxTeamMembers: 1 });
+  });
+
+  it('keeps the casual 1v1 the same as the built-in one', () => {
+    const t = BUILT_IN_TEMPLATES.find((x) => x.id === 'builtin-1v1')!.template;
+    expect(by('casualDuel')).toMatchObject({ config: t.config, ruleset: { ...t.ruleset, name: '' } });
   });
 });

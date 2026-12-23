@@ -17,6 +17,7 @@ import {
   downloadText,
   fileSlug,
 } from '../components/ui';
+import { GuideLink } from '../components/GuideLink';
 import { translateError, useI18n, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api';
 import { shownTeamNames } from '../lib/sideNames';
@@ -688,7 +689,9 @@ function RulesetToolbar() {
           {t('editor.import')}
         </FileButton>
       </div>
-      <p className="mt-1 text-xs text-faint">{t('editor.toolbar.hint')}</p>
+      <p className="mt-1 text-xs text-faint">
+        {t('editor.toolbar.hint')} <GuideLink to="save">{t('guide.link.save')}</GuideLink>
+      </p>
       {mode === 'create' && (
         <p id={templateHintId} className="mt-0.5 text-xs text-faint">
           {t(canSaveTemplate ? 'editor.toolbar.templateHint' : 'editor.toolbar.templateBlocked')}

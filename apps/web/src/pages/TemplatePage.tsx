@@ -86,9 +86,14 @@ function TemplateEditor({ draftKey, editId, from, guide }: { draftKey: string; e
           <h1 className="text-xl font-bold">{t('home.tpl.missingTitle')}</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted">{t(guide ? 'home.tpl.guideMissing' : 'home.tpl.missingBody')}</p>
           {guide && (
-            <Link to={guidePath('example')} className="mt-4 mr-4 inline-block text-sm text-muted underline hover:text-fg">
-              {t('guide.switch.organizer')}
-            </Link>
+            <>
+              <Link to={guidePath('simple-try')} className="mt-4 mr-4 inline-block text-sm text-muted underline hover:text-fg">
+                {t('guide.link.create')}
+              </Link>
+              <Link to={guidePath('example')} className="mt-4 mr-4 inline-block text-sm text-muted underline hover:text-fg">
+                {t('home.organizer.rules')}
+              </Link>
+            </>
           )}
           <Link to="/" className="mt-4 inline-block text-sm text-muted underline hover:text-fg">
             {t('nav.home')}
@@ -103,7 +108,7 @@ function TemplateEditor({ draftKey, editId, from, guide }: { draftKey: string; e
         <h1 className="text-xl font-bold">{title}</h1>
         <p className="text-sm text-muted">
           {t(editId ? 'home.tpl.editIntro' : from ? 'home.tpl.forkIntro' : guide ? 'home.tpl.guideIntro' : 'home.tpl.newIntro')}{' '}
-          <GuideLink to="example">{t('guide.link.organizer')}</GuideLink>
+          <GuideLink to="create-custom">{t('guide.link.create')}</GuideLink>
         </p>
       </div>
       {start.s === 'loading' ? (

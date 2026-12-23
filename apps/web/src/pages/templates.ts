@@ -20,13 +20,13 @@ export function uniqueName(name: string, taken: string[]): string {
   }
 }
 
-/** Navigation state: an example of the organizer guide, to go on with in the editor. */
+/** Navigation state: an example of a guide, to go on with in the editor. */
 export interface GuideHandoff {
   fromGuide: EditorState;
 }
 
 /**
- * Opens an example of the organizer guide as a new template. Each one has an address, and so unsaved
+ * Opens an example of a guide as a new template. Each one has an address, and so unsaved
  * work, of its own: it replaces neither a saved template nor another one that is being edited.
  */
 export function openFromGuide(navigate: NavigateFunction, state: EditorState): void {

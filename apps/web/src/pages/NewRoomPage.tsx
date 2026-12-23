@@ -123,7 +123,7 @@ export function NewRoomPage() {
       <div className="mb-4">
         <h1 className="text-xl font-bold">{t('home.newRoom')}</h1>
         <p className="text-sm text-muted">
-          {t('home.new.intro')} <GuideLink to="run-setup">{t('guide.link.organizer')}</GuideLink>
+          {t('home.new.intro')} <GuideLink to="create-direct">{t('guide.link.create')}</GuideLink>
         </p>
       </div>
       {start.status === 'missing' && (

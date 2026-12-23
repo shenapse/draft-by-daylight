@@ -2,21 +2,16 @@
 // result can be taken to the template editor.
 import { useMemo, type ReactNode } from 'react';
 import { hasErrors, localName, sortByLocalName, type RulesetIssue } from '@pb/core';
-import { Button, cx, Field, IconCheck, IconDown, IconPlus, Notice, NumberInput, Portrait, Select } from '../components/ui';
+import { Button, cx, Field, IconCheck, IconDown, IconPlus, Notice, NumberInput, Portrait, Segmented, Select } from '../components/ui';
 import { issueMessage, issueWhere, type DescribeCtx } from '../editor/describe';
 import { blockTitle } from '../editor/model';
 import { useI18n } from '../i18n';
 import { roster, rosterIndex } from '../lib/roster';
 import { BASE_POOL, INITIAL_BUILDER, MAX_BANS, MAX_KILLERS, SET_COUNTS, builderPlan, builderPool, templateStateFrom, type BuilderState } from './builderState';
-import type { OrganizerContent } from './content';
+import { GUIDE_COMMON, estimate } from './common';
 import { DraftFlow } from './DraftFlow';
+import type { RoomContent } from './roomContent';
 import { Rich } from './Rich';
-
-const SECONDS_PER_ACTION = 20;
-
-export function useEstimate(c: OrganizerContent) {
-  return (actions: number) => c.builder.timeValue(Math.floor((actions * SECONDS_PER_ACTION) / 60), (actions * SECONDS_PER_ACTION) % 60);
-}
 
 export function TeamBuilder({
   c,
@@ -24,17 +19,17 @@ export function TeamBuilder({
   onChange,
   onOpen,
 }: {
-  c: OrganizerContent;
+  c: RoomContent;
   state: BuilderState;
   onChange: (s: BuilderState) => void;
   onOpen: (s: ReturnType<typeof templateStateFrom>) => void;
 }) {
   const { t, lang } = useI18n();
   const b = c.builder;
-  const { setCount, bansPerTeam, size } = state;
+  const { kind, setCount, bansPerTeam, size } = state;
   const pool = useMemo(() => builderPool(state), [state]);
   const plan = useMemo(() => builderPlan(state), [state]);
-  const estimate = useEstimate(c);
+  const common = GUIDE_COMMON[lang];
   const set = (patch: Partial<BuilderState>) => onChange({ ...state, ...patch });
 
   const errors = plan.issues.filter((i) => i.severity === 'error');
@@ -74,10 +69,10 @@ export function TeamBuilder({
       <div role="status" className="space-y-2">
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Figure label={b.actions} testId="builder-actions">
-            {b.actionsValue(plan.actions)}
+            {common.actions(plan.actions)}
           </Figure>
           <Figure label={b.time} testId="builder-time">
-            {estimate(plan.actions)}
+            {estimate(common, plan.actions)}
           </Figure>
           <Figure label={b.extra} testId="builder-extra" bad={plan.extraBans < 0}>
             {b.extraValue(plan.extraBans)}
@@ -113,18 +108,31 @@ export function TeamBuilder({
       </div>
       <p className="text-xs text-faint">{b.timeNote}</p>
 
-      <DraftFlow plan={plan} c={c} />
+      <DraftFlow plan={plan} text={c.flow} />
 
       <PoolChooser c={c} pool={pool} onChange={(next) => set({ chosen: next, size: next.length })} />
 
       <div className="rounded-lg border border-border bg-surface-2 p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="text-sm font-medium">{b.settings}</span>
+          <Segmented
+            label={b.settings}
+            value={kind}
+            options={[
+              { value: 'team', label: b.team },
+              { value: 'duel', label: b.duel },
+            ]}
+            onChange={(v) => set({ kind: v })}
+          />
+          <span className="text-xs text-muted">{b.settingsHint}</span>
+        </div>
         <Button
           variant="primary"
           size="lg"
           className="max-sm:w-full max-sm:!px-3 max-sm:!whitespace-normal"
           disabled={broken}
           aria-describedby="builder-save-hint"
-          onClick={() => onOpen(templateStateFrom(plan.ruleset, b.templateName(setCount, size, bansPerTeam)))}
+          onClick={() => onOpen(templateStateFrom(plan.ruleset, b.templateName(kind, setCount, size, bansPerTeam), kind, plan.simple))}
           data-testid="builder-save"
         >
           {b.save}
@@ -158,7 +166,7 @@ function Stepper({
   initial,
   onValue,
 }: {
-  c: OrganizerContent;
+  c: RoomContent;
   label: string;
   unit: string;
   value: number;
@@ -189,7 +197,7 @@ function Stepper({
 }
 
 /** Exactly which killers are in, what differs from the initial 25, and a grid to change them. */
-function PoolChooser({ c, pool, onChange }: { c: OrganizerContent; pool: readonly string[]; onChange: (pool: string[]) => void }) {
+function PoolChooser({ c, pool, onChange }: { c: RoomContent; pool: readonly string[]; onChange: (pool: string[]) => void }) {
   const { lang } = useI18n();
   const b = c.builder;
   const chosen = useMemo(() => new Set(pool), [pool]);
