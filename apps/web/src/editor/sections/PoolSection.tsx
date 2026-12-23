@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { localName, matchesSearch, sortByLocalName, type KillerPool, type RosterMap } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import {
   Button,
   Dialog,
@@ -59,7 +60,7 @@ export function PoolSection() {
     <Section
       id={sectionAnchor('pool')}
       title={t('editor.sec.pool')}
-      description={t('editor.pool.desc')}
+      description={<>{t('editor.pool.desc')} <GuideLink to="design-pool">{t('guide.link.pool')}</GuideLink></>}
       status={
         <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-medium text-muted tabular-nums">
           {t('editor.pool.count', { n: pool.length, total: roster.killers.length })}

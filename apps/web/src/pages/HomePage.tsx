@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { LIMITS, hasErrors, sideNamesOf, type RoomTemplate, type Ruleset, type SavedKind } from '@pb/core';
+import { hasErrors, sideNamesOf, type RoomTemplate, type Ruleset, type SavedKind } from '@pb/core';
 import {
   Button,
   buttonClass,
@@ -44,11 +44,12 @@ import {
   type SavedEntry,
 } from '../editor/storage';
 import { useSavedPools, useSavedRulesets, useSavedTemplates } from '../editor/useSaved';
+import { guidePath } from '../guide/anchors';
 import { useI18n, type MessageKey } from '../i18n';
 import { CreatedView } from './CreatedView';
 import { useCreateFromTemplate } from './CreateFromTemplate';
 import { PageShell } from './PageShell';
-import { editPath, forkPath } from './templates';
+import { editPath, forkPath, uniqueName } from './templates';
 
 /** Navigation state: a message about what was just done. */
 export interface HomeState {
@@ -63,16 +64,6 @@ const noticeOf = (state: unknown): string | null => {
 const BUILT_IN_TEXT: Record<string, MessageKey> = { 'builtin-1v1': 'home.tpl.builtin1v1', 'builtin-team': 'home.tpl.builtinTeam' };
 
 const ROW_LINK = buttonClass('secondary', 'sm');
-
-/** `name`, or `name (2)`, `name (3)`… if taken (shortened if too long). */
-function uniqueName(name: string, taken: string[]): string {
-  if (!taken.includes(name)) return name;
-  for (let n = 2; ; n++) {
-    const suffix = ` (${n})`;
-    const next = name.slice(0, LIMITS.nameMax - suffix.length) + suffix;
-    if (!taken.includes(next)) return next;
-  }
-}
 
 export function HomePage() {
   const { t, lang } = useI18n();
@@ -173,6 +164,20 @@ export function HomePage() {
           <IconPlay />
           {t('home.practice.action')}
         </Link>
+      </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2.5 text-sm sm:px-4">
+        <p>
+          <span className="block font-semibold">{t('home.organizer.title')}</span>
+          <span className="block text-xs text-muted">{t('home.organizer.hint')}</span>
+        </p>
+        <div className="flex flex-wrap gap-2 max-sm:w-full">
+          <Link to={guidePath('example')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
+            {t('home.organizer.rules')}
+          </Link>
+          <Link to={guidePath('run')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
+            {t('home.organizer.run')}
+          </Link>
+        </div>
       </div>
 
       <section className="pb-6">

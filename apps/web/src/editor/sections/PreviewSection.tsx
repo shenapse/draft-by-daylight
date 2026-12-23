@@ -1,5 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import { stepSource, type Block, type PreviewItem, type TeamSlot } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import { Notice, Section, StatusIcon, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
@@ -52,7 +53,7 @@ export function PreviewSection() {
     <Section
       id={sectionAnchor('preview')}
       title={t('editor.sec.preview')}
-      description={t('editor.pv.desc')}
+      description={<>{t('editor.pv.desc')} <GuideLink to="check-preview">{t('guide.link.preview')}</GuideLink></>}
     >
       <dl className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className={cx('rounded-md border bg-bg/40 px-3 py-2', setsOk ? 'border-border' : 'border-ban/60')}>

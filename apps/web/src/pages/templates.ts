@@ -1,11 +1,39 @@
 // Shared by the pages that use room templates.
-import { rememberServerDoc, type SavedTemplate } from '../editor/storage';
+import type { NavigateFunction } from 'react-router';
+import { LIMITS } from '@pb/core';
+import type { EditorState } from '../editor/model';
+import { listTemplates, rememberServerDoc, type SavedTemplate } from '../editor/storage';
 import { ApiError, api } from '../lib/api';
 
 /** Where to change a saved template. */
 export const editPath = (id: string) => `/template/${encodeURIComponent(id)}`;
 /** Where to make an independent copy of a built-in or saved template. */
 export const forkPath = (id: string) => `/template/new?from=${encodeURIComponent(id)}`;
+
+/** `name`, or `name (2)`, `name (3)`… if taken (shortened if too long). */
+export function uniqueName(name: string, taken: string[]): string {
+  if (!taken.includes(name)) return name;
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const next = name.slice(0, LIMITS.nameMax - suffix.length) + suffix;
+    if (!taken.includes(next)) return next;
+  }
+}
+
+/** Navigation state: an example of the organizer guide, to go on with in the editor. */
+export interface GuideHandoff {
+  fromGuide: EditorState;
+}
+
+/**
+ * Opens an example of the organizer guide as a new template. Each one has an address, and so unsaved
+ * work, of its own: it replaces neither a saved template nor another one that is being edited.
+ */
+export function openFromGuide(navigate: NavigateFunction, state: EditorState): void {
+  const name = uniqueName((state.template?.name ?? '').slice(0, LIMITS.nameMax), listTemplates().map((x) => x.name));
+  const handoff: GuideHandoff = { fromGuide: { ...state, template: { appendDate: true, ...state.template, name } } };
+  navigate(`/template/new?guide=${Date.now().toString(36)}`, { state: handoff });
+}
 
 export interface LatestTemplate {
   entry: SavedTemplate;

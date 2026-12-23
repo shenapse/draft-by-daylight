@@ -1,4 +1,5 @@
 import type { RulesetIssue } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import { Notice, Section, StatusIcon, cx } from '../../components/ui';
 import { useI18n, type MessageKey } from '../../i18n';
 import { fieldAnchor, sectionAnchor, useEditor } from '../context';
@@ -29,6 +30,7 @@ export function IssuesSection({ issues }: { issues: RulesetIssue[] }) {
     <Section
       id={sectionAnchor('issues')}
       title={t('editor.sec.issues')}
+      description={<GuideLink to="check-errors">{t('guide.link.issues')}</GuideLink>}
       status={
         <span className="text-xs font-normal text-muted" aria-live="polite">
           {t('editor.issues.count', { errors, warnings })}

@@ -17,6 +17,7 @@ const TemplatePage = lazy(() => import('./pages/TemplatePage').then((m) => ({ de
 const SavedPage = lazy(() => import('./pages/SavedPage').then((m) => ({ default: m.SavedPage })));
 const ResultPage = lazy(() => import('./result/ResultPage').then((m) => ({ default: m.ResultPage })));
 const GuidePage = lazy(() => import('./pages/GuidePage').then((m) => ({ default: m.GuidePage })));
+const OrganizerGuidePage = lazy(() => import('./pages/OrganizerGuidePage').then((m) => ({ default: m.OrganizerGuidePage })));
 const TutorialPage = lazy(() => import('./tutorial/TutorialPage').then((m) => ({ default: m.TutorialPage })));
 
 // DEV ONLY: mock room/result views (tree-shaken from production builds).
@@ -25,13 +26,15 @@ const DevRoomPage = import.meta.env.DEV ? lazy(() => import('./room/dev/DevRoomP
 // Routes
 //   /                     home: create a room from a template, saved templates, rulesets and killer pools
 //   /new                  editor: room settings + ruleset → create
-//   /template/new         editor: a new room template; ?from=<built-in or saved id> starts from a copy of one
+//   /template/new         editor: a new room template; ?from=<built-in or saved id> starts from a copy of one;
+//                         ?guide=<id> from an example of the organizer guide (pages/templates.ts)
 //   /template/:id         editor: change a template of this browser's list
 //   /r/:roomId/join#t=…   any invitation or manage link: enter a display name, then the room
 //   /r/:roomId            live room (needs a stored session for this room)
 //   /result/:resultId     read-only shared result
 //   /saved/:id#t=…        a server-saved template, ruleset or killer pool (management or copy link)
 //   /guide                quick reference guide for invited players
+//   /guide/organizer      guide for organizers: making rules and running an event
 //   /tutorial             interactive practice draft for invited players (browser-only)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -48,6 +51,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/result/:resultId" element={<ResultPage />} />
             <Route path="/saved/:id" element={<SavedPage />} />
             <Route path="/guide" element={<GuidePage />} />
+            <Route path="/guide/organizer" element={<OrganizerGuidePage />} />
             <Route path="/tutorial" element={<TutorialPage />} />
             {DevRoomPage && (
               <Route

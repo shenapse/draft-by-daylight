@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GuideLink } from '../components/GuideLink';
 import { IconSound } from '../components/ui';
 import { otherTeam, ROOM_LIMITS, sideNamesOf, teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
 import { RoomEditor } from '../editor/RoomEditor';
@@ -368,7 +369,7 @@ function ManageCard() {
       </div>
       <p className="text-xs text-muted">
         {m.isStaff && !bothReady && <>{sideText(m.d, 'room.lobby.notReadyHint')} </>}
-        {sideText(m.d, 'room.lobby.editClears')}
+        {sideText(m.d, 'room.lobby.editClears')} <GuideLink to="run-start">{t('guide.link.start')}</GuideLink>
       </p>
       <ConfirmDialog
         open={force}

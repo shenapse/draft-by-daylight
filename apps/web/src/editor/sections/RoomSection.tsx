@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { ROOM_LIMITS, sideNamesOf, type RoomConfig, type SideNames } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import { Checkbox, Field, IconLock, NumberInput, Notice, RadioCards, Section, Segmented, TextInput } from '../../components/ui';
 import { useT } from '../../i18n';
 import { fieldAnchor, sectionAnchor, useEditor } from '../context';
@@ -149,7 +150,7 @@ export function RoomOptionsSection() {
   const byPlayer = sideNamesOf(c) === 'player';
 
   return (
-    <Section id={sectionAnchor('options')} title={t('editor.sec.options')}>
+    <Section id={sectionAnchor('options')} title={t('editor.sec.options')} description={<GuideLink to="run-setup">{t('guide.link.setup')}</GuideLink>}>
       <div className="grid gap-3">
         {c.mode === 'staffed' ? (
           <RadioCards

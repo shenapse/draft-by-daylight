@@ -1,6 +1,7 @@
 // Phone viewport (the `mobile` project): a captain can request, select and confirm, and staff
 // controls are reachable through the drawer.
 import { devices, expect, test } from '@playwright/test';
+import { ORGANIZER_CONTENT } from '../apps/web/src/guide/content';
 import {
   availableTiles,
   claimCaptain,
@@ -11,6 +12,7 @@ import {
   expectNoRawKeys,
   expectStatus,
   joinAs,
+  newPerson,
   L,
   remaining,
   revision,
@@ -124,6 +126,35 @@ test('phone: captain selects and confirms; staff controls reachable', async ({ b
     await drawer.waitFor({ state: 'detached' });
     await step([a, b]);
     for (const p of all) await expect(remaining(p, 12)).toBeVisible();
+  } finally {
+    await closeAll(people);
+  }
+});
+
+test('phone: the organizer guide fits, and its contents unfold and lead on', async ({ browser }) => {
+  const people: Person[] = [];
+  try {
+    const p = await newPerson(browser, 'organizer', { lang: 'ja', context: phone });
+    people.push(p);
+    const { page } = p;
+    const c = ORGANIZER_CONTENT.ja;
+    await page.goto('/guide/organizer');
+    const toc = page.getByTestId('toc-mobile');
+    const link = toc.getByRole('link', { name: c.parts['run-fix'], exact: true });
+    await expect(link).toBeHidden();
+    await toc.locator('summary').tap();
+    await link.tap();
+    await expect(link).toBeHidden();
+    await expect(page.locator('#run-fix-h')).toBeInViewport();
+    // The bar stays at the top without covering the heading.
+    const bar = (await toc.boundingBox())!;
+    expect(bar.y).toBe(0);
+    expect((await page.locator('#run-fix-h').boundingBox())!.y).toBeGreaterThanOrEqual(bar.height);
+    await expect(toc).toContainText(c.chapters.run.title);
+
+    await page.evaluate(() => document.querySelectorAll('article details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+    await expectNoHorizontalOverflow(page, 'organizer guide');
+    await expectNoRawKeys(page);
   } finally {
     await closeAll(people);
   }

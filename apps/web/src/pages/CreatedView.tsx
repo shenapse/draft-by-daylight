@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { sideNamesOf, type CreateRoomResponse, type RoomConfig } from '@pb/core';
+import { GuideLink } from '../components/GuideLink';
 import { Button, buttonClass, CopyField, IconExternal, Notice } from '../components/ui';
 import { useI18n } from '../i18n';
 import { shownTeamNames } from '../lib/sideNames';
@@ -42,7 +43,9 @@ export function CreatedView({ created, onAnother }: { created: Created; onAnothe
         <h1 ref={heading} tabIndex={-1} className="mt-1 text-xl font-bold outline-none">
           {config.title}
         </h1>
-        <p className="mt-1 text-sm text-muted">{t('home.new.createdIntro')}</p>
+        <p className="mt-1 text-sm text-muted">
+          {t('home.new.createdIntro')} <GuideLink to="run-invite">{t('guide.link.invite')}</GuideLink>
+        </p>
       </div>
       {notice && <Notice tone="warn">{notice}</Notice>}
 

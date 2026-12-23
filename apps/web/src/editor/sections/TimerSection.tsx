@@ -1,4 +1,5 @@
 import { LIMITS } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import { NumberInput, Section, Segmented } from '../../components/ui';
 import { useT } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
@@ -8,7 +9,7 @@ export function TimerSection() {
   const { state, updateRuleset } = useEditor();
   const sec = state.ruleset.timer.defaultSec;
   return (
-    <Section id={sectionAnchor('timer')} title={t('editor.sec.timer')} description={t('editor.timer.desc')}>
+    <Section id={sectionAnchor('timer')} title={t('editor.sec.timer')} description={<>{t('editor.timer.desc')} <GuideLink to="design-timer">{t('guide.link.timer')}</GuideLink></>}>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<'off' | 'on'>
           label={t('editor.sec.timer')}

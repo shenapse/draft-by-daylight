@@ -1,4 +1,5 @@
 import { LIMITS, simpleExtraBans } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import { Button, Field, Notice, NumberInput, Section, Segmented } from '../../components/ui';
 import { useT } from '../../i18n';
 import { sectionAnchor, useEditor } from '../context';
@@ -13,7 +14,7 @@ export function SequenceSection() {
     <Section
       id={sectionAnchor('sequence')}
       title={t('editor.sec.sequence')}
-      description={t('editor.seq.desc')}
+      description={<>{t('editor.seq.desc')} <GuideLink to="recipes">{t('guide.link.sequence')}</GuideLink></>}
       actions={
         <Segmented<SeqMode>
           label={t('editor.seq.mode')}

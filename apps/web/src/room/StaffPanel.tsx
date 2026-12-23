@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { inviteLabel, killerName, sideText } from './describe';
 import { MemberList, SideMembers } from './Members';
+import { GuideLink } from '../components/GuideLink';
 import { Button, ConfirmDialog, CopyButton, Dialog, Drawer, TeamName } from './ui';
 
 /** Staff tools during the draft. Desktop: a collapsible row. Mobile: a button that opens a drawer. */
@@ -62,7 +63,8 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
           <ActForOption value="team2" />
         </div>
       )}
-      <div className={`flex flex-wrap gap-2 ${col ? '' : 'ml-auto'}`}>
+      <div className={`flex flex-wrap items-center gap-2 ${col ? '' : 'ml-auto'}`}>
+        <GuideLink to="run-live">{t('guide.link.live')}</GuideLink>
         {view.status === 'complete' && (
           <Button size="sm" onClick={() => setDlg('override')}>
             ✎ {t('room.staff.override')}
