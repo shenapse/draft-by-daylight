@@ -175,6 +175,8 @@ export interface RoomView {
   draft: DraftView | null;
   /** The acting team's tentative selection (killer slug), only for members of that team. */
   tentative: string | null;
+  /** The acting team's tentative map, only for members of that team. */
+  tentativeMap: string | null;
   undoRequest: { team: TeamSlot; at: number } | null;
   /** A captain's request to abandon the draft (self-service rooms), waiting for the other captain. */
   abandonRequest: { team: TeamSlot; at: number } | null;
@@ -201,6 +203,7 @@ export const DraftActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('select'), killer: z.string().max(80) }),
   z.object({ kind: z.literal('chooseFirst'), team: TeamSlotSchema }),
   z.object({ kind: z.literal('chooseSide'), team: TeamSlotSchema }),
+  z.object({ kind: z.literal('selectMap'), map: z.string().max(80) }),
   z.object({
     kind: z.literal('override'),
     setIndex: z.number().int().min(0).max(50),
@@ -224,6 +227,8 @@ export const CommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removeParticipant'), participantId: z.string().max(40) }),
   // draft
   z.object({ type: z.literal('tentative'), killer: z.string().max(80).nullable() }),
+  /** The same for the pending map ban or pick. */
+  z.object({ type: z.literal('tentativeMap'), map: z.string().max(80).nullable() }),
   z.object({ type: z.literal('act'), action: DraftActionSchema, onBehalfOf: TeamSlotSchema.optional() }),
   z.object({
     type: z.literal('submitRight'),

@@ -41,7 +41,7 @@ import { clock, err, jsonBody, rateLimited, type C } from './http';
 import { allow, clientIp, rateLimiters } from './rateLimit';
 import { verifyTurnstile } from './turnstile';
 
-export const SAVED_MAX_BODY = 64 * 1024;
+export const SAVED_MAX_BODY = 128 * 1024;
 /** Opening a saved item more often than this does not rewrite its last-use time. */
 const TOUCH_INTERVAL_MS = 3600_000;
 

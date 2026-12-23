@@ -181,6 +181,8 @@ function logTeam(e: DraftHistoryEntry): TeamSlot | null {
     case 'ban':
     case 'pick':
     case 'lastKiller':
+    case 'mapBan':
+    case 'mapPick':
       return e.team;
     case 'override':
       return e.killerFirst ?? null;
@@ -198,10 +200,15 @@ function withoutSides(entries: readonly DraftHistoryEntry[]): DraftHistoryEntry[
   });
 }
 
+/** The entries without anything about maps. */
+const withoutMaps = (entries: readonly DraftHistoryEntry[]): DraftHistoryEntry[] =>
+  entries.filter((e) => e.type !== 'mapBan' && e.type !== 'mapPick' && e.type !== 'mapAuto');
+
 function buildModel(input: ResultImageInput, items: ResultImageItems): Model {
   const { d } = input;
   const all = finalDraftEntries(input.history);
-  const entries = items.side ? all : withoutSides(all);
+  const sided = items.side ? all : withoutSides(all);
+  const entries = items.map ? sided : withoutMaps(sided);
   const timeline = buildResultTimeline(d, entries);
   return {
     d,
@@ -214,7 +221,7 @@ function buildModel(input: ResultImageInput, items: ResultImageItems): Model {
       n: i + 1,
       text: describeDraftEntry(d, e),
       team: e.type === 'ban' && e.random ? null : logTeam(e),
-      kind: e.type === 'ban' ? 'ban' : e.type === 'pick' || e.type === 'lastKiller' ? 'pick' : e.type === 'toss' ? 'toss' : 'other',
+      kind: e.type === 'ban' || e.type === 'mapBan' ? 'ban' : e.type === 'pick' || e.type === 'lastKiller' || e.type === 'mapPick' ? 'pick' : e.type === 'toss' ? 'toss' : 'other',
     })),
     url: items.link ? input.url : null,
   };
@@ -227,7 +234,6 @@ interface Images {
   portrait: Map<string, HTMLImageElement>;
   /** Square killer icons for the timeline and the pool. */
   icon: Map<string, HTMLImageElement>;
-  map: Map<string, HTMLImageElement>;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -242,7 +248,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 
 /** Load every image the drawing needs. A missing image falls back to a placeholder. */
 async function loadImages(m: Model, roster: RosterIndex): Promise<Images> {
-  const out: Images = { portrait: new Map(), icon: new Map(), map: new Map() };
+  const out: Images = { portrait: new Map(), icon: new Map() };
   const jobs: Promise<void>[] = [];
   const add = (target: Map<string, HTMLImageElement>, key: string, src: string | null | undefined) => {
     if (!src || target.has(key)) return;
@@ -253,7 +259,6 @@ async function loadImages(m: Model, roster: RosterIndex): Promise<Images> {
       const k = roster.killer(s.killer);
       add(out.portrait, s.killer, k?.portrait || k?.icon);
     }
-    if (s.map) add(out.map, s.map, roster.map(s.map)?.image);
   }
   for (const item of m.timeline) {
     if (item.killer) {
@@ -485,16 +490,28 @@ function setColumns(n: number): number {
   return Math.ceil(n / rows);
 }
 
-function setCardTextHeight(m: Model): number {
-  let maxLines = 0;
-  for (const s of m.sets) {
-    let lines = 0;
-    if (mapName(m.d, s.map)) lines++;
-    if (s.killerFirst) lines++;
-    if (s.overridden) lines++;
-    if (lines > maxLines) maxLines = lines;
-  }
-  return maxLines === 0 ? 0 : 12 + maxLines * 20;
+/** Space left and right of a card's text. */
+const CARD_TEXT_PAD = 12;
+/** Height of one text row, and of each further line of a map name. */
+const CARD_ROW_H = 20;
+const CARD_WRAP_H = 17;
+
+/** The set's map name in full, in as many lines as the card needs. Leaves the font set for drawing them. */
+function setMapLines(ctx: CanvasRenderingContext2D, d: DescribeCtx, s: DraftSet, cardW: number): string[] {
+  const map = mapName(d, s.map);
+  ctx.font = font(13, 600);
+  return map ? wrap(ctx, map, cardW - CARD_TEXT_PAD * 2) : [];
+}
+
+/** Text height of every card: that of the set with the most to say, so the cards line up. */
+function setCardTextHeight(ctx: CanvasRenderingContext2D, m: Model, cardW: number): number {
+  const heights = m.sets.map((s) => {
+    const mapLines = setMapLines(ctx, m.d, s, cardW).length;
+    const rows = (mapLines ? 1 : 0) + (s.killerFirst ? 1 : 0) + (s.overridden ? 1 : 0);
+    return rows * CARD_ROW_H + Math.max(0, mapLines - 1) * CARD_WRAP_H;
+  });
+  const max = Math.max(0, ...heights);
+  return max === 0 ? 0 : 12 + max;
 }
 
 function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
@@ -505,7 +522,7 @@ function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   const cardW = Math.min(alone ? CARD_MAX_W_ALONE : CARD_MAX_W, (CONTENT - CARD_GAP * (cols - 1)) / cols);
   // Square-to-tall art box so the killer portrait is never squashed into a wide strip.
   const artH = Math.round(cardW * SET_ART_RATIO);
-  const textH = setCardTextHeight(m);
+  const textH = setCardTextHeight(ctx, m, cardW);
   const cardH = artH + textH;
   const rows = Math.ceil(n / cols);
   if (draw) {
@@ -530,16 +547,9 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
   ctx.fill();
   ctx.clip();
 
-  // Art: the map dimmed behind the killer, fading into the card.
-  const mapImg = s.map ? img.map.get(s.map) : undefined;
-  if (mapImg) {
-    ctx.globalAlpha = 0.45;
-    cover(ctx, mapImg, x, y, w, artH);
-    ctx.globalAlpha = 1;
-  } else {
-    ctx.fillStyle = C.surface3;
-    ctx.fillRect(x, y, w, artH);
-  }
+  // Art: the killer on a plain ground, fading into the card.
+  ctx.fillStyle = C.surface3;
+  ctx.fillRect(x, y, w, artH);
   const portrait = s.killer ? img.portrait.get(s.killer) : undefined;
   if (portrait) {
     // Portraits are tall, full-body cutouts: keep the head and shoulders.
@@ -575,15 +585,14 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
 
   // Map and starting side (killer name omitted for a compact card).
   if (textH > 0) {
-    const tx = x + 12;
-    const tw = w - 24;
+    const tx = x + CARD_TEXT_PAD;
+    const tw = w - CARD_TEXT_PAD * 2;
     let ty = y + artH + 17;
-    const map = mapName(d, s.map);
-    if (map) {
-      ctx.font = font(13, 600);
+    const mapLines = setMapLines(ctx, d, s, w);
+    if (mapLines.length) {
       ctx.fillStyle = C.fgSoft;
-      ctx.fillText(fit(ctx, map, tw), tx, ty);
-      ty += 20;
+      mapLines.forEach((line, i) => ctx.fillText(line, tx, ty + i * CARD_WRAP_H));
+      ty += CARD_ROW_H + (mapLines.length - 1) * CARD_WRAP_H;
     }
     if (s.killerFirst) {
       ctx.font = font(11.5, 500);
@@ -594,7 +603,7 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
       ctx.font = font(12.5, 700);
       ctx.fillStyle = teamColor(s.killerFirst);
       ctx.fillText(fit(ctx, teamName(d, s.killerFirst), tw - lw), tx + lw, ty);
-      ty += 20;
+      ty += CARD_ROW_H;
     }
     if (s.overridden) {
       ctx.font = font(11, 600);

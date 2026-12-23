@@ -1,11 +1,12 @@
 // The draft state machine. `replay` folds a log over it; applyAction/applySubmission reuse it.
-import { otherTeam, stepAt, stepCount, type PhaseBlock, type RightsBlock, type Ruleset, type TeamSlot } from '../ruleset';
+import { mapRuleOf, mapsOf, mapStepAt, mapTiming, otherTeam, stepAt, stepCount, type PhaseBlock, type RightsBlock, type Ruleset, type TeamSlot } from '../ruleset';
 import {
   roleTeam,
   type ActionError,
   type DraftActionRecord,
   type DraftHistoryEntry,
   type DraftLog,
+  type DraftSet,
   type DraftState,
   type RandomPlan,
   type RightsResult,
@@ -116,8 +117,16 @@ export class DraftMachine {
     return this.r.pool.filter((k) => !this.used.has(k));
   }
 
-  private mapOf(killer: string): string | null {
-    return own(this.r.killerMaps, killer) ?? null;
+  /** What the killer's maps mean for its set: settled (or no) map, or a new map draft. */
+  private mapFor(killer: string): Pick<DraftSet, 'map' | 'mapDraft'> {
+    const maps = mapsOf(this.r.killerMaps, killer);
+    return maps.length > 1 ? { map: null, mapDraft: { candidates: maps, bans: [], pickedBy: null } } : { map: maps[0] ?? null };
+  }
+
+  private addSet(killer: string, pickedBy: TeamSlot | null): number {
+    const index = this.state.sets.length;
+    this.state.sets.push({ index, killer, pickedBy, ...this.mapFor(killer), killerFirst: null, overridden: false });
+    return index;
   }
 
   // ------------------------------------------------------------------------- automatic progress
@@ -129,7 +138,15 @@ export class DraftMachine {
     s.hiddenSubmissions = {};
     for (;;) {
       const c = this.cur;
-      if (c.block < this.r.blocks.length) {
+      const inBlocks = c.block < this.r.blocks.length;
+      if (!inBlocks || mapTiming(this.r) === 'afterPick') {
+        const open = s.sets.find((x) => x.mapDraft && x.map === null);
+        if (open) {
+          if (!this.runMap(open)) return;
+          continue;
+        }
+      }
+      if (inBlocks) {
         const b = this.r.blocks[c.block]!;
         if (b.type === 'rights') {
           if (!this.runRights(b)) return;
@@ -324,15 +341,39 @@ export class DraftMachine {
           }
           const team =
             step.credit === 'lastBanner' ? lastBanner : step.credit === 'other' && lastBanner ? otherTeam(lastBanner) : null;
-          const setIndex = s.sets.length;
           this.used.add(killer);
-          s.sets.push({ index: setIndex, killer, pickedBy: team, map: this.mapOf(killer), killerFirst: null, overridden: false });
+          const setIndex = this.addSet(killer, team);
           this.hist({ type: 'lastKiller', killer, team, setIndex, phaseId: b.id, stepIndex });
         }
         c.step++;
         return true;
       }
     }
+  }
+
+  /** Returns false when waiting for a map ban or pick. */
+  private runMap(set: DraftSet): boolean {
+    const d = set.mapDraft!;
+    const options = d.candidates.filter((m) => !d.bans.some((b) => b.map === m));
+    if (options.length === 1) {
+      set.map = options[0]!;
+      this.hist({ type: 'mapAuto', map: set.map, setIndex: set.index, killer: set.killer! });
+      return true;
+    }
+    const { kind, by } = mapStepAt(mapRuleOf(this.r, set.index), d.bans.length);
+    const picker = set.pickedBy ?? 'team1'; // only for sets without a credited team (invalid rulesets)
+    const block = this.r.blocks[this.cur.block];
+    this.state.pending = {
+      type: 'selectMap',
+      kind,
+      team: by === 'picker' ? picker : otherTeam(picker),
+      setIndex: set.index,
+      stepIndex: d.bans.length,
+      options,
+      ...(block ? { phaseId: block.id } : {}),
+      ...(set.overridden ? { redraft: true as const } : {}),
+    };
+    return false;
   }
 
   /** Returns false when waiting for a side choice or a toss confirmation. */
@@ -409,6 +450,10 @@ export class DraftMachine {
         if (!this.poolSet.has(a.killer)) return 'unknown_killer';
         if (this.used.has(a.killer) || this.reserved.has(a.killer)) return 'unavailable_killer';
         return null;
+      case 'selectMap':
+        if (a.kind !== 'selectMap') return 'wrong_pending';
+        if (rec.team !== p.team) return 'wrong_team';
+        return p.options.includes(a.map) ? null : 'unavailable_map';
       case 'chooseFirst':
       case 'chooseSide':
         if (a.kind !== p.type) return 'wrong_pending';
@@ -432,8 +477,11 @@ export class DraftMachine {
         const prev = set.killer;
         if (prev !== null) this.used.delete(prev);
         this.used.add(a.killer);
-        set.killer = a.killer;
-        set.map = this.mapOf(a.killer);
+        if (a.killer !== prev) {
+          set.killer = a.killer;
+          delete set.mapDraft;
+          Object.assign(set, this.mapFor(a.killer));
+        }
         entry.killer = a.killer;
         if (prev !== null) entry.previousKiller = prev;
       }
@@ -443,6 +491,9 @@ export class DraftMachine {
       }
       set.overridden = true;
       this.hist(entry, rec);
+      // A killer with several maps reopens this set's map draft; everything else stays settled.
+      s.status = 'inProgress';
+      this.advance();
       return;
     }
     if (!p) return;
@@ -452,8 +503,7 @@ export class DraftMachine {
         s.bans.push({ killer: a.killer, by: p.team, phaseId: p.phaseId, stepIndex: p.stepIndex });
         this.hist({ type: 'ban', killer: a.killer, team: p.team, random: false, phaseId: p.phaseId, stepIndex: p.stepIndex }, rec);
       } else {
-        const setIndex = s.sets.length;
-        s.sets.push({ index: setIndex, killer: a.killer, pickedBy: p.team, map: this.mapOf(a.killer), killerFirst: null, overridden: false });
+        const setIndex = this.addSet(a.killer, p.team);
         this.hist({ type: 'pick', killer: a.killer, team: p.team, setIndex, phaseId: p.phaseId, stepIndex: p.stepIndex }, rec);
       }
       this.cur.step++;
@@ -461,6 +511,15 @@ export class DraftMachine {
       s.phaseFirst[p.phaseId] = a.team;
       this.hist({ type: 'first', phaseId: p.phaseId, team: a.team, via: 'choice', chooser: p.team }, rec);
       this.cur.entered = true;
+    } else if (a.kind === 'selectMap' && p.type === 'selectMap') {
+      const set = s.sets[p.setIndex]!;
+      const d = set.mapDraft!;
+      if (p.kind === 'ban') d.bans.push({ map: a.map, by: p.team });
+      else {
+        set.map = a.map;
+        d.pickedBy = p.team;
+      }
+      this.hist({ type: p.kind === 'ban' ? 'mapBan' : 'mapPick', map: a.map, team: p.team, setIndex: p.setIndex, killer: set.killer! }, rec);
     } else if (a.kind === 'chooseSide' && p.type === 'chooseSide') {
       s.sets[p.setIndex]!.killerFirst = a.team;
       this.hist({ type: 'side', setIndex: p.setIndex, killerFirst: a.team, via: 'choice', chooser: p.team }, rec);

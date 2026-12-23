@@ -1,15 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { actingTeams, otherTeam, type DraftHistoryEntry, type PendingItem, type TeamSlot } from '@pb/core';
+import { actingTeams, mapsOf, otherTeam, type DraftHistoryEntry, type PendingItem, type TeamSlot } from '@pb/core';
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, mapName, rightsBlock, sideText, teamName } from './describe';
+import { describeDraftEntry, describePending, describeRight, fmtDateTime, killerName, mapNames, rightsBlock, sideText, teamName } from './describe';
 import { buttonClass } from '../components/ui/button';
 import { IconExternal, IconLock } from '../components/ui';
 import { Button, ConfirmDialog, CopyButton, Dialog, Portrait, TeamBadge, TeamName } from './ui';
 import { ShareImageButton } from '../share/ShareImage';
+import { MapAction } from './MapAction';
 import { SetsRow } from './SetsPanel';
+
+type PromptStep = Extract<PendingItem, { type: 'chooseFirst' | 'chooseSide' | 'selectMap' | 'rights' }>;
+/** Steps decided in the prompt window instead of on the killer pool. */
+export const isPromptStep = (p: PendingItem): p is PromptStep =>
+  p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'selectMap' || p.type === 'rights';
 
 /**
  * Top of the main draft panel (above the killer pool): what this viewer can do now. Prompt for
@@ -28,7 +34,7 @@ export function ActionBar({
   const { view } = m;
   const p = view.draft?.pending ?? null;
   const isPromptOverlay =
-    view.status === 'drafting' && !!m.actorTeam && !!p && (p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'rights');
+    view.status === 'drafting' && !!m.actorTeam && !!p && isPromptStep(p);
   const [localMinimized, setLocalMinimized] = useState(false);
   const minimized = promptMinimized ?? localMinimized;
   const setMinimized = onPromptMinimizedChange ?? setLocalMinimized;
@@ -56,11 +62,12 @@ export function ActionBar({
         </div>
       );
     } else if (p.type === 'rights') main = <RightsAction p={p} />;
+    else if (p.type === 'selectMap') main = <MapAction p={p} waiting={(what) => <Waiting teams={[p.team]} what={what} />} />;
     else main = <ChoiceAction p={p} />;
   }
   if (!main && !m.onBehalfOf) return null;
 
-  const showOverlay = isPromptOverlay && !minimized && !!p && (p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'rights');
+  const showOverlay = isPromptOverlay && !minimized && !!p && isPromptStep(p);
   const canConfirmFinalize =
     view.status === 'complete' &&
     (view.finalize.requires === 'staff' ? m.isStaff && !view.finalize.confirmed.staff : m.isCaptain && !!m.myTeam && !view.finalize.confirmed[m.myTeam]);
@@ -91,7 +98,7 @@ export function ActionBar({
 }
 
 /**
- * Centered attention-drawing card for non-pick/ban actions (chooseFirst, chooseSide, rights),
+ * Centered attention-drawing card for non-pick/ban actions (chooseFirst, chooseSide, maps, rights),
  * matching TossReveal (never blocks header/room controls around it) while letting the user peek
  * at the full board at any time.
  */
@@ -99,7 +106,7 @@ function ActionPromptOverlay({
   p,
   onPeek,
 }: {
-  p: Extract<PendingItem, { type: 'chooseFirst' | 'chooseSide' | 'rights' }>;
+  p: PromptStep;
   onPeek: () => void;
 }) {
   const t = useT();
@@ -127,7 +134,13 @@ function ActionPromptOverlay({
             ⚠ {t_actingFor(m)}
           </p>
         )}
-        {p.type === 'rights' ? <RightsAction p={p} inModal /> : <ChoiceAction p={p} inModal />}
+        {p.type === 'rights' ? (
+          <RightsAction p={p} inModal />
+        ) : p.type === 'selectMap' ? (
+          <MapAction p={p} waiting={(what) => <Waiting teams={[p.team]} what={what} />} inModal />
+        ) : (
+          <ChoiceAction p={p} inModal />
+        )}
       </section>
     </div>
   );
@@ -231,7 +244,7 @@ export function SelectConfirmDialog({
   const isBan = p?.kind === 'ban';
   const set = (p?.setIndex ?? 0) + 1;
   const name = selected ? killerName(m.d, selected) : '';
-  const map = selected ? mapName(m.d, m.view.ruleset.killerMaps[selected] ?? null) : null;
+  const map = selected ? mapNames(m.d, mapsOf(m.view.ruleset.killerMaps, selected)) : null;
   const title = isBan ? t('room.selectConfirm.banTitle') : t('room.selectConfirm.pickTitle', { set });
   const confirmLabel = isBan ? t('room.confirm.ban', { killer: name }) : t('room.confirm.pick', { killer: name, set });
 
@@ -501,7 +514,7 @@ export function lastUndoable(h: readonly DraftHistoryEntry[]): DraftHistoryEntry
   for (let i = h.length - 1; i >= 0; i--) {
     const e = h[i]!;
     if (e.type === 'ban' && !e.random && e.team) return e;
-    if (e.type === 'pick' || e.type === 'override') return e;
+    if (e.type === 'pick' || e.type === 'mapBan' || e.type === 'mapPick' || e.type === 'override') return e;
     if ((e.type === 'first' || e.type === 'side') && e.via === 'choice') return e;
   }
   return null;

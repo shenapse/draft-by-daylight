@@ -1,5 +1,5 @@
 // Types of the engine's public API (re-exported from ./index).
-import type { Role, TeamSlot } from '../ruleset';
+import type { KillerMaps, Role, TeamSlot } from '../ruleset';
 import type { ActionError, DraftLog, DraftState } from '../draft';
 
 // ----------------------------------------------------------------------------- validation
@@ -10,6 +10,9 @@ export type RulesetIssueCode =
   | 'pool_duplicate'
   | 'unknown_killer'
   | 'unknown_map'
+  | 'map_duplicate'
+  | 'map_rules_length'
+  | 'last_killer_maps_uncredited'
   | 'duplicate_block_id'
   | 'no_blocks'
   | 'empty_phase'
@@ -61,10 +64,14 @@ export interface PreviewItem {
   /** Index in phaseSteps (repeats written out). */
   stepIndex?: number;
   setIndex?: number;
-  kind: 'rights' | 'firstToss' | 'firstChoice' | 'firstFixed' | 'ban' | 'pick' | 'randomBan' | 'lastKiller' | 'sideToss' | 'sideChoice' | 'sideFixed';
+  /** Map steps: position in the set's map draft, from 0. */
+  mapStep?: number;
+  kind: 'rights' | 'firstToss' | 'firstChoice' | 'firstFixed' | 'ban' | 'pick' | 'randomBan' | 'lastKiller' | 'mapBan' | 'mapPick' | 'sideToss' | 'sideChoice' | 'sideFixed';
   actor: PreviewActor;
   /** Killers still available after this item. */
   remainingAfter: number;
+  /** Map steps some killers of the pool skip, having too few maps. */
+  conditional?: true;
 }
 
 export interface RulesetPreview {
@@ -80,7 +87,7 @@ export interface RulesetPreview {
 export interface SimpleOptions {
   name: string;
   pool: string[];
-  killerMaps?: Record<string, string>;
+  killerMaps?: KillerMaps;
   bansPerTeam: number;
   setCount: number;
   order: 'alternating' | 'snake';

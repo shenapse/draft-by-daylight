@@ -19,6 +19,9 @@ const ISSUE_SECTION: Record<RulesetIssueCode, SectionId> = {
   pool_duplicate: 'pool',
   unknown_killer: 'pool',
   unknown_map: 'pool',
+  map_duplicate: 'pool',
+  map_rules_length: 'maps',
+  last_killer_maps_uncredited: 'sequence',
   duplicate_block_id: 'sequence',
   no_blocks: 'sequence',
   empty_phase: 'sequence',
@@ -43,6 +46,7 @@ export function issueSection(i: RulesetIssue): SectionId {
     const path = String(i.params?.path ?? '');
     const head = path.split(/[.[\]/]/).find(Boolean) ?? '';
     if (head === 'pool' || head === 'killerMaps') return 'pool';
+    if (head === 'mapDraft') return 'maps';
     if (head === 'sides' || head === 'setCount') return 'sets';
     if (head === 'timer') return 'timer';
     if (head === 'name') return 'review';
@@ -146,6 +150,10 @@ export function previewActionText(item: PreviewItem, c: DescribeCtx): string {
       return c.t('editor.pv.randomBan');
     case 'lastKiller':
       return c.t('editor.pv.lastKiller', { set });
+    case 'mapBan':
+      return c.t('editor.pv.mapBan', { set });
+    case 'mapPick':
+      return c.t('editor.pv.mapPick', { set });
     case 'sideToss':
       return c.t('editor.pv.sideToss', { set });
     case 'sideChoice':

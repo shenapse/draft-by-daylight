@@ -22,7 +22,7 @@ export { DraftRoom } from './draftRoom';
 export { clock } from './http';
 export { rateLimiters } from './rateLimit';
 
-export const CREATE_MAX_BODY = 64 * 1024;
+export const CREATE_MAX_BODY = 128 * 1024;
 const JOIN_MAX_BODY = 4 * 1024;
 
 /** IPs that exceeded the failed-auth limit recently (per isolate): refused before any work. */

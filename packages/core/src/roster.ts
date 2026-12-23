@@ -2,7 +2,7 @@
 // Image paths are content-hashed files under /roster/ (apps/web/public/roster), never deleted, so a
 // room or result keeps its images after later syncs.
 import type { Lang } from './protocol';
-import type { Ruleset } from './ruleset';
+import { mapsOf, type Ruleset } from './ruleset';
 
 export interface RosterKiller {
   id: string;
@@ -62,7 +62,7 @@ export function indexRoster(r: Roster): RosterIndex {
 /** The part of the roster a room needs: its pool's killers, their maps and those maps' realms. */
 export function snapshotRoster(r: Roster, ruleset: Ruleset): Roster {
   const pool = new Set(ruleset.pool);
-  const maps = new Set(Object.entries(ruleset.killerMaps).filter(([k]) => pool.has(k)).map(([, m]) => m));
+  const maps = new Set(ruleset.pool.flatMap((k) => mapsOf(ruleset.killerMaps, k)));
   const killers = r.killers.filter((x) => pool.has(x.id));
   const mapList = r.maps.filter((x) => maps.has(x.id));
   const realms = new Set(mapList.map((x) => x.realm));

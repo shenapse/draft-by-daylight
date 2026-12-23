@@ -325,15 +325,33 @@ const ja: RoomContent = {
     },
     'pool-maps': {
       where: '{{editor.sec.pool}} → {{editor.maps.title}}',
-      what: 'キラーごとに、使うマップを1つ決めておけます。任意です。',
+      what: 'キラーごとに、使うマップを好きな数だけ設定できます。任意です。',
       rules: [
-        'そのキラーが使われるセットに、マップが自動で表示されます。結果にも載ります。',
+        '0個ならマップなし、1個ならそのキラーのセットで自動的に使われます。2個以上なら、チームが[[pool-map-draft]]で1つに決めます。',
+        '決まったマップは、そのセットと結果に表示されます。',
         '複数のキラーに同じマップを付けられます。',
         'プールから外したキラーのマップは、ルームには引き継がれません。',
-        'マップのバンやピックはできません。',
+        '同じキラーに同じマップは1回だけ設定できます。',
       ],
       example: 'トラッパーに「コール・タワー 1」を付けると、トラッパーが選ばれたセットに「コール・タワー 1」と出ます。',
-      see: ['recipes-limits'],
+      see: ['pool-map-draft'],
+    },
+    'pool-map-draft': {
+      where: '{{editor.sec.maps}}',
+      what: 'マップが2つ以上あるキラーのセットで、使うマップを1つに決めます。そうしたキラーがいないときは、何も起こりません。',
+      choices: [
+        { name: '{{editor.mapDraft.afterPick}}', body: 'キラーが決まった直後に、そのセットのマップを決めてから次へ進みます。ピック扱いのチームがいる「最後に残ったキラー」も同じです。' },
+        { name: '{{editor.mapDraft.afterKillers}}', body: 'キラーの手順をすべて終えてから、セット順に決めます。先キラーはその後です。' },
+      ],
+      rules: [
+        '決め方はセットごとに、「{{editor.mapRule.picker}}」「{{editor.mapRule.opponent}}」「{{editor.mapRule.veto}}」から選びます。設定がないセットは、ピックしたチームが選びます。',
+        '「{{editor.mapRule.veto}}」では、先にバンするチーム、バンの合計回数、最後に選ぶチームを決めます。',
+        '**残りが1つになった時点で決まります。**余ったバンとピックは省略します。',
+        'バンはそのセットだけに有効です。同じマップを別のセットでも使えます。',
+        '「ピックしたチーム」がいないと決められないため、「最後に残ったキラー」をどちらのピックにもしない設定とは併用できません。',
+      ],
+      example: 'マップが4つのキラーで、相手から交互に計2回バンし、ピックしたチームが選ぶ設定なら、残り2つから1つを選びます。マップが2つのキラーなら、最初のバンで決まります。',
+      see: ['pool-maps', 'live-fix'],
     },
 
     'simple-settings': {
@@ -672,6 +690,7 @@ const ja: RoomContent = {
         '確定するのは、スタッフ進行ならスタッフ、セルフ進行なら両キャプテンです。',
         '**確定すると、誰も変更できません。**',
         'スタッフは確定前に、{{room.staff.override}}でキラーや先キラーを直せます。選べるのは**このドラフトで一度も使われていないキラー**だけです。最後の1体まで使う形式では残りがないので、取り消しで戻ります。',
+        '変更後のキラーにマップが2つ以上あるときは、そのセットのマップだけを決め直します。ほかの結果はそのままで、マップが決まると確定できます。',
         '結果は、{{result.image.button}}・{{result.copyText}}・{{result.copyLink}}で共有できます。見る人の登録はいりません。',
         '{{result.newRoom}}で引き継ぐのは**ルールだけ**です。ルームの種類や招待方法は、選び直しになります。',
       ],
@@ -979,15 +998,33 @@ const en: RoomContent = {
     },
     'pool-maps': {
       where: '{{editor.sec.pool}} → {{editor.maps.title}}',
-      what: 'Gives each killer one map to be played on. Optional.',
+      what: 'Gives each killer any number of maps to be played on. Optional.',
       rules: [
-        'The map appears by itself on the set that uses the killer, and in the result.',
+        'With none, the set has no map. With one, the set gets it by itself. With two or more, the teams settle on one in the [[pool-map-draft]].',
+        'The map appears on the set and in the result.',
         'Several killers can share a map.',
         'Maps of killers you took out of the pool do not go into the room.',
-        'Maps cannot be banned or picked.',
+        'A killer can have each map only once.',
       ],
       example: 'Give The Trapper “Coal Tower 1”, and the set that gets The Trapper shows “Coal Tower 1”.',
-      see: ['recipes-limits'],
+      see: ['pool-map-draft'],
+    },
+    'pool-map-draft': {
+      where: '{{editor.sec.maps}}',
+      what: 'Settles on one map for each set whose killer has two or more. Without such killers nothing happens.',
+      choices: [
+        { name: '{{editor.mapDraft.afterPick}}', body: 'The set’s map is settled as soon as its killer is, before the draft goes on. The last killer left works the same, as it counts as one team’s pick.' },
+        { name: '{{editor.mapDraft.afterKillers}}', body: 'All killer steps come first, then the maps in set order, then the starting sides.' },
+      ],
+      rules: [
+        'Choose for each set: “{{editor.mapRule.picker}}”, “{{editor.mapRule.opponent}}” or “{{editor.mapRule.veto}}”. Unless you change it, the picking team picks.',
+        'For “{{editor.mapRule.veto}}”, set who bans first, how many bans there are in total, and who picks at the end.',
+        '**As soon as one map is left, it is used.** The bans and the pick after it are skipped.',
+        'Bans count for their own set only, and sets may use the same map.',
+        'It needs a picking team, so it cannot be combined with a last killer that is credited to no team.',
+      ],
+      example: 'With 2 bans in turn starting with the opponent, then a pick by the picking team: a killer with 4 maps leaves 2 to pick from. A killer with 2 maps is settled by the first ban.',
+      see: ['pool-maps', 'live-fix'],
     },
 
     'simple-settings': {
@@ -1326,6 +1363,7 @@ const en: RoomContent = {
         'Staff finalize in a staffed room, both captains in a self-service one.',
         '**Once finalized, nobody can change it.**',
         'Before that, staff can correct a killer or starting side with {{room.staff.override}}. You can only choose **a killer this draft never used**. If the draft ran down to the last killer there is none, so undo instead.',
+        'If the new killer has two or more maps, only that set’s map is drafted again. Everything else stays, and the result can be confirmed once the map is settled.',
         'Share the result with {{result.image.button}}, {{result.copyText}} or {{result.copyLink}}. Viewers need no sign-up.',
         '{{result.newRoom}} carries over **only the rules**. You choose the room type and invitations again.',
       ],

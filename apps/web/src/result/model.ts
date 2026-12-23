@@ -1,9 +1,9 @@
 // Shared view-model builders for a finished draft: used by the result page and the PNG renderer so
 // both represent the timeline, killer pool and resolved rights identically.
-import { sortByLocalName, type DraftHistoryEntry, type DraftSet, type TeamSlot } from '@pb/core';
-import { blockLabel, describeDraftEntry, describeRight, killerName, mapName, rightsBlock, type DescribeCtx } from '../room/describe';
+import { mapsOf, sortByLocalName, type DraftHistoryEntry, type DraftSet, type TeamSlot } from '@pb/core';
+import { blockLabel, describeDraftEntry, describeRight, killerName, mapNames, rightsBlock, type DescribeCtx } from '../room/describe';
 
-export type ResultTimelineKind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override';
+export type ResultTimelineKind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override' | 'map';
 
 export interface ResultTimelineItem {
   kind: ResultTimelineKind;
@@ -101,6 +101,17 @@ export function buildResultTimeline(d: DescribeCtx, entries: readonly DraftHisto
           blockTitle: blockLabel(d, e.phaseId),
         });
         break;
+      case 'mapBan':
+      case 'mapPick':
+      case 'mapAuto':
+        raw.push({
+          kind: 'map',
+          team: e.type === 'mapAuto' ? null : e.team,
+          label: t(`room.seq.${e.type}Set`, { n: e.setIndex + 1 }),
+          description,
+          setIndex: e.setIndex,
+        });
+        break;
       case 'side':
         raw.push({
           kind: 'side',
@@ -189,11 +200,13 @@ export function buildResultPool(
       use.set(s.killer, { kind: 'pick', team: s.pickedBy, set: s.index, orderNum: orderByKiller.get(s.killer) });
     }
   }
+  // A picked killer shows the map it is played on, the others all of theirs.
+  const played = new Map(sets.flatMap((s) => (s.killer && s.map ? [[s.killer, s.map] as const] : [])));
   const killers = d.ruleset.pool.map((id) => d.roster.killer(id) ?? { id, name: id });
   return sortByLocalName(killers, d.lang).map((k) => ({
     killer: k.id,
     name: killerName(d, k.id),
-    map: mapName(d, d.ruleset.killerMaps[k.id] ?? null),
+    map: mapNames(d, played.has(k.id) ? [played.get(k.id)!] : mapsOf(d.ruleset.killerMaps, k.id)),
     use: use.get(k.id) ?? null,
   }));
 }

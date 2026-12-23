@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { hasErrors, sideNamesOf, type RoomTemplate, type Ruleset, type SavedKind } from '@pb/core';
+import { countMaps, hasErrors, sideNamesOf, type RoomTemplate, type Ruleset, type SavedKind } from '@pb/core';
 import {
   Button,
   buttonClass,
@@ -333,7 +333,7 @@ export function HomePage() {
             <SavedRow
               key={p.id}
               entry={p}
-              summary={t('home.poolSummary', { n: p.pool.killers.length, maps: Object.keys(p.pool.killerMaps ?? {}).length })}
+              summary={t('home.poolSummary', { n: p.pool.killers.length, maps: countMaps(p.pool.killerMaps) })}
               date={date}
               actions={() => (
                 <Link to={`/new?pool=${encodeURIComponent(p.id)}`} className={ROW_LINK}>

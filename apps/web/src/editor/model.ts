@@ -3,6 +3,7 @@
 // timer, name) from the stored ruleset, so switching modes never loses Custom work.
 import {
   RoomConfigFieldsSchema,
+  DEFAULT_MAP_RULE,
   buildSimpleRuleset,
   emptyRuleset,
   previewRuleset,
@@ -11,12 +12,15 @@ import {
   ROOM_TEMPLATE_SCHEMA_VERSION,
   RulesetSchema,
   LIMITS,
+  mapTiming,
+  needsMapDraft,
   sideNamesOf,
   stepCount,
   validateRuleset,
   type Block,
   type PhaseBlock,
   type EditorHint,
+  type MapDraft,
   type RoomConfig,
   type RoomTemplate,
   type Ruleset,
@@ -164,6 +168,13 @@ export function syncSides(sides: readonly SideRule[], setCount: number): SideRul
   return out;
 }
 
+/** The map draft's settings with one rule per set: pads with the default, drops extras. */
+export function syncMapDraft(d: MapDraft | undefined, setCount: number): MapDraft {
+  const sets = (d?.sets ?? []).slice(0, setCount);
+  while (sets.length < setCount) sets.push({ ...DEFAULT_MAP_RULE });
+  return { timing: mapTiming({ mapDraft: d }), sets };
+}
+
 export function setCountOf(s: EditorState): number {
   return s.seq === 'simple' ? s.simple.setCount : s.ruleset.setCount;
 }
@@ -179,7 +190,10 @@ export function effectiveRuleset(s: EditorState): Effective {
   const pool = s.ruleset.pool;
   const inPool = new Set(pool);
   const killerMaps = Object.fromEntries(Object.entries(s.ruleset.killerMaps).filter(([k]) => inPool.has(k)));
-  const common = { name: s.ruleset.name, pool, killerMaps, timer: s.ruleset.timer };
+  const { mapDraft, ...stored } = s.ruleset;
+  // Written out only where it matters: rules without killers that have several maps stay as they were.
+  const maps = mapDraft || needsMapDraft({ pool, killerMaps }) ? { mapDraft: syncMapDraft(mapDraft, setCountOf(s)) } : {};
+  const common = { name: s.ruleset.name, pool, killerMaps, ...maps, timer: s.ruleset.timer };
   if (s.seq === 'simple') {
     const built = tryEngine(() => buildSimpleRuleset({ ...common, ...s.simple }));
     if (built.ok) {
@@ -187,11 +201,11 @@ export function effectiveRuleset(s: EditorState): Effective {
       return { ruleset: { ...r, ...common, sides: syncSides(s.ruleset.sides, r.setCount) }, built: true };
     }
     return {
-      ruleset: { ...s.ruleset, ...common, setCount: s.simple.setCount, sides: syncSides(s.ruleset.sides, s.simple.setCount), blocks: [] },
+      ruleset: { ...stored, ...common, setCount: s.simple.setCount, sides: syncSides(s.ruleset.sides, s.simple.setCount), blocks: [] },
       built: false,
     };
   }
-  return { ruleset: { ...s.ruleset, ...common, sides: syncSides(s.ruleset.sides, s.ruleset.setCount) }, built: true };
+  return { ruleset: { ...stored, ...common, sides: syncSides(s.ruleset.sides, s.ruleset.setCount) }, built: true };
 }
 
 /** Finds Simple settings that reproduce this ruleset's sequence exactly, if any. */

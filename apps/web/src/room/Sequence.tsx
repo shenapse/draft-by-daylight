@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   actingTeams,
+  mapsOf,
   otherTeam,
   previewRuleset,
   roleTeam,
@@ -15,10 +16,10 @@ import {
 import type { TFn } from '../i18n';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { blockLabel, describeDraftEntry, describePending, killerName, sideText, type DescribeCtx } from './describe';
+import { blockLabel, describeDraftEntry, describePending, killerName, mapName, sideText, type DescribeCtx } from './describe';
 import { Portrait, TeamBadge, teamIdx } from './ui';
 
-type Kind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override';
+type Kind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override' | 'mapBan' | 'mapPick' | 'mapAuto';
 
 interface SeqItem {
   key: string;
@@ -562,7 +563,7 @@ function usePreview(r: Ruleset): PreviewItem[] {
 }
 
 function label(t: TFn, kind: Kind, set?: number): string {
-  if ((kind === 'pick' || kind === 'last' || kind === 'side') && set !== undefined) return t(`room.seq.${kind}Set` as never, { n: set + 1 });
+  if ((kind === 'pick' || kind === 'last' || kind === 'side' || kind === 'mapBan' || kind === 'mapPick' || kind === 'mapAuto') && set !== undefined) return t(`room.seq.${kind}Set` as never, { n: set + 1 });
   return t(`room.seq.${kind}` as never);
 }
 
@@ -594,6 +595,17 @@ function pastItem(d: DescribeCtx, e: DraftHistoryEntry, i: number): SeqItem | nu
         detail: killerName(d, e.killer),
         killer: e.killer,
         block: e.phaseId,
+        setIndex: e.setIndex,
+      };
+    case 'mapBan':
+    case 'mapPick':
+    case 'mapAuto':
+      return {
+        ...base,
+        kind: e.type,
+        label: label(t, e.type, e.setIndex),
+        team: e.type === 'mapAuto' ? null : e.team,
+        detail: mapName(d, e.map) ?? '',
         setIndex: e.setIndex,
       };
     case 'side':
@@ -637,6 +649,10 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
       return { ...base, kind: 'first', label: label(t, 'first'), team: p.team, detail: d.teamNames[teamIdx(p.team)], block: p.phaseId };
     case 'chooseSide':
       return { ...base, kind: 'side', label: label(t, 'side', p.setIndex), team: p.team, detail: d.teamNames[teamIdx(p.team)], setIndex: p.setIndex };
+    case 'selectMap': {
+      const kind = p.kind === 'ban' ? 'mapBan' : 'mapPick';
+      return { ...base, kind, label: label(t, kind, p.setIndex), team: p.team, detail: d.teamNames[teamIdx(p.team)], block: p.phaseId, setIndex: p.setIndex };
+    }
     case 'rights':
       return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: sideText(d, 'room.bothTeams'), block: p.blockId };
     case 'confirmToss': {
@@ -672,6 +688,8 @@ function matchPreview(items: PreviewItem[], p: PendingItem): number {
         return x.kind === 'firstChoice' && x.blockId === p.phaseId;
       case 'chooseSide':
         return x.kind === 'sideChoice' && x.setIndex === p.setIndex;
+      case 'selectMap':
+        return (x.kind === 'mapBan' || x.kind === 'mapPick') && x.setIndex === p.setIndex && x.mapStep === p.stepIndex;
       case 'rights':
         return x.kind === 'rights' && x.blockId === p.blockId;
     }
@@ -684,6 +702,10 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
   let role: Role | undefined;
   let detail = '';
   const a = x.actor;
+  // Map steps of a set whose killer is known: only those its maps call for, and by the right team.
+  const mapSet = x.kind === 'mapBan' || x.kind === 'mapPick' ? draft.sets[x.setIndex!] : undefined;
+  if (mapSet?.killer && mapsOf(d.ruleset.killerMaps, mapSet.killer).length - x.mapStep! < 2) return null;
+  if (mapSet?.pickedBy && a.type === 'dynamic') team = a.desc === 'picker' ? mapSet.pickedBy : otherTeam(mapSet.pickedBy);
   if (a.type === 'team') team = a.team;
   else if (a.type === 'role') {
     const first = knownFirst(d.ruleset, draft, a.phaseId);
@@ -704,6 +726,8 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
     pick: 'pick',
     randomBan: 'random',
     lastKiller: 'last',
+    mapBan: 'mapBan',
+    mapPick: 'mapPick',
     sideToss: 'toss',
     sideChoice: 'side',
   };
@@ -720,7 +744,7 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
     role,
     setIndex: setIdx,
     detail,
-    title: `${lbl} — ${detail}`,
+    title: `${lbl} — ${detail}${x.conditional && !mapSet?.killer ? ` ${t('room.seq.maybe')}` : ''}`,
     block: x.blockId,
   };
 }
@@ -781,7 +805,8 @@ function buildItems(d: DescribeCtx, draft: DraftView, preview: PreviewItem[]): S
   const p = draft.pending;
   if (!p) return out;
   out.push(currentItem(d, p));
-  const at = matchPreview(preview, p);
+  // Nothing but this set's map is open again after a staff change.
+  const at = p.type === 'selectMap' && p.redraft ? -1 : matchPreview(preview, p);
   if (at >= 0)
     preview.slice(at + 1).forEach((x, i) => {
       const y = upcomingItem(d, x, i, draft);

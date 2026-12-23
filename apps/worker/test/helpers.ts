@@ -274,6 +274,9 @@ export async function playOut(t: Teams, opts: { viaStaff?: boolean; maxSteps?: n
     } else if (p.type === 'chooseFirst') {
       c = actor(p.team);
       await c.ok({ type: 'act', action: { kind: 'chooseFirst', team: 'team1' }, ...onBehalfOf(p.team) }, { rev: v.revision });
+    } else if (p.type === 'selectMap') {
+      c = actor(p.team);
+      await c.ok({ type: 'act', action: { kind: 'selectMap', map: p.options[0]! }, ...onBehalfOf(p.team) }, { rev: v.revision });
     } else {
       c = actor(p.team);
       await c.ok({ type: 'act', action: { kind: 'chooseSide', team: p.team }, ...onBehalfOf(p.team) }, { rev: v.revision });

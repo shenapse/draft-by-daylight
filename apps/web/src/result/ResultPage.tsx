@@ -8,7 +8,7 @@ import { api, ApiError } from '../lib/api';
 import { shownTeamNames } from '../lib/sideNames';
 import { StatusScreen } from '../pages/NotFoundPage';
 import type { FromRoomState } from '../pages/NewRoomPage';
-import { fmtDateTime, killerName, mapName, publicHistory, resultAsText, teamName, type DescribeCtx } from '../room/describe';
+import { bannedMaps, fmtDateTime, killerName, mapName, publicHistory, resultAsText, teamName, type DescribeCtx } from '../room/describe';
 import { HistoryDownload, HistoryList, RulesView } from '../room/Header';
 import { Button, CopyButton, Portrait, TeamBadge, TeamName } from '../room/ui';
 import { ShareImageButton } from '../share/ShareImage';
@@ -239,12 +239,10 @@ function ResultSets({ sets, d, roster }: { sets: readonly DraftSet[]; d: Describ
 function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: RosterIndex }) {
   const { t } = d;
   const killer = s.killer ? roster.killer(s.killer) : undefined;
-  const mapObj = s.map ? roster.map(s.map) : undefined;
   const mapLabel = mapName(d, s.map);
+  const banned = bannedMaps(d, s);
   const portraitSrc = killer?.portrait || killer?.icon || null;
-  const mapSrc = mapObj?.image || null;
   const [portraitFailed, setPortraitFailed] = useState(false);
-  const [mapFailed, setMapFailed] = useState(false);
 
   const stripeColor = s.pickedBy === 'team1' ? 'bg-team1' : s.pickedBy === 'team2' ? 'bg-team2' : 'bg-border-strong';
   const initials = (killer?.name ?? s.killer ?? '—').replace(/^The\s+/i, '').slice(0, 2).toUpperCase();
@@ -255,18 +253,8 @@ function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: 
     <li className="flex w-[calc(50%-0.375rem)] max-w-47 flex-col overflow-hidden rounded-lg border border-border bg-surface-2 sm:w-47">
       <div aria-hidden className={`h-1.5 w-full shrink-0 ${stripeColor}`} />
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Artwork: tall killer portrait over the dimmed map */}
+        {/* Artwork: tall killer portrait */}
         <div className="relative aspect-[5/6] w-full shrink-0 overflow-hidden bg-surface-3">
-          {mapSrc && !mapFailed && (
-            <img
-              src={mapSrc}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setMapFailed(true)}
-              className="absolute inset-0 size-full object-cover opacity-45"
-            />
-          )}
           {portraitSrc && !portraitFailed ? (
             <img
               src={portraitSrc}
@@ -302,7 +290,8 @@ function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: 
             {s.overridden && <span className="text-[11px] font-semibold text-warn">* {t('room.set.overridden')}</span>}
           </div>
           <div className="truncate text-base font-bold text-fg">{s.killer ? killerName(d, s.killer) : '—'}</div>
-          {mapLabel && <div className="truncate text-muted">{mapLabel}</div>}
+          {mapLabel && <div className="break-words text-muted">{mapLabel}</div>}
+          {banned && <div className="text-[11px] text-faint">{banned}</div>}
           {s.killerFirst && (
             <div className="flex min-w-0 items-center gap-1 pt-0.5">
               <span className="shrink-0 text-muted">{t('room.set.killerFirstLabel')}</span>

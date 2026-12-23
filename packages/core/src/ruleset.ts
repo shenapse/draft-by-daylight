@@ -4,7 +4,9 @@
 // privately request one of two rights. A `phase` block has a First and a Second team (decided by
 // `first`) and an ordered list of steps that refer to those roles, optionally
 // run several times (`repeat`). Picks (and `lastKiller`) fill sets 1..setCount in order. After every block has run, each set's starting side is resolved from
-// `sides[setIndex]` (or left open when that rule is `none`). Each killer may have one map (`killerMaps`); picking the killer settles the map.
+// `sides[setIndex]` (or left open when that rule is `none`). Each killer may have any number of maps
+// (`killerMaps`): none leaves the set without a map, one settles it with the killer, several start a map
+// draft for that set (`mapDraft`), right after the killer or once every block has run.
 import { z } from 'zod';
 
 export const RULESET_SCHEMA_VERSION = 1 as const;
@@ -16,6 +18,8 @@ export const LIMITS = {
   maxTotalSteps: 200,
   maxRepeat: 50,
   maxPool: 200,
+  maxMapsPerKiller: 100,
+  maxMapBans: 100,
   nameMax: 80,
   labelMax: 40,
   timerMinSec: 5,
@@ -190,13 +194,85 @@ export const SideRuleSchema = z.discriminatedUnion('type', [
 ]);
 export type SideRule = z.infer<typeof SideRuleSchema>;
 
+/** A killer's maps: one slug, or a list of distinct slugs. No entry (or an empty list) = no map. */
+export const KillerMapsSchema = z.record(SlugSchema, z.union([SlugSchema, z.array(SlugSchema).max(LIMITS.maxMapsPerKiller)]));
+export type KillerMaps = z.infer<typeof KillerMapsSchema>;
+
+/** The distinct maps of a killer, in the order they were set. */
+export function mapsOf(killerMaps: KillerMaps | undefined, killer: string): string[] {
+  const v = killerMaps && Object.prototype.hasOwnProperty.call(killerMaps, killer) ? killerMaps[killer] : undefined;
+  return v === undefined ? [] : typeof v === 'string' ? [v] : [...new Set(v)];
+}
+
+/** `killerMaps` with this killer's maps replaced: a slug for one map, a list for several, no entry for none. */
+export function withMaps(killerMaps: KillerMaps, killer: string, maps: readonly string[]): KillerMaps {
+  const next = { ...killerMaps };
+  const distinct = [...new Set(maps)];
+  if (distinct.length === 0) delete next[killer];
+  else next[killer] = distinct.length === 1 ? distinct[0]! : distinct;
+  return next;
+}
+
+/** Maps assigned to killers in total. */
+export const countMaps = (killerMaps: KillerMaps | undefined): number =>
+  Object.keys(killerMaps ?? {}).reduce((n, k) => n + mapsOf(killerMaps, k).length, 0);
+
+/** The most and fewest maps a killer of the pool has. */
+export function mapCounts(r: { pool: readonly string[]; killerMaps: KillerMaps }): { min: number; max: number } {
+  const n = r.pool.map((k) => mapsOf(r.killerMaps, k).length);
+  return n.length ? { min: Math.min(...n), max: Math.max(...n) } : { min: 0, max: 0 };
+}
+
+/** Whether any killer of the pool has several maps, so sets may need a map draft. */
+export const needsMapDraft = (r: { pool: readonly string[]; killerMaps: KillerMaps }): boolean => mapCounts(r).max > 1;
+
+/** A team seen from a set: the one credited with its killer, or the other one. */
+export const SetTeamSchema = z.enum(['picker', 'opponent']);
+export type SetTeam = z.infer<typeof SetTeamSchema>;
+
+/**
+ * How a set's map is settled when its killer has several maps.
+ * - picker / opponent: that team picks the map.
+ * - veto: the teams ban in turn, `first` first, `bans` times in total; then `pick` picks one of the rest.
+ * One map left settles the set at once: the steps after it are skipped.
+ */
+export const MapRuleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('picker') }),
+  z.object({ type: z.literal('opponent') }),
+  z.object({ type: z.literal('veto'), first: SetTeamSchema, bans: z.number().int().min(1).max(LIMITS.maxMapBans), pick: SetTeamSchema }),
+]);
+export type MapRule = z.infer<typeof MapRuleSchema>;
+
+export const MapDraftSchema = z.object({
+  /** afterPick: right after each set's killer is settled. afterKillers: after every block, in set order, before the sides. */
+  timing: z.enum(['afterPick', 'afterKillers']),
+  /** One rule per set; length must equal setCount. */
+  sets: z.array(MapRuleSchema).max(LIMITS.maxSets),
+});
+export type MapDraft = z.infer<typeof MapDraftSchema>;
+
+export const DEFAULT_MAP_RULE: MapRule = { type: 'picker' };
+/** What applies to rulesets without `mapDraft`. */
+export const mapTiming = (r: { mapDraft?: MapDraft | undefined }): MapDraft['timing'] => r.mapDraft?.timing ?? 'afterPick';
+export const mapRuleOf = (r: { mapDraft?: MapDraft | undefined }, setIndex: number): MapRule => r.mapDraft?.sets[setIndex] ?? DEFAULT_MAP_RULE;
+
+/** The map draft's step after `done` bans (while more than one map is left). */
+export function mapStepAt(rule: MapRule, done: number): { kind: 'ban' | 'pick'; by: SetTeam } {
+  if (rule.type !== 'veto') return { kind: 'pick', by: rule.type };
+  if (done >= rule.bans) return { kind: 'pick', by: rule.pick };
+  const other: SetTeam = rule.first === 'picker' ? 'opponent' : 'picker';
+  return { kind: 'ban', by: done % 2 === 0 ? rule.first : other };
+}
+
 export const RulesetSchema = z.object({
   schemaVersion: z.literal(RULESET_SCHEMA_VERSION),
   name: z.string().max(LIMITS.nameMax),
   /** Killer slugs available in the draft. Order is irrelevant; duplicates are invalid. */
   pool: z.array(SlugSchema).max(LIMITS.maxPool),
-  /** Optional map per killer slug. */
-  killerMaps: z.record(SlugSchema, SlugSchema),
+  /** Maps per killer slug; read them with `mapsOf`. */
+  killerMaps: KillerMapsSchema,
+  /** How sets whose killer has several maps settle on one. Absent = each picker picks, right after the killer. */
+  mapDraft: MapDraftSchema.optional(),
   setCount: z.number().int().min(1).max(LIMITS.maxSets),
   /** One rule per set; length must equal setCount. */
   sides: z.array(SideRuleSchema).max(LIMITS.maxSets),
@@ -214,7 +290,7 @@ export const KillerPoolSchema = z.object({
   schemaVersion: z.literal(1),
   name: z.string().max(LIMITS.nameMax),
   killers: z.array(SlugSchema).max(LIMITS.maxPool),
-  killerMaps: z.record(SlugSchema, SlugSchema).optional(),
+  killerMaps: KillerMapsSchema.optional(),
 });
 export type KillerPool = z.infer<typeof KillerPoolSchema>;
 

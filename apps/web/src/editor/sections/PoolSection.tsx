@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { localName, matchesSearch, sortByLocalName, type KillerPool, type RosterMap } from '@pb/core';
+import { localName, mapsOf, matchesSearch, sortByLocalName, withMaps, type KillerMaps, type KillerPool, type RosterMap } from '@pb/core';
 import { GuideLink } from '../../components/GuideLink';
 import {
   Button,
@@ -35,7 +35,7 @@ export function PoolSection() {
   const { pool, killerMaps } = state.ruleset;
   const inPool = useMemo(() => new Set(pool), [pool]);
   const [query, setQuery] = useState('');
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error' | 'warn'; text: string; undo?: { pool: string[]; killerMaps: Record<string, string> } } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error' | 'warn'; text: string; undo?: { pool: string[]; killerMaps: KillerMaps } } | null>(null);
 
   const sorted = useMemo(() => sortByLocalName(roster.killers, lang), [lang]);
   const shown = useMemo(() => sorted.filter((k) => matchesSearch(k, query)), [sorted, query]);
@@ -121,15 +121,14 @@ export function PoolSection() {
           {shown.map((k) => {
             const on = inPool.has(k.id);
             const name = localName(k, lang);
-            const mapId = killerMaps[k.id];
-            const map = mapId ? rosterIndex.map(mapId) : undefined;
+            const maps = mapsOf(killerMaps, k.id).flatMap((id) => rosterIndex.map(id) ?? []).map((m) => localName(m, lang));
             return (
               <li key={k.id}>
                 <button
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle(k.id)}
-                  title={map ? `${name} · ${localName(map, lang)}` : name}
+                  title={maps.length ? `${name} · ${maps.join(', ')}` : name}
                   className={cx(
                     'relative flex h-full w-full flex-col items-center gap-1 rounded-md border p-1.5 text-center transition-colors',
                     on ? 'border-fg/60 bg-surface-2' : 'border-border bg-bg text-muted hover:border-border-strong',
@@ -298,14 +297,9 @@ function MapsPerKiller() {
     () => sortByLocalName(pool.map((id) => rosterIndex.killer(id)).filter((k) => k !== undefined), lang),
     [pool, lang],
   );
-  const assigned = killers.filter((k) => killerMaps[k.id]).length;
-  const setMap = (killer: string, map: string) =>
-    updateRuleset((r) => {
-      const next = { ...r.killerMaps };
-      if (map) next[killer] = map;
-      else delete next[killer];
-      return { ...r, killerMaps: next };
-    });
+  const assigned = killers.filter((k) => mapsOf(killerMaps, k.id).length > 0).length;
+  const setMaps = (killer: string, f: (maps: string[]) => string[]) =>
+    updateRuleset((r) => ({ ...r, killerMaps: withMaps(r.killerMaps, killer, f(mapsOf(r.killerMaps, killer))) }));
 
   return (
     <details className="group mt-4 rounded-md border border-border" open={assigned > 0 ? true : undefined}>
@@ -325,15 +319,44 @@ function MapsPerKiller() {
         ) : (
           <>
             <ul className="grid gap-x-4 gap-y-1.5 md:grid-cols-2">
-              {killers.map((k) => (
-                <li key={k.id} className="flex items-center gap-2">
-                  <Portrait src={k.icon ?? k.portrait} name={k.name} className="size-7" />
-                  <label htmlFor={`map-${k.id}`} className="w-28 shrink-0 truncate text-sm" title={localName(k, lang)}>
-                    {localName(k, lang)}
-                  </label>
-                  <MapSelect id={`map-${k.id}`} value={killerMaps[k.id] ?? ''} onChange={(m) => setMap(k.id, m)} />
-                </li>
-              ))}
+              {killers.map((k) => {
+                const maps = mapsOf(killerMaps, k.id);
+                return (
+                  <li key={k.id} className="flex items-start gap-2" data-testid={`maps-${k.id}`}>
+                    <Portrait src={k.icon ?? k.portrait} name={k.name} className="size-7" />
+                    <label htmlFor={`map-${k.id}`} className="w-28 shrink-0 truncate pt-1 text-sm" title={localName(k, lang)}>
+                      {localName(k, lang)}
+                    </label>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      {maps.length > 0 && (
+                        <ul className="flex flex-wrap gap-1">
+                          {maps.map((id) => {
+                            const m = rosterIndex.map(id);
+                            const name = m ? localName(m, lang) : t('editor.maps.unknown', { id });
+                            return (
+                              <li
+                                key={id}
+                                className={cx('inline-flex max-w-full items-center gap-0.5 rounded border bg-surface-2 pl-1.5 text-xs', m ? 'border-border' : 'border-ban/60 text-ban')}
+                              >
+                                <span className="truncate">{name}</span>
+                                <button
+                                  type="button"
+                                  aria-label={t('editor.maps.remove', { map: name, killer: localName(k, lang) })}
+                                  onClick={() => setMaps(k.id, (xs) => xs.filter((x) => x !== id))}
+                                  className="flex size-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg"
+                                >
+                                  ✕
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      <MapSelect id={`map-${k.id}`} taken={maps} onAdd={(m) => setMaps(k.id, (xs) => [...xs, m])} />
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
             {assigned > 0 && (
               <Button
@@ -352,8 +375,8 @@ function MapsPerKiller() {
   );
 }
 
-/** Map choice grouped by realm (localized, sorted). Empty value = no map. */
-export function MapSelect({ id, value, onChange }: { id: string; value: string; onChange: (mapId: string) => void }) {
+/** Adds a map to a killer: the maps it does not have yet, grouped by realm (localized, sorted). */
+function MapSelect({ id, taken, onAdd }: { id: string; taken: readonly string[]; onAdd: (mapId: string) => void }) {
   const { t, lang } = useI18n();
   const groups = useMemo(() => {
     const byRealm = new Map<string, RosterMap[]>();
@@ -364,15 +387,13 @@ export function MapSelect({ id, value, onChange }: { id: string; value: string; 
     if (orphans.length) out.push({ id: '', name: t('editor.maps.otherRealm'), maps: sortByLocalName(orphans, lang) });
     return out;
   }, [lang, t]);
-  const unknown = value && !rosterIndex.map(value);
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-8 min-w-0 flex-1 text-xs" invalid={!!unknown}>
-      <option value="">{t('editor.maps.none')}</option>
-      {unknown && <option value={value}>{t('editor.maps.unknown', { id: value })}</option>}
+    <Select id={id} value="" onChange={(e) => e.target.value && onAdd(e.target.value)} className="h-8 min-w-0 text-xs">
+      <option value="">{t(taken.length ? 'editor.maps.add' : 'editor.maps.none')}</option>
       {groups.map((g) => (
         <optgroup key={g.id} label={g.name}>
           {g.maps.map((m) => (
-            <option key={m.id} value={m.id}>
+            <option key={m.id} value={m.id} disabled={taken.includes(m.id)}>
               {localName(m, lang)}
             </option>
           ))}

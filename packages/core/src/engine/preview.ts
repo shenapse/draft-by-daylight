@@ -1,5 +1,5 @@
 // Symbolic preview: who acts when, without running a draft.
-import { phaseSteps, type Ruleset } from '../ruleset';
+import { mapCounts, mapRuleOf, mapStepAt, mapTiming, phaseSteps, type Ruleset } from '../ruleset';
 import type { PreviewItem, RulesetPreview } from './types';
 import { findRightFor } from './util';
 
@@ -10,6 +10,26 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
   const take = () => {
     remaining = Math.max(0, remaining - 1);
   };
+
+  const maps = mapCounts(r);
+  /** The map draft of a set, as long as the killer with the most maps makes it. */
+  const pushMaps = (setIndex: number, blockId: string | null) => {
+    const rule = mapRuleOf(r, setIndex);
+    for (let done = 0; maps.max - done > 1; done++) {
+      const { kind, by } = mapStepAt(rule, done);
+      items.push({
+        blockId,
+        setIndex,
+        mapStep: done,
+        kind: kind === 'ban' ? 'mapBan' : 'mapPick',
+        actor: { type: 'dynamic', desc: by },
+        remainingAfter: remaining,
+        ...(maps.min - done > 1 ? {} : { conditional: true as const }),
+      });
+      if (kind === 'pick') break;
+    }
+  };
+  const mapsNow = mapTiming(r) === 'afterPick';
 
   r.blocks.forEach((b, bi) => {
     if (b.type === 'rights') {
@@ -55,6 +75,7 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
           const setIndex = setSources.length;
           setSources.push({ setIndex, blockId: b.id, stepIndex, kind: 'pick' });
           items.push({ blockId: b.id, stepIndex, setIndex, kind: 'pick', actor: { type: 'role', phaseId: b.id, role: s.actor }, remainingAfter: remaining });
+          if (mapsNow) pushMaps(setIndex, b.id);
           break;
         }
         case 'randomBan':
@@ -66,12 +87,14 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
           const setIndex = setSources.length;
           setSources.push({ setIndex, blockId: b.id, stepIndex, kind: 'lastKiller' });
           items.push({ blockId: b.id, stepIndex, setIndex, kind: 'lastKiller', actor: { type: 'auto' }, remainingAfter: remaining });
+          if (mapsNow) pushMaps(setIndex, b.id);
           break;
         }
       }
     });
   });
 
+  if (!mapsNow) setSources.forEach(({ setIndex }) => pushMaps(setIndex, null));
   setSources.forEach(({ setIndex }) => {
     const rule = r.sides[setIndex] ?? { type: 'picker' as const };
     const push = (kind: PreviewItem['kind'], actor: PreviewItem['actor']) =>

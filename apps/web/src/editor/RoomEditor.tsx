@@ -50,6 +50,7 @@ import { PreviewSection } from './sections/PreviewSection';
 import { ReviewSection } from './sections/ReviewSection';
 import { RoomOptionsSection, RoomSection } from './sections/RoomSection';
 import { SequenceSection } from './sections/SequenceSection';
+import { MapDraftSection } from './sections/MapDraftSection';
 import { SetsSection } from './sections/SetsSection';
 import { TimerSection } from './sections/TimerSection';
 import { SavedBadge } from './SavedBadge';
@@ -337,6 +338,7 @@ function EditorInner(props: RoomEditorProps) {
               <RoomOptionsSection />
               <PoolSection />
               <SequenceSection />
+              <MapDraftSection />
               <SetsSection />
               <TimerSection />
               <PreviewSection />

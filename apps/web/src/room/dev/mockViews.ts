@@ -47,6 +47,7 @@ function run(steps: Step[]): { state: DraftState; log: DraftLog } {
       const k = state.available[(state.bans.length * 3 + 1) % state.available.length]!;
       r = applyAction(ruleset, plan, log, STARTED, { action: { kind: 'select', killer: k }, team: p.team, byStaff: false, at });
     } else if (p.type === 'chooseFirst') r = applyAction(ruleset, plan, log, STARTED, { action: { kind: 'chooseFirst', team: 'team1' }, team: p.team, byStaff: false, at });
+    else if (p.type === 'selectMap') r = applyAction(ruleset, plan, log, STARTED, { action: { kind: 'selectMap', map: p.options[0]! }, team: p.team, byStaff: false, at });
     else if (p.type === 'chooseSide') r = applyAction(ruleset, plan, log, STARTED, { action: { kind: 'chooseSide', team: p.team }, team: p.team, byStaff: false, at });
     else throw new Error('rights need an explicit submission');
     if (!r.ok) throw new Error(`mock step failed: ${r.error}`);
@@ -171,6 +172,7 @@ function view(o: Opts): RoomView {
     ],
     draft: state ? draftViewFor(state, meP.role === 'member' ? myTeam : null) : null,
     tentative: o.tentative ?? null,
+    tentativeMap: null,
     undoRequest: o.undoRequest ?? null,
     abandonRequest: o.abandonRequest ?? null,
     abandonedAt: status === 'abandoned' ? NOW - 30_000 : null,

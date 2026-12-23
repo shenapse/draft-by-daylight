@@ -1,8 +1,7 @@
 // Ruleset validation: typed issues for the editor and for room creation.
-import { RulesetSchema, phaseSteps, stepCount, stepSource, type Ruleset } from '../ruleset';
+import { RulesetSchema, mapsOf, needsMapDraft, phaseSteps, stepCount, stepSource, type Ruleset } from '../ruleset';
 import type { Roster } from '../roster';
 import type { RulesetIssue, RulesetIssueCode } from './types';
-import { own } from './util';
 
 const MAX_SCHEMA_ISSUES = 5;
 
@@ -39,10 +38,15 @@ function validateParsed(r: Ruleset, roster?: Roster): RulesetIssue[] {
     const maps = new Set(roster.maps.map((m) => m.id));
     for (const k of seen) if (!killers.has(k)) add('unknown_killer', { params: { killer: k } });
     for (const k of seen) {
-      const m = own(r.killerMaps, k);
-      if (m !== undefined && !maps.has(m)) add('unknown_map', { params: { killer: k, map: m } });
+      for (const m of mapsOf(r.killerMaps, k)) if (!maps.has(m)) add('unknown_map', { params: { killer: k, map: m } });
     }
   }
+  for (const k of seen) {
+    const listed = Object.prototype.hasOwnProperty.call(r.killerMaps, k) ? r.killerMaps[k] : undefined;
+    if (!Array.isArray(listed)) continue;
+    for (const m of new Set(listed.filter((x, i) => listed.indexOf(x) !== i))) add('map_duplicate', { params: { killer: k, map: m } });
+  }
+  const mapDraft = needsMapDraft(r);
 
   // ---- block structure
   if (r.blocks.length === 0) add('no_blocks');
@@ -122,6 +126,8 @@ function validateParsed(r: Ruleset, roster?: Roster): RulesetIssue[] {
           if (remaining !== 1) addAt(si, 'last_killer_not_one', { remaining });
           remaining = 0;
           if (s.credit !== 'none' && teamBans === 0) addAt(si, 'last_banner_missing');
+          // The map draft's teams are the killer's picker and their opponent.
+          if (s.credit === 'none' && mapDraft) addAt(si, 'last_killer_maps_uncredited');
           setCredit.push(s.credit === 'none' ? 'none' : 'team');
           break;
       }
@@ -131,6 +137,7 @@ function validateParsed(r: Ruleset, roster?: Roster): RulesetIssue[] {
   // ---- sets
   if (setCredit.length !== r.setCount) add('set_count_mismatch', { params: { produced: setCredit.length, expected: r.setCount } });
   if (r.sides.length !== r.setCount) add('sides_length', { params: { produced: r.sides.length, expected: r.setCount } });
+  if (r.mapDraft && r.mapDraft.sets.length !== r.setCount) add('map_rules_length', { params: { produced: r.mapDraft.sets.length, expected: r.setCount } });
   setCredit.forEach((credit, setIndex) => {
     if (credit !== 'none' || setIndex >= r.setCount) return;
     const rule = r.sides[setIndex] ?? { type: 'picker' as const };

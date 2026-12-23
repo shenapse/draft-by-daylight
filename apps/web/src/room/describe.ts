@@ -1,6 +1,11 @@
 // Turns draft/room data into localized text. Shared by the live room, the result page and
 // "Copy as text", so every place says the same thing the same way.
 import {
+  mapRuleOf,
+  mapTiming,
+  needsMapDraft,
+  type MapRule,
+  type SetTeam,
   finalDraftEntries,
   localName,
   otherTeam,
@@ -69,6 +74,10 @@ export function mapName(c: Pick<DescribeCtx, 'roster' | 'lang'>, slug: string | 
   const x = c.roster.map(slug);
   return x ? localName(x, c.lang) : slug;
 }
+
+/** Several maps in one line, or null for none. */
+export const mapNames = (c: Pick<DescribeCtx, 'roster' | 'lang' | 't'>, slugs: readonly string[]): string | null =>
+  slugs.map((s) => mapName(c, s)).join(c.t('room.list.sep')) || null;
 
 export function findBlock(r: Ruleset, id: string): Block | undefined {
   return r.blocks.find((b) => b.id === id);
@@ -163,6 +172,11 @@ function describeDraftCore(c: DescribeCtx, e: DraftHistoryEntry): string {
       return e.team
         ? t('history.lastKiller', { killer: killerName(c, e.killer), set: setNo(e.setIndex), team: teamName(c, e.team) })
         : t('history.lastKillerNone', { killer: killerName(c, e.killer), set: setNo(e.setIndex) });
+    case 'mapBan':
+    case 'mapPick':
+      return t(k(`history.${e.type}`), { team: teamName(c, e.team), map: mapName(c, e.map) ?? '', set: setNo(e.setIndex), killer: killerName(c, e.killer) });
+    case 'mapAuto':
+      return t('history.mapAuto', { map: mapName(c, e.map) ?? '', set: setNo(e.setIndex), killer: killerName(c, e.killer) });
     case 'side': {
       const vars = { team: teamName(c, e.killerFirst), set: setNo(e.setIndex), chooser: e.chooser ? teamName(c, e.chooser) : '' };
       if (e.via === 'choice' && e.chooser) return t('history.side.choice', vars);
@@ -282,6 +296,12 @@ export function describePending(c: DescribeCtx, p: PendingItem): PendingText {
       return { phase: blockLabel(c, p.phaseId), action: t('room.pending.chooseFirst', { phase: blockLabel(c, p.phaseId) }), tone: 'neutral' };
     case 'chooseSide':
       return { phase: t('room.sides'), action: t('room.pending.chooseSide', { set: setNo(p.setIndex) }), tone: 'neutral' };
+    case 'selectMap':
+      return {
+        phase: p.phaseId ? blockLabel(c, p.phaseId) : t('room.maps'),
+        action: t(p.kind === 'ban' ? 'room.pending.mapBan' : 'room.pending.mapPick', { set: setNo(p.setIndex) }),
+        tone: p.kind,
+      };
     case 'rights':
       return {
         phase: blockLabel(c, p.blockId),
@@ -380,6 +400,13 @@ function describeSide(c: DescribeCtx, s: SideRule): string {
   return t(k(`room.rules.side.${s.type}`));
 }
 
+function describeMapRule(c: DescribeCtx, rule: MapRule): string {
+  const t = c.t;
+  const who = (x: SetTeam) => t(k(`room.rules.side.who.${x}`));
+  if (rule.type !== 'veto') return t('room.rules.map.pick', { who: who(rule.type) });
+  return t('room.rules.map.veto', { n: rule.bans, first: who(rule.first), who: who(rule.pick) });
+}
+
 function describeClash(c: DescribeCtx, b: RightsBlock): string {
   const t = c.t;
   if (b.clash.type === 'priority') return t('room.rules.clash.priority', { team: teamName(c, b.clash.team) });
@@ -415,6 +442,12 @@ export function rulesetSummary(c: DescribeCtx, hideOpenSides = false): RuleLine[
       lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${repeat}${timer}` });
     }
   }
+  if (needsMapDraft(r)) {
+    lines.push({ title: t('room.rules.maps'), text: t(k(`room.rules.maps.${mapTiming(r)}`)) });
+    const rules = Array.from({ length: r.setCount }, (_, i) => describeMapRule(c, mapRuleOf(r, i)));
+    if (rules.every((x) => x === rules[0])) lines.push({ title: t('room.rules.mapRule'), text: t('room.rules.allSets', { rule: rules[0]! }) });
+    else rules.forEach((x, i) => lines.push({ title: t('room.rules.mapSet', { set: i + 1 }), text: x }));
+  }
   const sides = hideOpenSides && r.sides.every((s) => s.type === 'none') ? [] : r.sides.map((s) => describeSide(c, s));
   if (sides.length && sides.every((s) => s === sides[0])) lines.push({ title: t('room.rules.sidesTitle'), text: t('room.rules.allSets', { rule: sides[0]! }) });
   else sides.forEach((s, i) => lines.push({ title: t('room.rules.sideSet', { set: i + 1 }), text: s }));
@@ -435,12 +468,20 @@ export function fmtTime(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(lang === 'ja' ? 'ja-JP' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(ms);
 }
 
+/** "Banned maps: Coal Tower 1, Ormond" of a set's map draft, or null. */
+export function bannedMaps(c: Pick<DescribeCtx, 'roster' | 'lang' | 't'>, s: DraftSet): string | null {
+  const maps = mapNames(c, s.mapDraft?.bans.map((b) => b.map) ?? []);
+  return maps && c.t('room.set.mapBans', { maps });
+}
+
 /** "Set 1: The Nurse — Coal Tower 1 — Team A starts on killer (picked by Team A)" */
 export function describeSet(c: DescribeCtx, s: DraftSet): string {
   const t = c.t;
   const parts = [t('room.setN', { n: s.index + 1 }) + t('room.list.colon') + (s.killer ? killerName(c, s.killer) : '—')];
   const m = mapName(c, s.map);
   if (m) parts.push(m);
+  const banned = bannedMaps(c, s);
+  if (banned) parts.push(banned);
   if (s.killerFirst) parts.push(t('room.set.killerFirst', { team: teamName(c, s.killerFirst) }));
   if (s.pickedBy) parts.push(t('room.set.pickedBy', { team: teamName(c, s.pickedBy) }));
   if (s.overridden) parts.push(t('room.set.overridden'));

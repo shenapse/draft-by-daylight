@@ -58,9 +58,12 @@ Use a single page with section navigation, an editable step list, real-time vali
 
 - Select individual killers from the full roster, select all or deselect all. Support saved pools. There are no tiers or group restrictions.
 - Enter the number of sets explicitly. Check that the sequence produces exactly that number. Block impossible steps, exhausted pools and unresolved turn or map assignments.
-- Support public, sequential bans and picks, random bans, selection of the last remaining killer, coin tosses, private simultaneous requests for rights and starting-side selection. Map choice and veto arrive in release 4.
+- Support public, sequential bans and picks, random bans, selection of the last remaining killer, coin tosses, private simultaneous requests for rights, map drafts and starting-side selection.
 - Once picked or banned, a killer cannot be used again in the draft. Exclude random killer picks, protection, simultaneous hidden killer picks and simultaneous hidden killer bans.
-- Optionally assign one map to each killer in the ruleset. Sets may share a map. Team map choice and map veto are deferred to release 4, not dropped. The schema version leaves room for a map block.
+- Optionally assign any number of distinct maps to each killer in the ruleset. No map leaves the set without one, one map is used automatically, and several start a map draft for the set. Sets may share a map.
+- When a map draft runs is one setting for the whole ruleset, independent of the blocks: right after each killer is settled (including a last killer credited to a team), or after every block, in set order and before the starting sides.
+- How a map draft runs is set per set: the picking team picks, its opponent picks, or the teams ban in turn (choose who bans first and the total number of bans) and then the chosen team picks. As soon as one map is left it is used, and the steps after it are skipped. Map bans and picks count for their own set only. Without these settings, the picking team picks right after the killer.
+- Reject a last killer credited to no team while any killer of the pool has several maps: the map draft would have no picking team.
 - Each phase has a First and a Second team, and steps refer to those. The editor decides who is First: a fixed team, the coin toss winner, a team that chooses (the chooser is fixed or decided by a toss), the holder of a right, or the same as or opposite of an earlier phase.
 - A phase can repeat its steps a set number of times, either in the same order or with First and Second swapped every round. First is decided once, before the first round. Step limits count repeats.
 - A rights request step offers exactly two rights, built by the organizer. Each right is choosing who goes first, going first or going second, tied to a phase. Both teams submit privately and the server reveals both together. If both request the same right, the ruleset sets the outcome: coin toss (default), priority team, or submit again. Submitting again is allowed once, and a second clash goes to a coin toss.
@@ -92,7 +95,7 @@ Keep the current phase, acting team, next actions, team members, captain and con
 - Require explicit confirmation before finalization. In a staffed room, staff confirm. In a self-service room, both captains confirm. Completed results are immutable, including for staff.
 - A draft can be abandoned once it has started and before finalization, when the teams decide not to finish it. In a self-service room one captain asks and the other captain agrees, as with undo. The requester can cancel until the other captain answers, and the draft goes on meanwhile. In a staffed room staff abandon directly, after typing a confirmation word, and captains cannot ask. Abandoning is final: no result is created, the room accepts no further commands or participants, and it closes 1 hour later. The history records who asked and who agreed. The abandoned room offers a new room with the same settings and rules, which can be edited before creating it. There is no partial result.
 - Staff see the same public state as everyone else, but never a captain's tentative selection or a rights request before both teams have submitted.
-- After all steps are done, staff can override a set's killer or starting side before finalization. The map follows the killer. An override still cannot repeat a killer.
+- After all steps are done, staff can override a set's killer or starting side before finalization. The map follows the killer: with no map or one map it is settled at once. A killer with several maps reopens the map draft of that set only, with the team originally credited with the pick. The other sets and all starting sides stay, confirmations of the result are reset, and the result cannot be finalized until the map is settled. An override still cannot repeat a killer.
 - In a self-service room, the creator chooses at creation whether the private creator link keeps any power. After the start it has none.
 
 ## Design principles
@@ -164,7 +167,7 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Topic | Decision |
 | --- | --- |
 | Deadline | None. Community Cup is a test case, not a date |
-| Maps | One map per killer, set in the ruleset and optional. Sets may share a map. Team choice and veto are deferred to release 4 |
+| Maps | Any number per killer, set in the ruleset and optional. One is automatic; several are settled by a map draft per set (pick by either team, or alternating bans then a pick), right after each killer or after all of them. Sets may share a map |
 | Turn order | Each phase has a First and a Second team, and steps refer to those |
 | Rights | A request step offers exactly two rights, built by the organizer |
 | Same request | Configurable: coin toss (default), priority team or submit again |
@@ -208,4 +211,4 @@ Defaults filled in where the decisions left a gap:
 1. **Live draft:** rules engine, editor, live rooms with staff controls, undo and recovery, results, English and Japanese, JSON and browser saving, rate limits and Turnstile.
 2. **Service:** server-saved rulesets and killer pools (7 days), the administrator console behind Cloudflare Access, sounds, coin toss animation and polish.
 3. **Templates:** room templates, built-in 1v1 and Team vs Team, side names from captains or players.
-4. **Maps:** team map choice and map veto.
+4. **Maps (done):** team map choice and map veto.

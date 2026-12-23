@@ -8,7 +8,7 @@ export const ROOM_CHAPTERS = [
   { id: 'create', parts: ['create-template', 'create-custom', 'create-direct'] },
   { id: 'room', parts: ['room-type', 'room-title', 'room-names'] },
   { id: 'join', parts: ['join-start', 'join-invite', 'join-size', 'join-grace'] },
-  { id: 'pool', parts: ['pool-killers', 'pool-maps'] },
+  { id: 'pool', parts: ['pool-killers', 'pool-maps', 'pool-map-draft'] },
   { id: 'simple', parts: ['simple-settings', 'simple-math', 'simple-order', 'simple-try'] },
   { id: 'custom', parts: ['custom-blocks', 'custom-first', 'custom-steps', 'custom-repeat', 'custom-rights'] },
   { id: 'sides', parts: ['sides-sets', 'sides-rules'] },

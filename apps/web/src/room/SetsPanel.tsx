@@ -1,6 +1,6 @@
 import type { DraftSet, Lang, RosterIndex, SideRule } from '@pb/core';
 import { useT } from '../i18n';
-import { killerName, mapName, type DescribeCtx } from './describe';
+import { bannedMaps, killerName, mapName, type DescribeCtx } from './describe';
 import { Portrait, TeamBadge, TeamName } from './ui';
 
 /** Ordered sets with killer, map and the team that starts on killer. */
@@ -67,6 +67,7 @@ function SetCard({
 }) {
   const t = useT();
   const map = mapName(d, s.map);
+  const banned = bannedMaps(d, s);
   const pic = hero ? 'size-24 sm:size-28' : large ? 'size-16' : 'size-11';
   return (
     <li
@@ -91,7 +92,8 @@ function SetCard({
           {s.overridden && <span className="text-[10px] text-warn">{t('room.set.overridden')}</span>}
         </div>
         <div className={`truncate font-semibold ${hero ? 'text-xl' : large ? 'text-base' : 'text-sm'}`}>{s.killer ? killerName(d, s.killer) : '—'}</div>
-        {map && <div className="truncate text-muted">{map}</div>}
+        {map ? <div className="text-muted wrap-anywhere">{map}</div> : s.mapDraft && <div className="text-faint wrap-anywhere">{t('room.set.mapTbd')}</div>}
+        {hero && banned && <div className="text-xs text-faint">{banned}</div>}
         {s.killerFirst ? (
           <div className={`flex min-w-0 gap-x-1 ${hero ? 'flex-wrap items-baseline' : 'items-center'}`}>
             <span className="shrink-0 text-muted">{t('room.set.killerFirstLabel')}</span>
