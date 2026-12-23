@@ -2,7 +2,7 @@
 // for room templates (template).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { RulesetSchema, instantiateTemplate, localIsoDate, sideNamesOf, simpleExtraBans, type RoomConfig, type Ruleset, type RulesetIssue, type TeamSlot } from '@pb/core';
+import { RulesetSchema, instantiateTemplate, localIsoDate, manyExtraBansIssue, sideNamesOf, type RoomConfig, type Ruleset, type RulesetIssue, type TeamSlot } from '@pb/core';
 import {
   Button,
   ErrorBoundary,
@@ -17,6 +17,7 @@ import {
   downloadText,
   fileSlug,
 } from '../components/ui';
+import { GuideLink } from '../components/GuideLink';
 import { translateError, useI18n, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api';
 import { shownTeamNames } from '../lib/sideNames';
@@ -88,9 +89,6 @@ interface TemplateProps extends CommonProps {
 }
 
 export type RoomEditorProps = RoomProps | TemplateProps;
-
-/** Many extra bans for an odd Simple set count: warn above this. */
-const EXTRA_BANS_WARN = 4;
 
 export function RoomEditor(props: RoomEditorProps) {
   const { t } = useI18n();
@@ -189,10 +187,9 @@ function EditorInner(props: RoomEditorProps) {
         ? []
         : r.error.issues.map((i) => ({ code: 'invalid_schema' as const, severity: 'error' as const, params: { path: i.path.join('.'), message: i.message } }));
     }
-    if (state.seq === 'simple' && state.simple.setCount % 2 === 1) {
-      const extra = tryEngine(() => simpleExtraBans({ ...state.simple, poolSize: ruleset.pool.length }));
-      if (extra.ok && extra.value > EXTRA_BANS_WARN)
-        list.push({ code: 'many_extra_bans', severity: 'warning', params: { extra: extra.value, suggest: ruleset.pool.length - extra.value } });
+    if (state.seq === 'simple') {
+      const extra = tryEngine(() => manyExtraBansIssue(state.simple, ruleset.pool.length));
+      if (extra.ok && extra.value) list.push(extra.value);
     }
     return list;
   }, [validation, ruleset, state.seq, state.simple]);
@@ -692,7 +689,9 @@ function RulesetToolbar() {
           {t('editor.import')}
         </FileButton>
       </div>
-      <p className="mt-1 text-xs text-faint">{t('editor.toolbar.hint')}</p>
+      <p className="mt-1 text-xs text-faint">
+        {t('editor.toolbar.hint')} <GuideLink to="save">{t('guide.link.save')}</GuideLink>
+      </p>
       {mode === 'create' && (
         <p id={templateHintId} className="mt-0.5 text-xs text-faint">
           {t(canSaveTemplate ? 'editor.toolbar.templateHint' : 'editor.toolbar.templateBlocked')}

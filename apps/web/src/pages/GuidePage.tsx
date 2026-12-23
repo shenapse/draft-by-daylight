@@ -2,6 +2,7 @@
 // pictures of the real controls, a few words each, and the practice draft as the main thing to do.
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { GuideNext, GuideSwitch } from '../components/GuideLink';
 import { buttonClass, IconCheck, IconClose, IconCoin, IconDown, IconLink, IconLock, IconPlay, Portrait, StatusIcon } from '../components/ui';
 import { useT, type MessageKey, type TFn } from '../i18n';
 import { PageShell } from './PageShell';
@@ -86,6 +87,7 @@ export function GuidePage() {
 
   return (
     <PageShell>
+      <GuideSwitch current="player" />
       <article className="space-y-8 sm:space-y-10">
         {/* Hero: the practice draft is the main thing to do on this page. */}
         <section className="overflow-hidden rounded-xl border border-accent/60 bg-gradient-to-br from-accent/25 via-surface to-surface p-5 text-center sm:p-8">
@@ -215,6 +217,7 @@ export function GuidePage() {
             {t('guide.tryCta')}
           </Link>
         </section>
+        <GuideNext current="player" />
       </article>
     </PageShell>
   );

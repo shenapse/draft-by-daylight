@@ -1,4 +1,5 @@
 import { LIMITS, stepSource } from '@pb/core';
+import { GuideLink } from '../../components/GuideLink';
 import { Button, Checkbox, Field, NumberInput, Section, Select, StatusIcon, cx } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { sectionAnchor, setAnchor, useEditor } from '../context';
@@ -33,7 +34,7 @@ export function SetsSection() {
     updateRuleset((r) => ({ ...r, sides: Array.from({ length: setCount }, () => ({ ...(on ? DEFAULT_SIDE : NO_SIDE) })) }));
 
   return (
-    <Section id={sectionAnchor('sets')} title={t('editor.sec.sets')} description={t('editor.sets.desc')}>
+    <Section id={sectionAnchor('sets')} title={t('editor.sec.sets')} description={<>{t('editor.sets.desc')} <GuideLink to="sides">{t('guide.link.sides')}</GuideLink></>}>
       <div className="mb-3">
         <Checkbox label={t('editor.sets.draftSides')} checked={drafted} onChange={setDrafted} />
         {!drafted && <p className="mt-1 text-xs text-muted">{t('editor.sets.sidesOff')}</p>}

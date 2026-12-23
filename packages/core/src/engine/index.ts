@@ -60,6 +60,7 @@ export type { DraftAction };
  *   credited to the last banner. Sides: picker starts on killer.
  * - simpleExtraBans: extra bans needed for an odd set count (0 for even). Negative means the pool is
  *   too small.
+ * - manyExtraBansIssue: the warning for a Simple preset that needs many extra bans, or null.
  * - emptyRuleset: blank Custom ruleset: empty pool, one set, one empty phase with a toss.
  */
-export { buildSimpleRuleset, simpleExtraBans, emptyRuleset } from './presets';
+export { buildSimpleRuleset, simpleExtraBans, manyExtraBansIssue, emptyRuleset } from './presets';
