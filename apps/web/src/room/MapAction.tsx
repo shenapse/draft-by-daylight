@@ -56,7 +56,7 @@ export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingI
     if (!m.onBehalfOf) void m.send({ type: 'tentativeMap', map }, { quiet: true });
   };
   return (
-    <div className={`flex w-full flex-col ${inModal ? 'gap-3' : 'gap-2'}`} data-testid="action-map">
+    <div className={`flex w-full flex-col ${inModal ? 'min-h-0 gap-3' : 'gap-2'}`} data-testid="action-map">
       <div className="flex items-center gap-2.5">
         {set?.killer && <Portrait roster={m.roster} slug={set.killer} lang={d.lang} className="size-11" />}
         <div className="min-w-0">
@@ -70,7 +70,7 @@ export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingI
       <MapFilter key={m.pKey} ids={candidates} index={m.roster}>
         {(visible) => (
           <>
-            <div role="radiogroup" aria-label={what} className="grid max-h-[50dvh] grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
+            <div role="radiogroup" aria-label={what} className="grid max-h-[50dvh] min-h-28 auto-rows-max grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
               {visible.map((id) => {
                 const by = bans.get(id);
                 const on = choice === id;

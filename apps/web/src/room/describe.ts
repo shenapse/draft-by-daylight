@@ -1,6 +1,7 @@
 // Turns draft/room data into localized text. Shared by the live room, the result page and
 // "Copy as text", so every place says the same thing the same way.
 import {
+  killersByMapCount,
   mapRuleOf,
   mapTiming,
   needsMapDraft,
@@ -400,10 +401,12 @@ function describeSide(c: DescribeCtx, s: SideRule): string {
   return t(k(`room.rules.side.${s.type}`));
 }
 
-function describeMapRule(c: DescribeCtx, rule: MapRule): string {
+/** `count`: how many maps the rule is for, where known. */
+function describeMapRule(c: DescribeCtx, rule: MapRule, count = Infinity): string {
   const t = c.t;
   const who = (x: SetTeam) => t(k(`room.rules.side.who.${x}`));
   if (rule.type !== 'veto') return t('room.rules.map.pick', { who: who(rule.type) });
+  if (rule.bans >= count - 1) return t('room.rules.map.vetoAll', { n: count - 1, first: who(rule.first) });
   return t('room.rules.map.veto', { n: rule.bans, first: who(rule.first), who: who(rule.pick) });
 }
 
@@ -444,8 +447,14 @@ export function rulesetSummary(c: DescribeCtx, hideOpenSides = false): RuleLine[
   }
   if (needsMapDraft(r)) {
     lines.push({ title: t('room.rules.maps'), text: t(k(`room.rules.maps.${mapTiming(r)}`)) });
-    const rules = Array.from({ length: r.setCount }, (_, i) => describeMapRule(c, mapRuleOf(r, i)));
-    if (rules.every((x) => x === rules[0])) lines.push({ title: t('room.rules.mapRule'), text: t('room.rules.allSets', { rule: rules[0]! }) });
+    const counts = killersByMapCount(r).map((x) => x.count).filter((n) => n > 1);
+    // Rules from before they went by the number of maps have one per set.
+    const perSet = !!r.mapDraft && 'sets' in r.mapDraft;
+    const rules = perSet
+      ? Array.from({ length: r.setCount }, (_, i) => describeMapRule(c, mapRuleOf(r, i, 0)))
+      : counts.map((n) => describeMapRule(c, mapRuleOf(r, 0, n), n));
+    if (!perSet) rules.forEach((x, i) => lines.push({ title: t('room.rules.mapCount', { n: counts[i]! }), text: x }));
+    else if (rules.every((x) => x === rules[0])) lines.push({ title: t('room.rules.mapRule'), text: t('room.rules.allSets', { rule: rules[0]! }) });
     else rules.forEach((x, i) => lines.push({ title: t('room.rules.mapSet', { set: i + 1 }), text: x }));
   }
   const sides = hideOpenSides && r.sides.every((s) => s.type === 'none') ? [] : r.sides.map((s) => describeSide(c, s));

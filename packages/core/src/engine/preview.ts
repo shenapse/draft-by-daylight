@@ -1,5 +1,5 @@
 // Symbolic preview: who acts when, without running a draft.
-import { mapCounts, mapRuleOf, mapStepAt, mapTiming, phaseSteps, type Ruleset } from '../ruleset';
+import { killersByMapCount, mapRuleOf, mapSteps, mapTiming, phaseSteps, type Ruleset } from '../ruleset';
 import type { PreviewItem, RulesetPreview } from './types';
 import { findRightFor } from './util';
 
@@ -11,23 +11,33 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
     remaining = Math.max(0, remaining - 1);
   };
 
-  const maps = mapCounts(r);
-  /** The map draft of a set, as long as the killer with the most maps makes it. */
+  const counts = killersByMapCount(r).map((x) => x.count);
+  /**
+   * The map draft of a set. Its killer is not known, so every number of maps in the pool is covered:
+   * steps are shared as long as the rules agree, then each group of numbers goes its own way.
+   */
   const pushMaps = (setIndex: number, blockId: string | null) => {
-    const rule = mapRuleOf(r, setIndex);
-    for (let done = 0; maps.max - done > 1; done++) {
-      const { kind, by } = mapStepAt(rule, done);
-      items.push({
-        blockId,
-        setIndex,
-        mapStep: done,
-        kind: kind === 'ban' ? 'mapBan' : 'mapPick',
-        actor: { type: 'dynamic', desc: by },
-        remainingAfter: remaining,
-        ...(maps.min - done > 1 ? {} : { conditional: true as const }),
-      });
-      if (kind === 'pick') break;
-    }
+    const paths = counts.filter((n) => n > 1).map((n) => ({ n, steps: mapSteps(mapRuleOf(r, setIndex, n), n) }));
+    const walk = (group: typeof paths, done: number) => {
+      for (const kind of ['ban', 'pick'] as const) {
+        for (const by of ['picker', 'opponent'] as const) {
+          const same = group.filter(({ steps }) => steps[done]?.kind === kind && steps[done]?.by === by);
+          if (!same.length) continue;
+          items.push({
+            blockId,
+            setIndex,
+            mapStep: done,
+            mapCounts: same.map((x) => x.n),
+            kind: kind === 'ban' ? 'mapBan' : 'mapPick',
+            actor: { type: 'dynamic', desc: by },
+            remainingAfter: remaining,
+            ...(same.length === counts.length ? {} : { conditional: true as const }),
+          });
+          walk(same, done + 1);
+        }
+      }
+    };
+    walk(paths, 0);
   };
   const mapsNow = mapTiming(r) === 'afterPick';
 

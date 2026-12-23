@@ -51,7 +51,7 @@ async function expectLabelFits(button: Locator, label: string) {
   expect(box.bottom - box.top, 'tap height').toBeGreaterThanOrEqual(44);
 }
 
-/** The whole map name is drawn inside its set card, with nothing cut by the element or the card. */
+/** The whole map name is drawn inside its card, with nothing cut by the element or the card. */
 async function expectMapWhole(card: Locator, map: string, what: string) {
   const text = card.getByText(map, { exact: true });
   await expect(text, what).toBeVisible();
@@ -59,7 +59,7 @@ async function expectMapWhole(card: Locator, map: string, what: string) {
     const range = document.createRange();
     range.selectNodeContents(el);
     const drawn = range.getBoundingClientRect();
-    const box = el.closest('li')!.getBoundingClientRect();
+    const box = el.closest('li, [role=radio]')!.getBoundingClientRect();
     const style = getComputedStyle(el);
     return {
       ellipsis: style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none',
@@ -101,7 +101,7 @@ for (const lang of ['ja', 'en'] as const) {
         name: 'Maps',
         pool: ['the-nurse', 'the-blight', 'the-spirit', 'the-oni'],
         killerMaps: { 'the-nurse': maps.map((m) => m.id), 'the-blight': maps.slice(0, 3).map((m) => m.id) },
-        mapDraft: { timing: 'afterKillers', sets: [{ type: 'veto', first: 'opponent', bans: 1, pick: 'picker' }, { type: 'picker' }] },
+        mapDraft: { timing: 'afterKillers', byCount: { 3: { type: 'picker' }, 9: { type: 'veto', first: 'opponent', bans: 1, pick: 'picker' } } },
         setCount: 2,
         sides: [{ type: 'picker' }, { type: 'opponent' }],
         timer: { defaultSec: null },
@@ -136,9 +136,11 @@ for (const lang of ['ja', 'en'] as const) {
         { who: b, map: 0, label: L(lang, 'room.map.confirmPick', { map: mapName(0), set: 2 }), name: 'pick2' },
       ];
       for (const { who, map, label, name } of turns) {
-        await who.page.getByTestId('action-map').getByRole('radio').nth(map).tap();
+        const option = who.page.getByTestId('action-map').getByRole('radio').nth(map);
+        await option.tap();
         const confirm = who.page.getByTestId('confirm-map');
         await expectLabelFits(confirm, label);
+        await expectMapWhole(option, mapName(map), name);
         await expectNoHorizontalOverflow(who.page, name);
         await shot(who.page, `${lang}-${name}`);
         const rev = await revision(who);

@@ -3,7 +3,6 @@
 // timer, name) from the stored ruleset, so switching modes never loses Custom work.
 import {
   RoomConfigFieldsSchema,
-  DEFAULT_MAP_RULE,
   buildSimpleRuleset,
   emptyRuleset,
   previewRuleset,
@@ -12,7 +11,7 @@ import {
   ROOM_TEMPLATE_SCHEMA_VERSION,
   RulesetSchema,
   LIMITS,
-  mapTiming,
+  mapRulesByCount,
   needsMapDraft,
   sideNamesOf,
   stepCount,
@@ -20,7 +19,7 @@ import {
   type Block,
   type PhaseBlock,
   type EditorHint,
-  type MapDraft,
+  type MapRule,
   type RoomConfig,
   type RoomTemplate,
   type Ruleset,
@@ -168,12 +167,19 @@ export function syncSides(sides: readonly SideRule[], setCount: number): SideRul
   return out;
 }
 
-/** The map draft's settings with one rule per set: pads with the default, drops extras. */
-export function syncMapDraft(d: MapDraft | undefined, setCount: number): MapDraft {
-  const sets = (d?.sets ?? []).slice(0, setCount);
-  while (sets.length < setCount) sets.push({ ...DEFAULT_MAP_RULE });
-  return { timing: mapTiming({ mapDraft: d }), sets };
+/**
+ * The stored ruleset with map rules by number of maps, `rules` changed. Rules for numbers no killer
+ * of the pool has right now stay, so they are back when such a killer is.
+ */
+export function withMapRules(r: Ruleset, rules: Record<number, MapRule> = {}): Ruleset {
+  const { mapDraft } = mapRulesByCount(r);
+  const kept = r.mapDraft && 'byCount' in r.mapDraft ? r.mapDraft.byCount : {};
+  return { ...r, mapDraft: { ...mapDraft, byCount: { ...kept, ...mapDraft.byCount, ...rules } } };
 }
+
+/** Rules saved with different map rules per set, which now go by the number of maps: set 1's are used. */
+export const mapRulesIssue = (r: Ruleset): RulesetIssue | null =>
+  mapRulesByCount(r).exact ? null : { code: 'map_rules_per_set', severity: 'warning' };
 
 export function setCountOf(s: EditorState): number {
   return s.seq === 'simple' ? s.simple.setCount : s.ruleset.setCount;
@@ -185,14 +191,14 @@ export interface Effective {
   built: boolean;
 }
 
-/** The ruleset that would be submitted. Maps of killers outside the pool are dropped. */
+/** The ruleset that would be submitted. Maps of killers outside the pool are dropped, and so are map rules none of its killers needs. */
 export function effectiveRuleset(s: EditorState): Effective {
   const pool = s.ruleset.pool;
   const inPool = new Set(pool);
   const killerMaps = Object.fromEntries(Object.entries(s.ruleset.killerMaps).filter(([k]) => inPool.has(k)));
   const { mapDraft, ...stored } = s.ruleset;
   // Written out only where it matters: rules without killers that have several maps stay as they were.
-  const maps = mapDraft || needsMapDraft({ pool, killerMaps }) ? { mapDraft: syncMapDraft(mapDraft, setCountOf(s)) } : {};
+  const maps = mapDraft || needsMapDraft({ pool, killerMaps }) ? { mapDraft: mapRulesByCount({ pool, killerMaps, mapDraft }).mapDraft } : {};
   const common = { name: s.ruleset.name, pool, killerMaps, ...maps, timer: s.ruleset.timer };
   if (s.seq === 'simple') {
     const built = tryEngine(() => buildSimpleRuleset({ ...common, ...s.simple }));

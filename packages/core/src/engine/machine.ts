@@ -360,7 +360,7 @@ export class DraftMachine {
       this.hist({ type: 'mapAuto', map: set.map, setIndex: set.index, killer: set.killer! });
       return true;
     }
-    const { kind, by } = mapStepAt(mapRuleOf(this.r, set.index), d.bans.length);
+    const { kind, by } = mapStepAt(mapRuleOf(this.r, set.index, d.candidates.length), d.bans.length);
     const picker = set.pickedBy ?? 'team1'; // only for sets without a credited team (invalid rulesets)
     const block = this.r.blocks[this.cur.block];
     this.state.pending = {

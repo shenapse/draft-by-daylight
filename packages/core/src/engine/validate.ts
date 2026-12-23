@@ -137,7 +137,11 @@ function validateParsed(r: Ruleset, roster?: Roster): RulesetIssue[] {
   // ---- sets
   if (setCredit.length !== r.setCount) add('set_count_mismatch', { params: { produced: setCredit.length, expected: r.setCount } });
   if (r.sides.length !== r.setCount) add('sides_length', { params: { produced: r.sides.length, expected: r.setCount } });
-  if (r.mapDraft && r.mapDraft.sets.length !== r.setCount) add('map_rules_length', { params: { produced: r.mapDraft.sets.length, expected: r.setCount } });
+  if (r.mapDraft && 'byCount' in r.mapDraft) {
+    for (const [count, rule] of Object.entries(r.mapDraft.byCount)) {
+      if (rule.type === 'veto' && rule.bans > Number(count) - 1) add('map_bans_too_many', { params: { count: Number(count), bans: rule.bans, max: Number(count) - 1 } });
+    }
+  } else if (r.mapDraft && r.mapDraft.sets.length !== r.setCount) add('map_rules_length', { params: { produced: r.mapDraft.sets.length, expected: r.setCount } });
   setCredit.forEach((credit, setIndex) => {
     if (credit !== 'none' || setIndex >= r.setCount) return;
     const rule = r.sides[setIndex] ?? { type: 'picker' as const };

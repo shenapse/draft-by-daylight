@@ -21,6 +21,8 @@ const ISSUE_SECTION: Record<RulesetIssueCode, SectionId> = {
   unknown_map: 'pool',
   map_duplicate: 'pool',
   map_rules_length: 'maps',
+  map_bans_too_many: 'maps',
+  map_rules_per_set: 'maps',
   last_killer_maps_uncredited: 'sequence',
   duplicate_block_id: 'sequence',
   no_blocks: 'sequence',

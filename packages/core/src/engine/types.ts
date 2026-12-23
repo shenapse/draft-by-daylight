@@ -12,6 +12,8 @@ export type RulesetIssueCode =
   | 'unknown_map'
   | 'map_duplicate'
   | 'map_rules_length'
+  | 'map_bans_too_many'
+  | 'map_rules_per_set'
   | 'last_killer_maps_uncredited'
   | 'duplicate_block_id'
   | 'no_blocks'
@@ -70,7 +72,9 @@ export interface PreviewItem {
   actor: PreviewActor;
   /** Killers still available after this item. */
   remainingAfter: number;
-  /** Map steps some killers of the pool skip, having too few maps. */
+  /** Map steps: the numbers of maps a killer of the pool can have for this step to come up, fewest first. */
+  mapCounts?: number[];
+  /** Map steps that do not come up with every killer of the pool. */
   conditional?: true;
 }
 

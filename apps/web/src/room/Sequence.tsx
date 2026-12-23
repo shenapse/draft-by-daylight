@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   actingTeams,
+  killersByMapCount,
   mapsOf,
   otherTeam,
   previewRuleset,
@@ -663,8 +664,14 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
   }
 }
 
-/** Index of the preview item matching the pending item (upcoming items follow it), or -1. */
-function matchPreview(items: PreviewItem[], p: PendingItem): number {
+/** How many maps the killer of a set has; null while the killer is open. */
+function mapCountOf(d: DescribeCtx, draft: DraftView, setIndex: number): number | null {
+  const killer = draft.sets[setIndex]?.killer;
+  return killer ? mapsOf(d.ruleset.killerMaps, killer).length : null;
+}
+
+/** Index of the preview item matching the pending item (upcoming items follow it), or -1. `mapCount`: of the pending map step's killer. */
+function matchPreview(items: PreviewItem[], p: PendingItem, mapCount: number | null): number {
   if (p.type === 'confirmToss') {
     const id = p.key.split(':')[1];
     return items.findIndex((x) => {
@@ -689,7 +696,7 @@ function matchPreview(items: PreviewItem[], p: PendingItem): number {
       case 'chooseSide':
         return x.kind === 'sideChoice' && x.setIndex === p.setIndex;
       case 'selectMap':
-        return (x.kind === 'mapBan' || x.kind === 'mapPick') && x.setIndex === p.setIndex && x.mapStep === p.stepIndex;
+        return (x.kind === 'mapBan' || x.kind === 'mapPick') && x.setIndex === p.setIndex && x.mapStep === p.stepIndex && x.mapCounts!.includes(mapCount!);
       case 'rights':
         return x.kind === 'rights' && x.blockId === p.blockId;
     }
@@ -704,7 +711,7 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
   const a = x.actor;
   // Map steps of a set whose killer is known: only those its maps call for, and by the right team.
   const mapSet = x.kind === 'mapBan' || x.kind === 'mapPick' ? draft.sets[x.setIndex!] : undefined;
-  if (mapSet?.killer && mapsOf(d.ruleset.killerMaps, mapSet.killer).length - x.mapStep! < 2) return null;
+  if (mapSet?.killer && !x.mapCounts!.includes(mapCountOf(d, draft, x.setIndex!)!)) return null;
   if (mapSet?.pickedBy && a.type === 'dynamic') team = a.desc === 'picker' ? mapSet.pickedBy : otherTeam(mapSet.pickedBy);
   if (a.type === 'team') team = a.team;
   else if (a.type === 'role') {
@@ -806,9 +813,20 @@ function buildItems(d: DescribeCtx, draft: DraftView, preview: PreviewItem[]): S
   if (!p) return out;
   out.push(currentItem(d, p));
   // Nothing but this set's map is open again after a staff change.
-  const at = p.type === 'selectMap' && p.redraft ? -1 : matchPreview(preview, p);
+  const at = p.type === 'selectMap' && p.redraft ? -1 : matchPreview(preview, p, p.type === 'selectMap' ? mapCountOf(d, draft, p.setIndex) : null);
+  const mapCounts = killersByMapCount(d.ruleset).filter((x) => x.count > 1).length;
+  const open = new Set<number>();
   if (at >= 0)
     preview.slice(at + 1).forEach((x, i) => {
+      // From where the map rules part, an open killer decides how the set goes on: one item stands for it.
+      if (x.mapCounts && x.mapCounts.length < mapCounts && !draft.sets[x.setIndex!]?.killer) {
+        if (open.has(x.setIndex!)) return;
+        open.add(x.setIndex!);
+        const lbl = label(d.t, 'mapAuto', x.setIndex);
+        const detail = d.t('room.seq.mapDepends');
+        out.push({ key: `u${i}`, state: 'upcoming', kind: 'mapAuto', label: lbl, team: null, detail, setIndex: x.setIndex, title: `${lbl} — ${detail}`, block: x.blockId });
+        return;
+      }
       const y = upcomingItem(d, x, i, draft);
       if (y) out.push(y);
     });

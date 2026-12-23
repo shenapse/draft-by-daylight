@@ -62,7 +62,9 @@ Use a single page with section navigation, an editable step list, real-time vali
 - Once picked or banned, a killer cannot be used again in the draft. Exclude random killer picks, protection, simultaneous hidden killer picks and simultaneous hidden killer bans.
 - Optionally assign any number of distinct maps to each killer in the ruleset. No map leaves the set without one, one map is used automatically, and several start a map draft for the set. Sets may share a map.
 - When a map draft runs is one setting for the whole ruleset, independent of the blocks: right after each killer is settled (including a last killer credited to a team), or after every block, in set order and before the starting sides.
-- How a map draft runs is set per set: the picking team picks, its opponent picks, or the teams ban in turn (choose who bans first and the total number of bans) and then the chosen team picks. As soon as one map is left it is used, and the steps after it are skipped. Map bans and picks count for their own set only. Without these settings, the picking team picks right after the killer.
+- How a map draft runs is set per number of maps, and the number the set's killer has decides which rule applies: the picking team picks, its opponent picks, or the teams ban in turn (choose who bans first and the total number of bans, at most one fewer than there are maps) and then the chosen team picks. As soon as one map is left it is used, so with the most bans there is no pick to set. Map bans and picks count for their own set only. Without these settings, the picking team picks right after the killer.
+- The editor lists only the numbers of maps killers in the pool have, with how many killers have each and which ones, and follows changes to the pool and the maps.
+- Rulesets saved with the earlier one-rule-per-set form stay valid and play as written (running rooms, results, rooms created directly from a saved template). The editor converts them: without loss if every set plays out the same, otherwise with set 1's rule and a warning.
 - Reject a last killer credited to no team while any killer of the pool has several maps: the map draft would have no picking team.
 - Each phase has a First and a Second team, and steps refer to those. The editor decides who is First: a fixed team, the coin toss winner, a team that chooses (the chooser is fixed or decided by a toss), the holder of a right, or the same as or opposite of an earlier phase.
 - A phase can repeat its steps a set number of times, either in the same order or with First and Second swapped every round. First is decided once, before the first round. Step limits count repeats.
@@ -167,7 +169,7 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Topic | Decision |
 | --- | --- |
 | Deadline | None. Community Cup is a test case, not a date |
-| Maps | Any number per killer, set in the ruleset and optional. One is automatic; several are settled by a map draft per set (pick by either team, or alternating bans then a pick), right after each killer or after all of them. Sets may share a map |
+| Maps | Any number per killer, set in the ruleset and optional. One is automatic; several are settled by a map draft by the rule for that many maps (pick by either team, or alternating bans then a pick), right after each killer or after all of them. Sets may share a map |
 | Turn order | Each phase has a First and a Second team, and steps refer to those |
 | Rights | A request step offers exactly two rights, built by the organizer |
 | Same request | Configurable: coin toss (default), priority team or submit again |

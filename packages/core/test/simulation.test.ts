@@ -57,10 +57,18 @@ function variants(): Ruleset[] {
     killerMaps: Object.fromEntries(r.pool.map((k, i) => [k, maps.slice(i, i + (i % 5))])),
     mapDraft: {
       timing,
+      byCount: { 2: { type: 'opponent' }, 3: { type: 'veto', first: 'opponent', bans: 2, pick: 'picker' }, 4: { type: 'veto', first: 'picker', bans: 2, pick: 'opponent' } },
+    },
+  });
+  /** The earlier form with one rule per set. */
+  const perSet = (r: Ruleset): Ruleset => ({
+    ...r,
+    mapDraft: {
+      timing: 'afterPick',
       sets: r.sides.map((_, i) => ([{ type: 'veto', first: 'opponent', bans: 2, pick: 'picker' }, { type: 'opponent' }, { type: 'veto', first: 'picker', bans: 9, pick: 'opponent' }] as const)[i % 3]!),
     },
   });
-  return [communityCupGroup, communityCupFinals, communityCupFinalsAdvance, resubmit, priority, randomBans, withMaps(communityCupGroup, 'afterPick'), withMaps(randomBans, 'afterKillers')];
+  return [communityCupGroup, communityCupFinals, communityCupFinalsAdvance, resubmit, priority, randomBans, withMaps(communityCupGroup, 'afterPick'), withMaps(randomBans, 'afterKillers'), perSet(withMaps(communityCupFinals, 'afterPick'))];
 }
 
 function checkInvariants(r: Ruleset, s: DraftState, log?: DraftLog) {

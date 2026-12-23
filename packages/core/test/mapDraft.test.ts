@@ -4,6 +4,8 @@ import {
   finalDraftEntries,
   hasErrors,
   KillerPoolSchema,
+  killersByMapCount,
+  mapRulesByCount,
   mapsOf,
   pendingKey,
   previewRuleset,
@@ -14,6 +16,7 @@ import {
   undoLast,
   validateRuleset,
   withMaps,
+  type LegacyMapDraft,
   type MapDraft,
   type MapRule,
   type Roster,
@@ -54,7 +57,9 @@ function rules(over: Partial<Ruleset> = {}, steps?: Step[]): Ruleset {
     ...over,
   };
 }
-const mapDraft = (timing: MapDraft['timing'], ...sets: MapRule[]): MapDraft => ({ timing, sets });
+/** The earlier form with one rule per set, still played as written (running rooms, results, saved templates). */
+const mapDraft = (timing: LegacyMapDraft['timing'], ...sets: MapRule[]): LegacyMapDraft => ({ timing, sets });
+const byCount = (rules: Record<number, MapRule>, timing: MapDraft['timing'] = 'afterPick'): MapDraft => ({ timing, byCount: rules });
 const veto = (first: 'picker' | 'opponent', bans: number, pick: 'picker' | 'opponent'): MapRule => ({ type: 'veto', first, bans, pick });
 const map = (d: Draft, m: string) => d.act({ kind: 'selectMap', map: m });
 const codes = (r: unknown) => validateRuleset(r, roster).map((i) => i.code);
@@ -106,6 +111,109 @@ describe('map draft validation', () => {
     expect(codes(last('none', { 'the-oni': M4 }))).toEqual([]);
     // Maps of killers outside the pool do not matter.
     expect(codes(last('none', { 'the-spirit': [M1, M2] }))).toEqual([]);
+  });
+});
+
+describe('rules by number of maps', () => {
+  const R = { 2: { type: 'opponent' }, 3: veto('opponent', 2, 'picker'), 4: veto('picker', 1, 'opponent') } satisfies Record<number, MapRule>;
+  /** Kind and team of every map step until the set is settled, always choosing the first map left. */
+  const steps = (d: Draft) => {
+    const out: string[] = [];
+    for (let p = d.state.pending; p?.type === 'selectMap'; p = d.state.pending) {
+      out.push(`${p.kind}:${p.team}`);
+      map(d, p.options[0]!);
+    }
+    return out;
+  };
+
+  it('lists the numbers the pool has, with their killers', () => {
+    expect(killersByMapCount(rules())).toEqual([
+      { count: 0, killers: ['the-wraith'] },
+      { count: 1, killers: ['the-oni'] },
+      { count: 2, killers: ['the-blight'] },
+      { count: 3, killers: ['the-spirit'] },
+      { count: 4, killers: ['the-nurse'] },
+    ]);
+    // Maps of killers outside the pool do not count.
+    expect(killersByMapCount(rules({ pool: ['the-oni', 'the-blight'] })).map((x) => x.count)).toEqual([1, 2]);
+    expect(killersByMapCount(rules({ pool: [] }))).toEqual([]);
+  });
+
+  it('applies the rule of the settled killer, whatever the set', () => {
+    const expected = { 'the-blight': ['pick:team2'], 'the-spirit': ['ban:team2', 'ban:team1'], 'the-nurse': ['ban:team1', 'pick:team2'], 'the-oni': [], 'the-wraith': [] };
+    for (const [killer, want] of Object.entries(expected)) {
+      const d = new Draft(rules({ mapDraft: byCount(R) }), plan({}));
+      d.select(killer);
+      expect(steps(d), killer).toEqual(want);
+      expectConsistent(d.r, d.state);
+      // The same killer in set 2, picked by the other team.
+      const e = new Draft(rules({ mapDraft: byCount(R, 'afterKillers') }), plan({}));
+      e.select(killer === 'the-oni' ? 'the-wraith' : 'the-oni');
+      e.select(killer);
+      expect(steps(e), killer).toEqual(want.map((x) => (x.endsWith('1') ? x.replace('1', '2') : x.replace('2', '1'))));
+      expect(e.state.status).toBe('complete');
+    }
+  });
+
+  it('uses the picker where a number has no rule, and the new killer’s rule after a staff change', () => {
+    const d = new Draft(rules({ mapDraft: byCount({ 3: R[3] }) }), plan({}));
+    d.select('the-blight');
+    expect(steps(d)).toEqual(['pick:team1']);
+    d.select('the-oni');
+    d.act({ kind: 'override', setIndex: 0, killer: 'the-spirit' }, null, true);
+    expect(steps(d)).toEqual(['ban:team2', 'ban:team1']);
+    expect(d.state.status).toBe('complete');
+  });
+
+  it('allows one ban fewer than there are maps', () => {
+    expect(codes(rules({ mapDraft: byCount({ 2: veto('picker', 1, 'picker'), 4: veto('picker', 3, 'picker') }) }))).toEqual([]);
+    expect(validateRuleset(rules({ mapDraft: byCount({ 3: veto('picker', 3, 'picker') }) }), roster)).toEqual([
+      { code: 'map_bans_too_many', severity: 'error', params: { count: 3, bans: 3, max: 2 } },
+    ]);
+    for (const n of ['0', '1', '101', 'x', '02']) expect(codes(rules({ mapDraft: { timing: 'afterPick', byCount: { [n]: { type: 'picker' } } } })), n).toEqual(['invalid_schema']);
+  });
+
+  it('previews shared steps once and tells which numbers the others are for', () => {
+    const items = (over: Partial<Ruleset>) =>
+      previewRuleset(rules({ setCount: 1, ...over }, [{ type: 'pick', actor: 'first' }]))
+        .items.filter((i) => i.mapCounts)
+        .map((i) => `${i.mapStep}:${i.kind}:${i.actor.type === 'dynamic' ? i.actor.desc : ''}:${i.mapCounts!.join()}${i.conditional ? '?' : ''}`);
+    expect(items({ mapDraft: byCount({ 2: veto('opponent', 1, 'picker'), 3: R[3], 4: R[4] }) })).toEqual([
+      '0:mapBan:picker:4?', '1:mapPick:opponent:4?', '0:mapBan:opponent:2,3?', '1:mapBan:picker:3?',
+    ]);
+    expect(items({ pool: ['the-nurse', 'the-spirit'] })).toEqual(['0:mapPick:picker:3,4']);
+  });
+});
+
+describe('converting rules per set', () => {
+  it('is exact while every set plays out the same', () => {
+    const v = veto('opponent', 9, 'picker');
+    expect(mapRulesByCount(rules({ mapDraft: mapDraft('afterKillers', v, v) }))).toEqual({
+      exact: true,
+      mapDraft: byCount({ 2: { ...v, bans: 1 }, 3: { ...v, bans: 2 }, 4: { ...v, bans: 3 } } as Record<number, MapRule>, 'afterKillers'),
+    });
+    // With two maps, more bans or another final pick make no difference.
+    const two = { pool: ['the-blight', 'the-oni'], mapDraft: mapDraft('afterPick', veto('picker', 1, 'picker'), veto('picker', 5, 'opponent')) };
+    expect(mapRulesByCount(rules(two))).toEqual({ exact: true, mapDraft: byCount({ 2: veto('picker', 1, 'picker') }) });
+    // Nothing to decide, nothing lost.
+    expect(mapRulesByCount(rules({ pool: ['the-oni', 'the-wraith'], mapDraft: mapDraft('afterPick', v, { type: 'picker' }) }))).toEqual({ exact: true, mapDraft: byCount({}) });
+  });
+
+  it('uses set 1’s rule and says so when sets differ', () => {
+    const r = rules({ pool: ['the-blight', 'the-spirit'], mapDraft: mapDraft('afterPick', { type: 'opponent' }, { type: 'picker' }) });
+    expect(mapRulesByCount(r)).toEqual({ exact: false, mapDraft: byCount({ 2: { type: 'opponent' }, 3: { type: 'opponent' } }) });
+  });
+
+  it('keeps rules by number, only those the pool needs', () => {
+    const r = rules({ pool: ['the-blight'], mapDraft: byCount({ 2: { type: 'opponent' }, 3: veto('picker', 1, 'picker') }, 'afterKillers') });
+    expect(mapRulesByCount(r)).toEqual({ exact: true, mapDraft: byCount({ 2: { type: 'opponent' } }, 'afterKillers') });
+    expect(mapRulesByCount(rules({ pool: ['the-blight'] })).mapDraft).toEqual(byCount({ 2: { type: 'picker' } }));
+  });
+
+  it('reads both forms unchanged', () => {
+    for (const d of [mapDraft('afterPick', { type: 'picker' }, veto('picker', 9, 'picker')), byCount({ 3: { type: 'picker' } })]) {
+      expect(RulesetSchema.parse(rules({ mapDraft: d })).mapDraft).toEqual(d);
+    }
   });
 });
 

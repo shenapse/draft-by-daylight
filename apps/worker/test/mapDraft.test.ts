@@ -11,7 +11,7 @@ const [A, B, C] = maps as [string, string, string];
 const rules = (over: Partial<Ruleset> = {}): Ruleset => ({
   ...simpleRuleset,
   killerMaps: { 'the-oni': [A, B, C], 'the-spirit': [A, B], 'the-wraith': [B, C], 'the-doctor': C },
-  mapDraft: { timing: 'afterPick', sets: [{ type: 'veto', first: 'opponent', bans: 1, pick: 'picker' }, { type: 'opponent' }] },
+  mapDraft: { timing: 'afterPick', byCount: { 2: { type: 'opponent' }, 3: { type: 'veto', first: 'opponent', bans: 1, pick: 'picker' } } },
   ...over,
 });
 
@@ -123,6 +123,27 @@ describe('map draft', () => {
     if (block.type !== 'phase') throw new Error('phase expected');
     r.blocks = [{ ...block, steps: [{ type: 'ban', actor: 'first' }, { type: 'lastKiller', credit: 'none' }] }];
     await expect(createRoom({}, r)).rejects.toThrow(/last_killer_maps_uncredited|invalid_ruleset/);
+  });
+
+  it('plays rules saved with one map rule per set as written', async () => {
+    const legacy = { timing: 'afterPick', sets: [{ type: 'opponent' }, { type: 'picker' }] } as const;
+    const t = await setupTeams({}, rules({ mapDraft: { timing: legacy.timing, sets: [...legacy.sets] } }));
+    await readyBoth(t);
+    expect(t.a.view.ruleset.mapDraft).toEqual(legacy);
+    for (const [c, k] of [[t.a, 'the-blight'], [t.b, 'the-nurse'], [t.a, 'the-spirit']] as const) {
+      await c.ok(pick(k));
+      await syncAll(t.all, c.view.revision);
+    }
+    expect(t.a.view.draft!.pending).toMatchObject({ type: 'selectMap', kind: 'pick', team: 'team2', setIndex: 0 });
+    await t.b.ok(pickMap(A));
+    await syncAll(t.all, t.b.view.revision);
+    await t.b.ok(pick('the-wraith'));
+    await syncAll(t.all, t.b.view.revision);
+    expect(t.a.view.draft!.pending).toMatchObject({ type: 'selectMap', kind: 'pick', team: 'team2', setIndex: 1 });
+  });
+
+  it('refuses more map bans than leave one map', async () => {
+    await expect(createRoom({}, rules({ mapDraft: { timing: 'afterPick', byCount: { 3: { type: 'veto', first: 'picker', bans: 3, pick: 'picker' } } } }))).rejects.toThrow(/map_bans_too_many|invalid_ruleset/);
   });
 
   it('takes a pool where every killer has every map', async () => {

@@ -120,7 +120,9 @@ export function PreviewSection() {
                   <span className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:col-start-auto sm:row-start-auto">
                     <KindTag kind={it.kind} />
                     {secondByRight(it, ruleset.blocks) ? t('editor.pv.secondFixed', { phase: blockName(it.blockId!) }) : previewActionText(it, c)}
-                    {it.conditional && <span className="text-xs text-muted">{t('editor.pv.conditional')}</span>}
+                    {it.conditional && it.mapCounts && (
+                      <span className="text-xs text-muted">{t('editor.pv.mapCounts', { counts: it.mapCounts.join(t('room.list.sep')) })}</span>
+                    )}
                     {rights?.type === 'rights' && (
                       <span className="text-xs text-muted">
                         ({rightText(rights.rights[0], c)} / {rightText(rights.rights[1], c)})

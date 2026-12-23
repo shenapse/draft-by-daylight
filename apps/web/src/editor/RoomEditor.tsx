@@ -31,6 +31,7 @@ import {
   defaultTemplateState,
   effectiveRuleset,
   loadDraft,
+  mapRulesIssue,
   safePreview,
   safeValidate,
   saveDraft,
@@ -192,8 +193,10 @@ function EditorInner(props: RoomEditorProps) {
       const extra = tryEngine(() => manyExtraBansIssue(state.simple, ruleset.pool.length));
       if (extra.ok && extra.value) list.push(extra.value);
     }
+    const maps = mapRulesIssue(state.ruleset);
+    if (maps) list.push(maps);
     return list;
-  }, [validation, ruleset, state.seq, state.simple]);
+  }, [validation, ruleset, state.seq, state.simple, state.ruleset]);
 
   const allRoomIssues = useMemo(() => {
     const all = configIssues(state.config);

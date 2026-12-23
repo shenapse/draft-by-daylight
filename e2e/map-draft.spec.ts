@@ -65,15 +65,28 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
     await expect(nurse.getByRole('listitem')).toHaveCount(2);
     await addMap(ed, 'the-nurse', A);
 
-    // ---- rules: set 1 opponent bans first, 2 bans, picker picks; set 2 the opponent picks
-    await section.locator('#map-rule-0').selectOption('veto');
-    await section.locator('#map-bans-0').fill('1');
-    await expect(section.locator('#map-first-0')).toHaveValue('opponent');
-    await expect(section.locator('#map-pick-0')).toHaveValue('picker');
-    await section.locator('#map-rule-1').selectOption('opponent');
+    // ---- one row per number of maps, with its killers
+    await expect(section.locator('[data-testid^="map-count-"]')).toHaveCount(4);
+    await expect(section.getByTestId('map-count-0')).toContainText(L('en', 'editor.mapDraft.none'));
+    await expect(section.getByTestId('map-count-1')).toContainText(L('en', 'editor.mapDraft.auto'));
+    await section.getByRole('button', { name: L('en', 'editor.mapDraft.showKillers', { n: 1, maps: 3 }) }).click();
+    await expect(ed.getByRole('dialog').getByRole('listitem')).toHaveText([kName('the-nurse')]);
+    await ed.getByRole('dialog').getByRole('button', { name: L('en', 'btn.close') }).click();
+
+    // ---- rules: with 3 maps the opponent bans first and the picker picks; with 2 the opponent picks
+    await section.locator('#map-rule-3').selectOption('veto');
+    // Two bans leave one map: no final pick to set. One ban does need it.
+    await expect(section.locator('#map-bans-3')).toHaveValue('2');
+    await expect(section.locator('#map-bans-3')).toHaveAttribute('max', '2');
+    await expect(section.locator('#map-pick-3')).toHaveCount(0);
+    await section.locator('#map-bans-3').fill('1');
+    await expect(section.locator('#map-first-3')).toHaveValue('opponent');
+    await expect(section.locator('#map-pick-3')).toHaveValue('picker');
+    await section.locator('#map-rule-2').selectOption('opponent');
     const preview = ed.locator('#ed-sec-preview');
     await expect(preview.getByText(L('en', 'editor.pv.mapBan', { set: 1 }))).toHaveCount(1);
-    await expect(preview.getByText(L('en', 'editor.pv.mapPick', { set: 2 }))).toHaveCount(1);
+    await expect(preview.getByText(L('en', 'editor.pv.mapPick', { set: 2 }))).toHaveCount(2);
+    await expect(preview.getByText(L('en', 'editor.pv.mapCounts', { counts: 2 }))).toHaveCount(2);
     await section.getByRole('radio', { name: L('en', 'editor.mapDraft.afterKillers') }).check({ force: true });
     await expect(preview.getByText(L('en', 'editor.sec.maps'), { exact: true })).toBeVisible();
     await expectNoRawKeys(ed);
@@ -152,7 +165,7 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
   }
 });
 
-test('editor: map rules follow the Simple settings, and an uncredited last killer is refused', async ({ page }) => {
+test('editor: map rules follow the pool and its maps, and an uncredited last killer is refused', async ({ page }) => {
   await page.goto('/new');
   await openAdvanced(page);
   await page.getByText(L('en', 'editor.maps.title')).click();
@@ -168,16 +181,26 @@ test('editor: map rules follow the Simple settings, and an uncredited last kille
   await expect(dialog.getByRole('status')).toHaveText(L('en', 'maps.noMatch'));
   await search.fill(A.ja ?? A.name);
   await dialog.getByRole('button', { name: A.name }).click();
-  await expect(page.locator('#map-rule-0')).toHaveCount(0);
+  await expect(page.locator('select[id^="map-rule-"]')).toHaveCount(0);
   await addMap(page, 'the-nurse', B);
-  await page.locator('#map-rule-1').selectOption('opponent');
-  await page.getByLabel(L('en', 'editor.simple.sets')).fill('4');
-  await expect(page.locator('select[id^="map-rule-"]')).toHaveCount(4);
+  await page.locator('#map-rule-2').selectOption('opponent');
+  // A third map moves the Nurse to another rule; without it, hers is back as it was.
+  await addMap(page, 'the-nurse', C);
+  await expect(page.locator('#map-rule-2')).toHaveCount(0);
+  await expect(page.locator('#map-rule-3')).toHaveValue('picker');
+  await page.getByTestId('maps-the-nurse').getByRole('button', { name: L('en', 'editor.maps.remove', { map: C.name, killer: kName('the-nurse') }) }).click();
+  await expect(page.locator('#map-rule-2')).toHaveValue('opponent');
+  // So does the pool.
+  const nurse = page.locator('#ed-sec-pool button[aria-pressed]').filter({ hasText: kName('the-nurse') });
+  await nurse.click();
+  await expect(page.locator('select[id^="map-rule-"]')).toHaveCount(0);
+  await nurse.click();
+  await expect(page.locator('#map-rule-2')).toHaveValue('opponent');
   const download = page.waitForEvent('download');
   await editorToolbar(page).getByRole('button', { name: L('en', 'editor.export') }).click();
   const { ruleset } = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
   expect(ruleset.killerMaps).toEqual({ 'the-nurse': [A.id, B.id] });
-  expect(ruleset.mapDraft).toEqual({ timing: 'afterPick', sets: [{ type: 'picker' }, { type: 'opponent' }, { type: 'picker' }, { type: 'picker' }] });
+  expect(ruleset.mapDraft).toEqual({ timing: 'afterPick', byCount: { 2: { type: 'opponent' } } });
 
   const chooser = page.waitForEvent('filechooser');
   await editorToolbar(page).getByRole('button', { name: L('en', 'editor.import') }).click();
@@ -192,13 +215,30 @@ test('editor: map rules follow the Simple settings, and an uncredited last kille
   await expect(issue).toHaveCount(0);
 });
 
+test('editor: different map rules per set from an older file become set 1’s, with a warning', async ({ page }) => {
+  await page.goto('/new');
+  const old = { ...rules, killerMaps: { 'the-nurse': [A.id, B.id, C.id], 'the-blight': [A.id, B.id] }, mapDraft: { timing: 'afterKillers', sets: [{ type: 'veto', first: 'picker', bans: 5, pick: 'opponent' }, { type: 'picker' }] } };
+  const chooser = page.waitForEvent('filechooser');
+  await editorToolbar(page).getByRole('button', { name: L('en', 'editor.import') }).click();
+  await (await chooser).setFiles({ name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ kind: 'ruleset', ruleset: old })) });
+  await openAdvanced(page);
+  const section = page.locator('#ed-sec-maps');
+  await expect(section.getByText(L('en', 'editor.issue.map_rules_per_set'))).toBeVisible();
+  await expect(section.locator('#map-bans-3')).toHaveValue('2');
+  await expect(section.locator('#map-bans-2')).toHaveValue('1');
+  await section.getByRole('button', { name: L('en', 'editor.mapDraft.keepConverted') }).click();
+  await expect(page.getByText(L('en', 'editor.issue.map_rules_per_set'))).toHaveCount(0);
+  await expect(section.getByRole('radio', { name: L('en', 'editor.mapDraft.afterKillers') })).toBeChecked();
+  await expect(section.locator('#map-first-3')).toHaveValue('picker');
+});
+
 test('staff change a killer after the draft: only that set drafts its map again', async ({ browser, request }) => {
   test.setTimeout(120_000);
   const people: Person[] = [];
   const room = await createRoom(request, { title: 'E2E map redraft', teamNames: TEAMS, mode: 'staffed' }, {
     ...rules,
     killerMaps: { 'the-nurse': [A.id, B.id, C.id], 'the-blight': A.id, 'the-spirit': C.id },
-    mapDraft: { timing: 'afterPick', sets: [{ type: 'veto', first: 'opponent', bans: 2, pick: 'picker' }, { type: 'picker' }] },
+    mapDraft: { timing: 'afterPick', byCount: { 3: { type: 'veto', first: 'opponent', bans: 2, pick: 'picker' } } },
   });
   try {
     const staff = await joinAs(browser, room.links.manage, 'Stella');
