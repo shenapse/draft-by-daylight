@@ -1,7 +1,7 @@
 // Map drafts: several maps per killer in the editor, the draft in the room, and staff changing a
 // killer after the draft.
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   applied, chooseMap, claimCaptain, closeAll, confirmFinalize, createRoom, editorToolbar, expectNoHorizontalOverflow, expectNoRawKeys, expectStatus,
   joinAs, L, newPerson, openAdvanced, pool, resultHref, revision, selectAndConfirm, setReady, sync, type Person,
@@ -22,6 +22,16 @@ const SHOTS = process.env.MAP_SHOTS;
 const shot = async (p: Person, name: string) => {
   if (SHOTS) await p.page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
+
+/** Kind and whole name of each settled map step in a draft timeline. */
+async function expectMapSteps(timeline: Locator, steps: readonly (readonly ['ban' | 'pick' | 'auto', string])[]) {
+  const cards = timeline.getByTestId('timeline-map');
+  await expect(cards).toHaveCount(steps.length);
+  for (const [i, [kind, name]] of steps.entries()) {
+    await expect(cards.nth(i)).toHaveAttribute('data-map-step', kind);
+    await expect(cards.nth(i)).toContainText(name);
+  }
+}
 
 /** Only these killers in the pool, no bans, one pick each for two sets. */
 const rules = {
@@ -118,6 +128,10 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
     await selectAndConfirm(b, blight.ja ?? blight.name);
     await sync([a, b, mate]);
 
+    // The pool lists every map there is, also of a killer already picked.
+    const nurseMaps = pool(a).getByRole('listitem').filter({ hasText: kName('the-nurse') }).getByTestId('pool-maps');
+    for (const m of [A, B, C]) await expect(nurseMaps.getByText(m.name, { exact: true })).toBeVisible();
+
     // Set 1: Bravo bans. The tentative map shows to Bravo only.
     await expect(a.page.getByTestId('action-map')).toHaveCount(0);
     await expect(a.page.getByTestId('map-waiting')).toContainText(L('en', 'room.pending.mapBan', { set: 1 }));
@@ -152,13 +166,18 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
     await shot(a, 'room-pick');
     await chooseMap(a, C.name);
     await sync([a, b, mate]);
+    await expectMapSteps(a.page.getByTestId('sequence'), [['ban', A.name], ['pick', C.name]]);
+    await expect(nurseMaps.getByText(A.name, { exact: true })).toBeVisible();
+    await shot(a, 'room-timeline');
     // Set 2: Alpha is the opponent. A banned map of set 1 is back.
     await chooseMap(a, A.name);
     await expectStatus([a, b, mate], 'complete');
     await expectNoRawKeys(a.page);
     const sets = a.page.getByTestId('final-sets').getByRole('listitem');
     await expect(sets.nth(0)).toContainText(C.name);
-    await expect(sets.nth(0)).toContainText(L('en', 'room.set.mapBans', { maps: A.name }));
+    // The summary shows the outcome only; the timeline above has the bans.
+    await expect(sets.nth(0)).not.toContainText(A.name);
+    await shot(a, 'room-complete');
     await expect(sets.nth(1)).toContainText(A.name);
   } finally {
     await closeAll(people);
@@ -286,10 +305,12 @@ test('staff change a killer after the draft: only that set drafts its map again'
     await r.goto(await resultHref(staff));
     const cards = r.getByRole('region', { name: L('en', 'room.sets') }).getByRole('listitem');
     await expect(cards.nth(0)).toContainText(C.name);
-    await expect(cards.nth(0)).toContainText(L('en', 'room.set.mapBans', { maps: `${B.name}, ${A.name}` }));
+    for (const m of [A, B]) await expect(cards.nth(0)).not.toContainText(m.name);
+    await expectMapSteps(r.getByTestId('result-timeline-desktop'), [['ban', B.name], ['ban', A.name], ['auto', C.name]]);
     await expect(r.getByText(L('en', 'history.mapAuto', { map: C.name, set: 1, killer: kName('the-nurse') })).first()).toBeAttached();
-    // The pool shows the map the Nurse is played on, not all of hers.
-    await expect(r.getByTestId('result-pool').getByRole('listitem').filter({ hasText: kName('the-nurse') })).not.toContainText(A.name);
+    // The pool shows all of the Nurse's maps, not just the one she is played on.
+    const inPool = r.getByTestId('result-pool').getByRole('listitem').filter({ hasText: kName('the-nurse') });
+    for (const m of [A, B, C]) await expect(inPool.getByText(m.name, { exact: true })).toBeVisible();
     await expectNoRawKeys(r);
     if (SHOTS) await r.screenshot({ path: `${SHOTS}/result.png`, fullPage: true });
   } finally {

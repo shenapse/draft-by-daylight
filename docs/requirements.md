@@ -78,7 +78,7 @@ Use a single page with section navigation, an editable step list, real-time vali
 
 ## Live room
 
-Keep the current phase, acting team, next actions, team members, captain and connection status, remaining killers, confirmed bans and picks, maps, starting sides and optional timer in view. Put full history and rules in expandable panels. Only staff see staff controls.
+Keep the current phase, acting team, next actions, team members, captain and connection status, remaining killers, confirmed bans and picks, maps, starting sides and optional timer in view. Maps follow what each place is for: the killer pool lists every map a killer can be played on, in full; the draft timeline names each map banned and picked; a summary of the sets (here, on the result page, in its text copy and in its image) names only the map each set ended up with. Put full history and rules in expandable panels. Only staff see staff controls.
 
 ### Taking a turn
 

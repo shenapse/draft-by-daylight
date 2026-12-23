@@ -18,6 +18,7 @@ import type { TFn } from '../i18n';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { blockLabel, describeDraftEntry, describePending, killerName, mapName, sideText, type DescribeCtx } from './describe';
+import { MapStepCard } from './MapLabels';
 import { Portrait, TeamBadge, teamIdx } from './ui';
 
 type Kind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override' | 'mapBan' | 'mapPick' | 'mapAuto';
@@ -35,6 +36,8 @@ interface SeqItem {
   title: string;
   /** The banned or picked killer, once known. */
   killer?: string;
+  /** Name of the banned, picked or left over map, once known. */
+  map?: string;
   /** The phase or rights block the turn belongs to, where known. */
   block?: string | null;
   /** 0-based set index for picks, lastKiller and side steps. */
@@ -77,6 +80,7 @@ interface ScaleStyle {
   centerBan: string;
   centerBanX: string;
   centerUpcoming: string;
+  mapText: string;
   pill: string;
   pillBadge: string;
 }
@@ -109,6 +113,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-6 w-7 rounded',
     centerBanX: 'text-[9px]',
     centerUpcoming: 'h-5 px-1.5 text-[9px]',
+    mapText: 'text-[10px]',
     pill: 'px-1.5 py-0.5 text-[9px]',
     pillBadge: '!size-2.5 !text-[7px]',
   },
@@ -139,6 +144,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-8 w-9 rounded-md',
     centerBanX: 'text-[11px]',
     centerUpcoming: 'h-6 px-2 text-[11px]',
+    mapText: 'text-[11px]',
     pill: 'px-2 py-1 text-[11px]',
     pillBadge: '!size-3 !text-[8px]',
   },
@@ -169,6 +175,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-9 w-10 rounded-md',
     centerBanX: 'text-xs',
     centerUpcoming: 'h-7 px-2 text-xs',
+    mapText: 'text-xs',
     pill: 'px-2.5 py-1 text-xs',
     pillBadge: '!size-3 !text-[8px]',
   },
@@ -199,6 +206,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-10 w-12 rounded-lg',
     centerBanX: 'text-sm',
     centerUpcoming: 'h-7 px-2.5 text-xs',
+    mapText: 'text-xs',
     pill: 'px-2.5 py-1 text-xs',
     pillBadge: '!size-3.5 !text-[9px]',
   },
@@ -209,13 +217,14 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
  * reallocates obvious spare vertical space below a small pool to the timeline, while staying
  * compact for large pools and capping growth so the timeline never overwhelms the room.
  */
-function pickTimelineScale(vw: number, vh: number, poolCount: number): TimelineScale {
+function pickTimelineScale(vw: number, vh: number, poolCount: number, maxMaps: number): TimelineScale {
   const isDesktop = vw >= 1024;
-  // Matches KillerPool's `grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5`.
+  // Matches KillerPool's tiles: at least 5.25rem wide, or 7rem with maps, and a gap of 0.375rem.
   const poolInnerW = Math.max(200, vw - 36);
-  const cols = Math.max(2, Math.floor((poolInnerW + 6) / 90));
+  const cols = Math.max(2, Math.floor((poolInnerW + 6) / (maxMaps ? 118 : 90)));
   const poolRows = Math.max(1, Math.ceil(poolCount / cols));
-  const poolNeededH = poolRows * 108 + 56;
+  // A map name mostly takes one or two lines.
+  const poolNeededH = poolRows * (108 + maxMaps * 26) + 56;
   const chromeH = isDesktop ? 336 : 276;
   const baseTimelineH = isDesktop ? 128 : 104;
   const spareY = vh - chromeH - poolNeededH - baseTimelineH;
@@ -232,7 +241,7 @@ function pickTimelineScale(vw: number, vh: number, poolCount: number): TimelineS
   return 'compact';
 }
 
-function useTimelineScale(poolCount: number): TimelineScale {
+function useTimelineScale(poolCount: number, maxMaps: number): TimelineScale {
   const [vp, setVp] = useState(() =>
     typeof window === 'undefined' ? { w: 1366, h: 768 } : { w: window.innerWidth, h: window.innerHeight },
   );
@@ -241,7 +250,7 @@ function useTimelineScale(poolCount: number): TimelineScale {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  return pickTimelineScale(vp.w, vp.h, poolCount);
+  return pickTimelineScale(vp.w, vp.h, poolCount, maxMaps);
 }
 
 /**
@@ -255,7 +264,8 @@ export function SequenceStrip() {
   const { view, d, teamNames } = m;
   const draft = view.draft;
   const preview = usePreview(view.ruleset);
-  const scale = useTimelineScale(view.ruleset.pool.length);
+  const maxMaps = useMemo(() => Math.max(0, ...killersByMapCount(view.ruleset).map((x) => x.count)), [view.ruleset]);
+  const scale = useTimelineScale(view.ruleset.pool.length, maxMaps);
   const sz = SCALE_STYLES[scale];
   // An abandoned draft has no current or upcoming turn: only what was done.
   const ended = view.status === 'abandoned';
@@ -341,14 +351,15 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
   const { roster, d } = useRoomModel();
   const isNow = x.state === 'current';
   const killerStep = isKillerStep(x.kind);
-  // Team-assigned killer steps sit in the top (team1) or bottom (team2) lane.
+  // Team-assigned killer steps and settled map bans and picks sit in the top (team1) or bottom (team2) lane.
   // Neutral/undecided killer steps and non-killer events sit on the center axis.
-  const laneSlot = killerStep && x.team !== null ? x.team : null;
+  const laneSlot = killerStep || x.map ? x.team : null;
   const colWidth = !killerStep ? sz.colEvent : isPickLike(x.kind) ? sz.colPick : sz.colBan;
 
   const setTag = x.setIndex !== undefined ? t('room.seq.setTag', { n: x.setIndex + 1 }) : null;
 
   const renderTeamSlot = () => {
+    if (x.map) return <MapStepCard name={x.map} banned={x.kind === 'mapBan'} className={`max-w-40 py-0.5 ${sz.mapText}`} />;
     if (isPickLike(x.kind)) {
       if (x.killer) {
         return (
@@ -408,7 +419,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
 
   const renderCenterNode = () => {
     // Team-assigned killer step: show step number on the axis.
-    if (laneSlot) {
+    if (laneSlot && !x.map) {
       const nowBadge =
         laneSlot === 'team1'
           ? 'rounded bg-team1 px-1.5 py-0.5 font-extrabold text-black ring-2 ring-team1/40'
@@ -468,7 +479,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
       );
     }
 
-    // Non-killer event (rights, toss, first, side, override)
+    // Non-killer event (rights, toss, first, side, map, override)
     const pillTone = isNow
       ? 'border-2 border-fg bg-surface-3 text-fg shadow-[0_0_8px_rgb(255_255_255/0.2)]'
       : x.state === 'past'
@@ -476,12 +487,17 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
         : 'border border-dashed border-border-strong bg-surface text-muted';
     const prefix = x.kind === 'rights' ? '★ ' : x.kind === 'first' ? '⇅ ' : '';
     return (
-      <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone}`}>
-        {x.team && <TeamBadge slot={x.team} className={sz.pillBadge} />}
+      <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone} ${x.map && !laneSlot ? '!border-pick' : ''}`}>
+        {x.team && !laneSlot && <TeamBadge slot={x.team} className={sz.pillBadge} />}
         <span>
           {prefix}
           {x.label}
         </span>
+        {x.map && !laneSlot && (
+          <span className={`text-fg ${sz.mapText}`} data-testid="timeline-map" data-map-step="auto">
+            {x.map}
+          </span>
+        )}
       </span>
     );
   };
@@ -606,7 +622,8 @@ function pastItem(d: DescribeCtx, e: DraftHistoryEntry, i: number): SeqItem | nu
         kind: e.type,
         label: label(t, e.type, e.setIndex),
         team: e.type === 'mapAuto' ? null : e.team,
-        detail: mapName(d, e.map) ?? '',
+        detail: mapName(d, e.map) ?? e.map,
+        map: mapName(d, e.map) ?? e.map,
         setIndex: e.setIndex,
       };
     case 'side':

@@ -2,12 +2,13 @@
 // the killer pool they came from and the text draft log, each as the viewer chooses. Canvas 2D
 // only, so it needs no library. Text comes from describe.ts, so the image says what the result page says, in the
 // viewer's language. Participant names never appear, except as the sides' own names.
-import { finalDraftEntries, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
+import { finalDraftEntries, mapsOf, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
 import {
   buildResultPool,
   buildResultTimeline,
   isKillerStep,
   isPickLike,
+  isTeamMapStep,
   packTimelineRows,
   type ResultPoolItem,
   type ResultTimelineItem,
@@ -37,7 +38,7 @@ export function availableImageItems(input: ResultImageInput): ResultImageItem[] 
     pool: input.d.ruleset.pool.length > 0,
     log: entries.length > 0,
     date: true,
-    map: input.sets.some((s) => s.map),
+    map: input.sets.some((s) => s.map) || input.d.ruleset.pool.some((k) => mapsOf(input.d.ruleset.killerMaps, k).length > 0),
     side: input.sets.some((s) => s.killerFirst),
     link: !!input.url,
   };
@@ -216,7 +217,7 @@ function buildModel(input: ResultImageInput, items: ResultImageItems): Model {
     date: items.date ? fmtDateTime(d.lang, input.completedAt) : '',
     sets: input.sets.map((s) => ({ ...s, map: items.map ? s.map : null, killerFirst: items.side ? s.killerFirst : null })),
     timeline: items.timeline ? timeline : [],
-    pool: items.pool ? buildResultPool(d, entries, input.sets, timeline) : [],
+    pool: items.pool ? buildResultPool(d, entries, input.sets, timeline).map((p) => (items.map ? p : { ...p, maps: [] })) : [],
     log: (items.log ? entries : []).map((e, i) => ({
       n: i + 1,
       text: describeDraftEntry(d, e),
@@ -634,19 +635,45 @@ const TL_PICK_H = 56;
 const TL_NODE_GAP = 7;
 const TL_PHASE_GAP = 16;
 
+/** Map cards: up to three lines of name behind a ✕ or ✓. */
+const TL_MAP_LINE = 15;
+const TL_MAP_PAD = 8;
+const TL_MAP_MARK_W = 15;
+const TL_MAP_TEXT_W = 92;
+const TL_MAP_MAX_LINES = 3;
+
 interface MeasuredNode {
   item: TimelineItem;
   w: number;
   phaseBreak: boolean;
+  /** Lines of a map card's name. */
+  mapLines?: string[];
+}
+
+/** The whole name in at most three lines, widening the card for a name that needs it. Leaves the font set. */
+function mapCardLines(ctx: CanvasRenderingContext2D, name: string): string[] {
+  ctx.font = font(12, 600);
+  const words = name.split(/\s+/).filter((s) => !CJK.test(s));
+  let max = Math.max(TL_MAP_TEXT_W, ...words.map((s) => ctx.measureText(s).width + 1));
+  let lines = wrap(ctx, name, max);
+  while (lines.length > TL_MAP_MAX_LINES) lines = wrap(ctx, name, (max += 8));
+  return lines;
 }
 
 function measureTimelineNode(ctx: CanvasRenderingContext2D, item: TimelineItem): MeasuredNode {
   if (isKillerStep(item.kind)) {
     return { item, w: isPickLike(item.kind) ? TL_PICK_W + 4 : TL_BAN_SIZE + 4, phaseBreak: item.phaseBreak };
   }
+  const mapStep = isTeamMapStep(item.kind);
   ctx.font = font(11, 700);
-  const dotW = item.team ? 12 : 0;
-  const w = Math.max(48, Math.ceil(ctx.measureText(item.label).width) + 18 + dotW);
+  const dotW = item.team && !mapStep ? 12 : 0;
+  const nameW = item.kind === 'mapAuto' ? 6 + ctx.measureText(item.mapName ?? '').width : 0;
+  const w = Math.max(48, Math.ceil(ctx.measureText(item.label).width + nameW) + 18 + dotW);
+  if (mapStep) {
+    const mapLines = mapCardLines(ctx, item.mapName ?? '');
+    const textW = Math.max(...mapLines.map((l) => ctx.measureText(l).width));
+    return { item, w: Math.max(w, Math.ceil(textW) + TL_MAP_MARK_W + TL_MAP_PAD * 2), phaseBreak: item.phaseBreak, mapLines };
+  }
   return { item, w, phaseBreak: item.phaseBreak };
 }
 
@@ -726,7 +753,7 @@ function paintTimelineRow(ctx: CanvasRenderingContext2D, m: Model, img: Images, 
         cx += TL_PHASE_GAP;
       }
     }
-    paintTimelineNode(ctx, m, img, node.item, cx, node.w, topLaneY, axisMidY, botLaneY);
+    paintTimelineNode(ctx, m, img, node, cx, topLaneY, axisMidY, botLaneY);
     cx += node.w;
   }
 }
@@ -735,9 +762,8 @@ function paintTimelineNode(
   ctx: CanvasRenderingContext2D,
   m: Model,
   img: Images,
-  item: TimelineItem,
+  { item, w, mapLines }: MeasuredNode,
   x: number,
-  w: number,
   topLaneY: number,
   axisMidY: number,
   botLaneY: number,
@@ -797,18 +823,41 @@ function paintTimelineNode(
     return;
   }
 
-  // Non-killer event pill (toss, rights, first, side, override)
+  // A team's map ban or pick: the map's name in its lane, what was done on the axis below.
+  if (mapLines && item.team) {
+    const top = item.team === 'team1';
+    const picked = item.kind === 'mapPick';
+    const cardH = mapLines.length * TL_MAP_LINE + 10;
+    const sy = (top ? topLaneY : botLaneY) + (TL_LANE_H - cardH) / 2;
+    ctx.fillStyle = picked ? C.pick : C.borderStrong;
+    if (top) ctx.fillRect(midX - 0.75, sy + cardH, 1.5, axisMidY - (sy + cardH));
+    else ctx.fillRect(midX - 0.75, axisMidY, 1.5, sy - axisMidY);
+    roundRect(ctx, x + 0.5, sy, w - 1, cardH, 7);
+    ctx.fillStyle = C.surface2;
+    ctx.fill();
+    ctx.strokeStyle = picked ? C.pick : C.banBorder;
+    ctx.lineWidth = picked ? 2.5 : 1.25;
+    ctx.stroke();
+    ctx.font = font(12, 900);
+    ctx.fillStyle = picked ? C.pickText : C.ban;
+    ctx.fillText(picked ? '✓' : '✕', x + TL_MAP_PAD, sy + cardH / 2 + 4.5);
+    ctx.font = font(12, 600);
+    ctx.fillStyle = picked ? C.fg : C.fgSoft;
+    mapLines.forEach((l, i) => ctx.fillText(l, x + TL_MAP_PAD + TL_MAP_MARK_W, sy + 16 + i * TL_MAP_LINE));
+  }
+
+  // Non-killer event pill (toss, rights, first, side, map, override)
   const pillH = 24;
   const py = axisMidY - pillH / 2;
   roundRect(ctx, x, py, w, pillH, 12);
   ctx.fillStyle = C.surface3;
   ctx.fill();
-  ctx.strokeStyle = C.border;
+  ctx.strokeStyle = item.kind === 'mapAuto' ? C.pick : C.border;
   ctx.lineWidth = 1;
   ctx.stroke();
 
   let tx = x + 9;
-  if (item.team) {
+  if (item.team && !mapLines) {
     ctx.fillStyle = teamColor(item.team);
     ctx.beginPath();
     ctx.arc(tx + 4, axisMidY, 4, 0, Math.PI * 2);
@@ -817,7 +866,13 @@ function paintTimelineNode(
   }
   ctx.font = font(11, 700);
   ctx.fillStyle = C.muted;
+  if (mapLines) tx = midX - ctx.measureText(item.label).width / 2;
   ctx.fillText(item.label, tx, axisMidY + 4);
+  if (item.kind === 'mapAuto') {
+    tx += ctx.measureText(item.label).width + 6;
+    ctx.fillStyle = C.fg;
+    ctx.fillText(item.mapName ?? '', tx, axisMidY + 4);
+  }
 }
 
 function paintTimelinePickSlot(
@@ -912,11 +967,25 @@ function paintTimelineBanSlot(
 // ---- pool
 
 const POOL_COLS = 12;
+/** Wider tiles where killers have maps, so their names fit. */
+const POOL_COLS_MAPS = 8;
 const POOL_GAP = 8;
 const POOL_ICON = 60;
 const POOL_LINE = 14;
 /** Icon, then up to two lines of name. */
 const POOL_TILE_H = POOL_ICON + 12 + POOL_LINE * 2;
+/** Space around and between the maps' boxes below the name. */
+const POOL_MAP_PAD_X = 6;
+const POOL_MAP_PAD_Y = 3;
+const POOL_MAP_GAP = 4;
+
+/** Each map of a killer in full, as lines. Leaves the font set for drawing them. */
+function poolMapLines(ctx: CanvasRenderingContext2D, p: PoolItem, w: number): string[][] {
+  ctx.font = font(11.5, 500);
+  return p.maps.map((name) => wrap(ctx, name, w - POOL_MAP_PAD_X * 2));
+}
+
+const poolMapBoxH = (lines: readonly string[]) => lines.length * POOL_LINE + POOL_MAP_PAD_Y * 2;
 
 function paintPoolLegend(ctx: CanvasRenderingContext2D, m: Model, y: number, draw: boolean): number {
   const { t } = m.d;
@@ -961,15 +1030,17 @@ function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   if (!m.pool.length) return top - 22;
   const legendW = paintPoolLegend(ctx, m, top, draw);
   const y = sectionTitle(ctx, `${m.d.t('room.pool.label')} (${m.pool.length})`, top, draw, legendW) + 6;
-  const tileW = (CONTENT - POOL_GAP * (POOL_COLS - 1)) / POOL_COLS;
-  if (draw) {
-    m.pool.forEach((p, i) => {
-      const row = Math.floor(i / POOL_COLS);
-      paintPoolTile(ctx, m, img, p, PAD + (i % POOL_COLS) * (tileW + POOL_GAP), y + row * (POOL_TILE_H + POOL_GAP), tileW);
-    });
+  const cols = m.pool.some((p) => p.maps.length) ? POOL_COLS_MAPS : POOL_COLS;
+  const tileW = (CONTENT - POOL_GAP * (cols - 1)) / cols;
+  let rowY = y;
+  for (let i = 0; i < m.pool.length; i += cols) {
+    const row = m.pool.slice(i, i + cols);
+    if (draw) row.forEach((p, c) => paintPoolTile(ctx, m, img, p, PAD + c * (tileW + POOL_GAP), rowY, tileW));
+    // As tall as the killer with the most to list.
+    const mapsH = Math.max(...row.map((p) => poolMapLines(ctx, p, tileW).reduce((h, lines) => h + poolMapBoxH(lines) + POOL_MAP_GAP, 0)));
+    rowY += POOL_TILE_H + mapsH + POOL_GAP;
   }
-  const rows = Math.ceil(m.pool.length / POOL_COLS);
-  return y + rows * POOL_TILE_H + (rows - 1) * POOL_GAP;
+  return rowY - POOL_GAP;
 }
 
 /**
@@ -977,6 +1048,7 @@ function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
  * - Picked: full color, thick solid green frame (no set badge), bold white name.
  * - Banned: desaturated (face still visible, no red slash), dashed team-color frame, crisp red ✕ in the corner, faint name.
  * - Unused: full color at slightly softer opacity, subtle neutral frame, no badge.
+ * Below the name, whatever became of the killer, every map it could be played on.
  */
 function paintPoolTile(ctx: CanvasRenderingContext2D, m: Model, img: Images, p: PoolItem, x: number, y: number, w: number) {
   const banned = p.use?.kind === 'ban';
@@ -1037,6 +1109,16 @@ function paintPoolTile(ctx: CanvasRenderingContext2D, m: Model, img: Images, p: 
   const lines = wrap(ctx, p.name, w);
   const shown = lines.length > 2 ? [lines[0]!, fit(ctx, lines.slice(1).join(' '), w)] : lines;
   shown.forEach((l, i) => ctx.fillText(l, x + w / 2, y + POOL_ICON + 16 + i * POOL_LINE));
+  let my = y + POOL_ICON + 12 + shown.length * POOL_LINE;
+  for (const mapLines of poolMapLines(ctx, p, w)) {
+    const h = poolMapBoxH(mapLines);
+    roundRect(ctx, x, my, w, h, 4);
+    ctx.fillStyle = C.surface2;
+    ctx.fill();
+    ctx.fillStyle = C.fgSoft;
+    mapLines.forEach((l, i) => ctx.fillText(l, x + w / 2, my + POOL_MAP_PAD_Y + 11 + i * POOL_LINE));
+    my += h + POOL_MAP_GAP;
+  }
   ctx.textAlign = 'left';
 }
 

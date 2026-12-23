@@ -320,7 +320,6 @@ export const roomEn = {
   'room.set.overridden': 'changed by staff',
   'room.set.sideTbd': 'Starting side not decided yet',
   'room.set.mapTbd': 'Map not decided yet',
-  'room.set.mapBans': 'Banned maps: {maps}',
 
   'room.right.chooseFirst.ban': 'Choose who bans first in {phase}',
   'room.right.chooseFirst.pick': 'Choose who picks first in {phase}',
@@ -915,7 +914,6 @@ export const roomJa: Record<keyof typeof roomEn, string> = {
   'room.set.overridden': 'スタッフが修正',
   'room.set.sideTbd': '先キラーは未決定',
   'room.set.mapTbd': 'マップは未決定',
-  'room.set.mapBans': 'バンしたマップ：{maps}',
 
   'room.right.chooseFirst.ban': 'バンの順番を決める権利（{phase}）',
   'room.right.chooseFirst.pick': 'ピックの順番を決める権利（{phase}）',

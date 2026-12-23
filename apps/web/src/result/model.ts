@@ -1,9 +1,9 @@
 // Shared view-model builders for a finished draft: used by the result page and the PNG renderer so
 // both represent the timeline, killer pool and resolved rights identically.
 import { mapsOf, sortByLocalName, type DraftHistoryEntry, type DraftSet, type TeamSlot } from '@pb/core';
-import { blockLabel, describeDraftEntry, describeRight, killerName, mapNames, rightsBlock, type DescribeCtx } from '../room/describe';
+import { blockLabel, describeDraftEntry, describeRight, killerName, mapName, rightsBlock, type DescribeCtx } from '../room/describe';
 
-export type ResultTimelineKind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override' | 'map';
+export type ResultTimelineKind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override' | 'mapBan' | 'mapPick' | 'mapAuto';
 
 export interface ResultTimelineItem {
   kind: ResultTimelineKind;
@@ -14,6 +14,8 @@ export interface ResultTimelineItem {
   description: string;
   killer?: string;
   killerName?: string;
+  /** Name of the map banned, picked or left over. */
+  mapName?: string;
   setIndex?: number;
   block?: string | null;
   blockTitle?: string | null;
@@ -26,7 +28,8 @@ export interface ResultTimelineItem {
 export interface ResultPoolItem {
   killer: string;
   name: string;
-  map: string | null;
+  /** Names of all the maps the killer could be played on, whatever the draft made of them. */
+  maps: string[];
   use:
     | { kind: 'ban'; team: TeamSlot | null; orderNum?: number }
     | { kind: 'pick'; team: TeamSlot | null; set: number; orderNum?: number }
@@ -35,6 +38,8 @@ export interface ResultPoolItem {
 
 export const isKillerStep = (k: ResultTimelineKind): boolean => k === 'ban' || k === 'pick' || k === 'random' || k === 'last';
 export const isPickLike = (k: ResultTimelineKind): boolean => k === 'pick' || k === 'last';
+/** A map banned or picked by a team: it sits in that team's lane, like a killer. */
+export const isTeamMapStep = (k: ResultTimelineKind): boolean => k === 'mapBan' || k === 'mapPick';
 
 function tossBlockId(e: Extract<DraftHistoryEntry, { type: 'toss' }>): string | null {
   if (e.purpose === 'side') return null;
@@ -105,10 +110,11 @@ export function buildResultTimeline(d: DescribeCtx, entries: readonly DraftHisto
       case 'mapPick':
       case 'mapAuto':
         raw.push({
-          kind: 'map',
+          kind: e.type,
           team: e.type === 'mapAuto' ? null : e.team,
           label: t(`room.seq.${e.type}Set`, { n: e.setIndex + 1 }),
           description,
+          mapName: mapName(d, e.map) ?? e.map,
           setIndex: e.setIndex,
         });
         break;
@@ -200,13 +206,11 @@ export function buildResultPool(
       use.set(s.killer, { kind: 'pick', team: s.pickedBy, set: s.index, orderNum: orderByKiller.get(s.killer) });
     }
   }
-  // A picked killer shows the map it is played on, the others all of theirs.
-  const played = new Map(sets.flatMap((s) => (s.killer && s.map ? [[s.killer, s.map] as const] : [])));
   const killers = d.ruleset.pool.map((id) => d.roster.killer(id) ?? { id, name: id });
   return sortByLocalName(killers, d.lang).map((k) => ({
     killer: k.id,
     name: killerName(d, k.id),
-    map: mapNames(d, played.has(k.id) ? [played.get(k.id)!] : mapsOf(d.ruleset.killerMaps, k.id)),
+    maps: mapsOf(d.ruleset.killerMaps, k.id).map((x) => mapName(d, x) ?? x),
     use: use.get(k.id) ?? null,
   }));
 }

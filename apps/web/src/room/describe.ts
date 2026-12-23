@@ -477,20 +477,12 @@ export function fmtTime(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(lang === 'ja' ? 'ja-JP' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(ms);
 }
 
-/** "Banned maps: Coal Tower 1, Ormond" of a set's map draft, or null. */
-export function bannedMaps(c: Pick<DescribeCtx, 'roster' | 'lang' | 't'>, s: DraftSet): string | null {
-  const maps = mapNames(c, s.mapDraft?.bans.map((b) => b.map) ?? []);
-  return maps && c.t('room.set.mapBans', { maps });
-}
-
-/** "Set 1: The Nurse — Coal Tower 1 — Team A starts on killer (picked by Team A)" */
+/** The outcome of a set, without how it came about: "Set 1: The Nurse — Coal Tower 1 — Team A starts on killer (picked by Team A)" */
 export function describeSet(c: DescribeCtx, s: DraftSet): string {
   const t = c.t;
   const parts = [t('room.setN', { n: s.index + 1 }) + t('room.list.colon') + (s.killer ? killerName(c, s.killer) : '—')];
   const m = mapName(c, s.map);
   if (m) parts.push(m);
-  const banned = bannedMaps(c, s);
-  if (banned) parts.push(banned);
   if (s.killerFirst) parts.push(t('room.set.killerFirst', { team: teamName(c, s.killerFirst) }));
   if (s.pickedBy) parts.push(t('room.set.pickedBy', { team: teamName(c, s.pickedBy) }));
   if (s.overridden) parts.push(t('room.set.overridden'));

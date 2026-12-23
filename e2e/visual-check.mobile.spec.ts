@@ -1,5 +1,5 @@
 // Phone viewport (the `mobile` project): long map names stay whole in the map draft's confirm button,
-// in the sets list under the draft, on the result page and in the shared image. The sets of the last two
+// in the sets list, the killer pool and the timeline, on the result page and in the shared image. The sets of the last two
 // show the killer alone, without the map's picture. MAP_SHOTS=<dir> also keeps screenshots and the PNGs there.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -159,6 +159,14 @@ for (const lang of ['ja', 'en'] as const) {
           await expectMapWhole(sets.getByRole('listitem').nth(1), L(lang, 'room.set.mapTbd'), `sets list ${device}`);
           await expectNoHorizontalOverflow(page, `sets list ${device}`);
           await shot(page, `${lang}-sets-${device}`);
+          // The pool lists all maps, the timeline the ones banned and picked.
+          const tiles = page.getByRole('list', { name: L(lang, 'room.pool.label') }).getByRole('listitem');
+          const tile = tiles.filter({ hasText: killer('the-nurse') });
+          for (const i of maps.keys()) await expectMapWhole(tile, mapName(i), `pool ${device}`);
+          const steps = page.getByTestId('sequence').getByRole('listitem').filter({ has: page.getByTestId('timeline-map') });
+          for (const i of [0, 1]) await expectMapWhole(steps.nth(i), mapName(i), `timeline ${device}`);
+          await tile.scrollIntoViewIfNeeded();
+          await shot(page, `${lang}-pool-${device}`);
         }
         // The narrowest phones scroll the list sideways; the name still wraps.
         await b.page.setViewportSize({ width: 320, height: 568 });
@@ -189,8 +197,13 @@ for (const lang of ['ja', 'en'] as const) {
         await expect(art, 'the killer is the only picture').toHaveCount(1);
         await expect(art).toHaveAttribute('src', k.portrait!);
       }
+      const resultTile = page.getByTestId('result-pool').getByRole('listitem').filter({ hasText: killer('the-nurse') });
+      for (const i of maps.keys()) await expectMapWhole(resultTile, mapName(i), 'result pool');
+      const resultSteps = page.getByTestId('result-timeline-mobile').getByTestId('timeline-map');
+      await expect(resultSteps).toHaveText([0, 1, 0].map((i) => new RegExp(`${mapName(i)}$`)));
       await expectNoHorizontalOverflow(page, 'result');
       await expectNoRawKeys(page);
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `${lang}-result-full.png`), fullPage: true });
       await cards.first().scrollIntoViewIfNeeded();
       await shot(page, `${lang}-result`);
 
@@ -209,9 +222,8 @@ for (const lang of ['ja', 'en'] as const) {
         if (SHOTS) await file.saveAs(join(SHOTS, `${lang}-${name}.png`));
       };
       await saveImage('default');
-      // Without the log, the set cards are the only place the image names the maps.
       const drawn = squash((await page.evaluate(() => (window as unknown as { canvasTexts: string[] }).canvasTexts)).join(''));
-      for (const map of picked) expect(drawn, 'map name in the image').toContain(squash(map));
+      for (const i of maps.keys()) expect(drawn, 'map name in the image').toContain(squash(mapName(i)));
       const images = await page.evaluate(() => (window as unknown as { canvasImages: string[] }).canvasImages);
       for (const k of killers) expect(images, 'killer portrait in the image').toContain(k.portrait);
       expect(images.filter((src) => roster.maps.some((m) => m.image === src)), 'map pictures in the image').toEqual([]);
