@@ -76,7 +76,7 @@ export function RoomGuidePage() {
 
       {chapter('room', <>{spec('room-type')}{spec('room-title')}{spec('room-names')}</>)}
       {chapter('join', <>{spec('join-start')}{spec('join-invite')}{spec('join-size')}{spec('join-grace')}</>)}
-      {chapter('pool', <>{spec('pool-killers')}{spec('pool-maps')}</>)}
+      {chapter('pool', <>{spec('pool-killers')}{spec('pool-maps')}{spec('pool-map-draft')}</>)}
       {chapter(
         'simple',
         <>

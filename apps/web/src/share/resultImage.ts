@@ -2,12 +2,13 @@
 // the killer pool they came from and the text draft log, each as the viewer chooses. Canvas 2D
 // only, so it needs no library. Text comes from describe.ts, so the image says what the result page says, in the
 // viewer's language. Participant names never appear, except as the sides' own names.
-import { finalDraftEntries, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
+import { finalDraftEntries, mapsOf, type DraftHistoryEntry, type DraftSet, type RoomHistoryEntry, type RosterIndex, type TeamSlot } from '@pb/core';
 import {
   buildResultPool,
   buildResultTimeline,
   isKillerStep,
   isPickLike,
+  isTeamMapStep,
   packTimelineRows,
   type ResultPoolItem,
   type ResultTimelineItem,
@@ -37,7 +38,7 @@ export function availableImageItems(input: ResultImageInput): ResultImageItem[] 
     pool: input.d.ruleset.pool.length > 0,
     log: entries.length > 0,
     date: true,
-    map: input.sets.some((s) => s.map),
+    map: input.sets.some((s) => s.map) || input.d.ruleset.pool.some((k) => mapsOf(input.d.ruleset.killerMaps, k).length > 0),
     side: input.sets.some((s) => s.killerFirst),
     link: !!input.url,
   };
@@ -181,6 +182,8 @@ function logTeam(e: DraftHistoryEntry): TeamSlot | null {
     case 'ban':
     case 'pick':
     case 'lastKiller':
+    case 'mapBan':
+    case 'mapPick':
       return e.team;
     case 'override':
       return e.killerFirst ?? null;
@@ -198,10 +201,15 @@ function withoutSides(entries: readonly DraftHistoryEntry[]): DraftHistoryEntry[
   });
 }
 
+/** The entries without anything about maps. */
+const withoutMaps = (entries: readonly DraftHistoryEntry[]): DraftHistoryEntry[] =>
+  entries.filter((e) => e.type !== 'mapBan' && e.type !== 'mapPick' && e.type !== 'mapAuto');
+
 function buildModel(input: ResultImageInput, items: ResultImageItems): Model {
   const { d } = input;
   const all = finalDraftEntries(input.history);
-  const entries = items.side ? all : withoutSides(all);
+  const sided = items.side ? all : withoutSides(all);
+  const entries = items.map ? sided : withoutMaps(sided);
   const timeline = buildResultTimeline(d, entries);
   return {
     d,
@@ -209,12 +217,12 @@ function buildModel(input: ResultImageInput, items: ResultImageItems): Model {
     date: items.date ? fmtDateTime(d.lang, input.completedAt) : '',
     sets: input.sets.map((s) => ({ ...s, map: items.map ? s.map : null, killerFirst: items.side ? s.killerFirst : null })),
     timeline: items.timeline ? timeline : [],
-    pool: items.pool ? buildResultPool(d, entries, input.sets, timeline) : [],
+    pool: items.pool ? buildResultPool(d, entries, input.sets, timeline).map((p) => (items.map ? p : { ...p, maps: [] })) : [],
     log: (items.log ? entries : []).map((e, i) => ({
       n: i + 1,
       text: describeDraftEntry(d, e),
       team: e.type === 'ban' && e.random ? null : logTeam(e),
-      kind: e.type === 'ban' ? 'ban' : e.type === 'pick' || e.type === 'lastKiller' ? 'pick' : e.type === 'toss' ? 'toss' : 'other',
+      kind: e.type === 'ban' || e.type === 'mapBan' ? 'ban' : e.type === 'pick' || e.type === 'lastKiller' || e.type === 'mapPick' ? 'pick' : e.type === 'toss' ? 'toss' : 'other',
     })),
     url: items.link ? input.url : null,
   };
@@ -227,7 +235,6 @@ interface Images {
   portrait: Map<string, HTMLImageElement>;
   /** Square killer icons for the timeline and the pool. */
   icon: Map<string, HTMLImageElement>;
-  map: Map<string, HTMLImageElement>;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -242,7 +249,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 
 /** Load every image the drawing needs. A missing image falls back to a placeholder. */
 async function loadImages(m: Model, roster: RosterIndex): Promise<Images> {
-  const out: Images = { portrait: new Map(), icon: new Map(), map: new Map() };
+  const out: Images = { portrait: new Map(), icon: new Map() };
   const jobs: Promise<void>[] = [];
   const add = (target: Map<string, HTMLImageElement>, key: string, src: string | null | undefined) => {
     if (!src || target.has(key)) return;
@@ -253,7 +260,6 @@ async function loadImages(m: Model, roster: RosterIndex): Promise<Images> {
       const k = roster.killer(s.killer);
       add(out.portrait, s.killer, k?.portrait || k?.icon);
     }
-    if (s.map) add(out.map, s.map, roster.map(s.map)?.image);
   }
   for (const item of m.timeline) {
     if (item.killer) {
@@ -485,16 +491,28 @@ function setColumns(n: number): number {
   return Math.ceil(n / rows);
 }
 
-function setCardTextHeight(m: Model): number {
-  let maxLines = 0;
-  for (const s of m.sets) {
-    let lines = 0;
-    if (mapName(m.d, s.map)) lines++;
-    if (s.killerFirst) lines++;
-    if (s.overridden) lines++;
-    if (lines > maxLines) maxLines = lines;
-  }
-  return maxLines === 0 ? 0 : 12 + maxLines * 20;
+/** Space left and right of a card's text. */
+const CARD_TEXT_PAD = 12;
+/** Height of one text row, and of each further line of a map name. */
+const CARD_ROW_H = 20;
+const CARD_WRAP_H = 17;
+
+/** The set's map name in full, in as many lines as the card needs. Leaves the font set for drawing them. */
+function setMapLines(ctx: CanvasRenderingContext2D, d: DescribeCtx, s: DraftSet, cardW: number): string[] {
+  const map = mapName(d, s.map);
+  ctx.font = font(13, 600);
+  return map ? wrap(ctx, map, cardW - CARD_TEXT_PAD * 2) : [];
+}
+
+/** Text height of every card: that of the set with the most to say, so the cards line up. */
+function setCardTextHeight(ctx: CanvasRenderingContext2D, m: Model, cardW: number): number {
+  const heights = m.sets.map((s) => {
+    const mapLines = setMapLines(ctx, m.d, s, cardW).length;
+    const rows = (mapLines ? 1 : 0) + (s.killerFirst ? 1 : 0) + (s.overridden ? 1 : 0);
+    return rows * CARD_ROW_H + Math.max(0, mapLines - 1) * CARD_WRAP_H;
+  });
+  const max = Math.max(0, ...heights);
+  return max === 0 ? 0 : 12 + max;
 }
 
 function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: number, draw: boolean): number {
@@ -505,7 +523,7 @@ function paintSets(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   const cardW = Math.min(alone ? CARD_MAX_W_ALONE : CARD_MAX_W, (CONTENT - CARD_GAP * (cols - 1)) / cols);
   // Square-to-tall art box so the killer portrait is never squashed into a wide strip.
   const artH = Math.round(cardW * SET_ART_RATIO);
-  const textH = setCardTextHeight(m);
+  const textH = setCardTextHeight(ctx, m, cardW);
   const cardH = artH + textH;
   const rows = Math.ceil(n / cols);
   if (draw) {
@@ -530,16 +548,9 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
   ctx.fill();
   ctx.clip();
 
-  // Art: the map dimmed behind the killer, fading into the card.
-  const mapImg = s.map ? img.map.get(s.map) : undefined;
-  if (mapImg) {
-    ctx.globalAlpha = 0.45;
-    cover(ctx, mapImg, x, y, w, artH);
-    ctx.globalAlpha = 1;
-  } else {
-    ctx.fillStyle = C.surface3;
-    ctx.fillRect(x, y, w, artH);
-  }
+  // Art: the killer on a plain ground, fading into the card.
+  ctx.fillStyle = C.surface3;
+  ctx.fillRect(x, y, w, artH);
   const portrait = s.killer ? img.portrait.get(s.killer) : undefined;
   if (portrait) {
     // Portraits are tall, full-body cutouts: keep the head and shoulders.
@@ -575,15 +586,14 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
 
   // Map and starting side (killer name omitted for a compact card).
   if (textH > 0) {
-    const tx = x + 12;
-    const tw = w - 24;
+    const tx = x + CARD_TEXT_PAD;
+    const tw = w - CARD_TEXT_PAD * 2;
     let ty = y + artH + 17;
-    const map = mapName(d, s.map);
-    if (map) {
-      ctx.font = font(13, 600);
+    const mapLines = setMapLines(ctx, d, s, w);
+    if (mapLines.length) {
       ctx.fillStyle = C.fgSoft;
-      ctx.fillText(fit(ctx, map, tw), tx, ty);
-      ty += 20;
+      mapLines.forEach((line, i) => ctx.fillText(line, tx, ty + i * CARD_WRAP_H));
+      ty += CARD_ROW_H + (mapLines.length - 1) * CARD_WRAP_H;
     }
     if (s.killerFirst) {
       ctx.font = font(11.5, 500);
@@ -594,7 +604,7 @@ function paintSetCard(ctx: CanvasRenderingContext2D, m: Model, img: Images, s: D
       ctx.font = font(12.5, 700);
       ctx.fillStyle = teamColor(s.killerFirst);
       ctx.fillText(fit(ctx, teamName(d, s.killerFirst), tw - lw), tx + lw, ty);
-      ty += 20;
+      ty += CARD_ROW_H;
     }
     if (s.overridden) {
       ctx.font = font(11, 600);
@@ -625,19 +635,45 @@ const TL_PICK_H = 56;
 const TL_NODE_GAP = 7;
 const TL_PHASE_GAP = 16;
 
+/** Map cards: up to three lines of name behind a ✕ or ✓. */
+const TL_MAP_LINE = 15;
+const TL_MAP_PAD = 8;
+const TL_MAP_MARK_W = 15;
+const TL_MAP_TEXT_W = 92;
+const TL_MAP_MAX_LINES = 3;
+
 interface MeasuredNode {
   item: TimelineItem;
   w: number;
   phaseBreak: boolean;
+  /** Lines of a map card's name. */
+  mapLines?: string[];
+}
+
+/** The whole name in at most three lines, widening the card for a name that needs it. Leaves the font set. */
+function mapCardLines(ctx: CanvasRenderingContext2D, name: string): string[] {
+  ctx.font = font(12, 600);
+  const words = name.split(/\s+/).filter((s) => !CJK.test(s));
+  let max = Math.max(TL_MAP_TEXT_W, ...words.map((s) => ctx.measureText(s).width + 1));
+  let lines = wrap(ctx, name, max);
+  while (lines.length > TL_MAP_MAX_LINES) lines = wrap(ctx, name, (max += 8));
+  return lines;
 }
 
 function measureTimelineNode(ctx: CanvasRenderingContext2D, item: TimelineItem): MeasuredNode {
   if (isKillerStep(item.kind)) {
     return { item, w: isPickLike(item.kind) ? TL_PICK_W + 4 : TL_BAN_SIZE + 4, phaseBreak: item.phaseBreak };
   }
+  const mapStep = isTeamMapStep(item.kind);
   ctx.font = font(11, 700);
-  const dotW = item.team ? 12 : 0;
-  const w = Math.max(48, Math.ceil(ctx.measureText(item.label).width) + 18 + dotW);
+  const dotW = item.team && !mapStep ? 12 : 0;
+  const nameW = item.kind === 'mapAuto' ? 6 + ctx.measureText(item.mapName ?? '').width : 0;
+  const w = Math.max(48, Math.ceil(ctx.measureText(item.label).width + nameW) + 18 + dotW);
+  if (mapStep) {
+    const mapLines = mapCardLines(ctx, item.mapName ?? '');
+    const textW = Math.max(...mapLines.map((l) => ctx.measureText(l).width));
+    return { item, w: Math.max(w, Math.ceil(textW) + TL_MAP_MARK_W + TL_MAP_PAD * 2), phaseBreak: item.phaseBreak, mapLines };
+  }
   return { item, w, phaseBreak: item.phaseBreak };
 }
 
@@ -717,7 +753,7 @@ function paintTimelineRow(ctx: CanvasRenderingContext2D, m: Model, img: Images, 
         cx += TL_PHASE_GAP;
       }
     }
-    paintTimelineNode(ctx, m, img, node.item, cx, node.w, topLaneY, axisMidY, botLaneY);
+    paintTimelineNode(ctx, m, img, node, cx, topLaneY, axisMidY, botLaneY);
     cx += node.w;
   }
 }
@@ -726,9 +762,8 @@ function paintTimelineNode(
   ctx: CanvasRenderingContext2D,
   m: Model,
   img: Images,
-  item: TimelineItem,
+  { item, w, mapLines }: MeasuredNode,
   x: number,
-  w: number,
   topLaneY: number,
   axisMidY: number,
   botLaneY: number,
@@ -788,18 +823,41 @@ function paintTimelineNode(
     return;
   }
 
-  // Non-killer event pill (toss, rights, first, side, override)
+  // A team's map ban or pick: the map's name in its lane, what was done on the axis below.
+  if (mapLines && item.team) {
+    const top = item.team === 'team1';
+    const picked = item.kind === 'mapPick';
+    const cardH = mapLines.length * TL_MAP_LINE + 10;
+    const sy = (top ? topLaneY : botLaneY) + (TL_LANE_H - cardH) / 2;
+    ctx.fillStyle = picked ? C.pick : C.borderStrong;
+    if (top) ctx.fillRect(midX - 0.75, sy + cardH, 1.5, axisMidY - (sy + cardH));
+    else ctx.fillRect(midX - 0.75, axisMidY, 1.5, sy - axisMidY);
+    roundRect(ctx, x + 0.5, sy, w - 1, cardH, 7);
+    ctx.fillStyle = C.surface2;
+    ctx.fill();
+    ctx.strokeStyle = picked ? C.pick : C.banBorder;
+    ctx.lineWidth = picked ? 2.5 : 1.25;
+    ctx.stroke();
+    ctx.font = font(12, 900);
+    ctx.fillStyle = picked ? C.pickText : C.ban;
+    ctx.fillText(picked ? '✓' : '✕', x + TL_MAP_PAD, sy + cardH / 2 + 4.5);
+    ctx.font = font(12, 600);
+    ctx.fillStyle = picked ? C.fg : C.fgSoft;
+    mapLines.forEach((l, i) => ctx.fillText(l, x + TL_MAP_PAD + TL_MAP_MARK_W, sy + 16 + i * TL_MAP_LINE));
+  }
+
+  // Non-killer event pill (toss, rights, first, side, map, override)
   const pillH = 24;
   const py = axisMidY - pillH / 2;
   roundRect(ctx, x, py, w, pillH, 12);
   ctx.fillStyle = C.surface3;
   ctx.fill();
-  ctx.strokeStyle = C.border;
+  ctx.strokeStyle = item.kind === 'mapAuto' ? C.pick : C.border;
   ctx.lineWidth = 1;
   ctx.stroke();
 
   let tx = x + 9;
-  if (item.team) {
+  if (item.team && !mapLines) {
     ctx.fillStyle = teamColor(item.team);
     ctx.beginPath();
     ctx.arc(tx + 4, axisMidY, 4, 0, Math.PI * 2);
@@ -808,7 +866,13 @@ function paintTimelineNode(
   }
   ctx.font = font(11, 700);
   ctx.fillStyle = C.muted;
+  if (mapLines) tx = midX - ctx.measureText(item.label).width / 2;
   ctx.fillText(item.label, tx, axisMidY + 4);
+  if (item.kind === 'mapAuto') {
+    tx += ctx.measureText(item.label).width + 6;
+    ctx.fillStyle = C.fg;
+    ctx.fillText(item.mapName ?? '', tx, axisMidY + 4);
+  }
 }
 
 function paintTimelinePickSlot(
@@ -903,11 +967,25 @@ function paintTimelineBanSlot(
 // ---- pool
 
 const POOL_COLS = 12;
+/** Wider tiles where killers have maps, so their names fit. */
+const POOL_COLS_MAPS = 8;
 const POOL_GAP = 8;
 const POOL_ICON = 60;
 const POOL_LINE = 14;
 /** Icon, then up to two lines of name. */
 const POOL_TILE_H = POOL_ICON + 12 + POOL_LINE * 2;
+/** Space around and between the maps' boxes below the name. */
+const POOL_MAP_PAD_X = 6;
+const POOL_MAP_PAD_Y = 3;
+const POOL_MAP_GAP = 4;
+
+/** Each map of a killer in full, as lines. Leaves the font set for drawing them. */
+function poolMapLines(ctx: CanvasRenderingContext2D, p: PoolItem, w: number): string[][] {
+  ctx.font = font(11.5, 500);
+  return p.maps.map((name) => wrap(ctx, name, w - POOL_MAP_PAD_X * 2));
+}
+
+const poolMapBoxH = (lines: readonly string[]) => lines.length * POOL_LINE + POOL_MAP_PAD_Y * 2;
 
 function paintPoolLegend(ctx: CanvasRenderingContext2D, m: Model, y: number, draw: boolean): number {
   const { t } = m.d;
@@ -952,15 +1030,17 @@ function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
   if (!m.pool.length) return top - 22;
   const legendW = paintPoolLegend(ctx, m, top, draw);
   const y = sectionTitle(ctx, `${m.d.t('room.pool.label')} (${m.pool.length})`, top, draw, legendW) + 6;
-  const tileW = (CONTENT - POOL_GAP * (POOL_COLS - 1)) / POOL_COLS;
-  if (draw) {
-    m.pool.forEach((p, i) => {
-      const row = Math.floor(i / POOL_COLS);
-      paintPoolTile(ctx, m, img, p, PAD + (i % POOL_COLS) * (tileW + POOL_GAP), y + row * (POOL_TILE_H + POOL_GAP), tileW);
-    });
+  const cols = m.pool.some((p) => p.maps.length) ? POOL_COLS_MAPS : POOL_COLS;
+  const tileW = (CONTENT - POOL_GAP * (cols - 1)) / cols;
+  let rowY = y;
+  for (let i = 0; i < m.pool.length; i += cols) {
+    const row = m.pool.slice(i, i + cols);
+    if (draw) row.forEach((p, c) => paintPoolTile(ctx, m, img, p, PAD + c * (tileW + POOL_GAP), rowY, tileW));
+    // As tall as the killer with the most to list.
+    const mapsH = Math.max(...row.map((p) => poolMapLines(ctx, p, tileW).reduce((h, lines) => h + poolMapBoxH(lines) + POOL_MAP_GAP, 0)));
+    rowY += POOL_TILE_H + mapsH + POOL_GAP;
   }
-  const rows = Math.ceil(m.pool.length / POOL_COLS);
-  return y + rows * POOL_TILE_H + (rows - 1) * POOL_GAP;
+  return rowY - POOL_GAP;
 }
 
 /**
@@ -968,6 +1048,7 @@ function paintPool(ctx: CanvasRenderingContext2D, m: Model, img: Images, top: nu
  * - Picked: full color, thick solid green frame (no set badge), bold white name.
  * - Banned: desaturated (face still visible, no red slash), dashed team-color frame, crisp red ✕ in the corner, faint name.
  * - Unused: full color at slightly softer opacity, subtle neutral frame, no badge.
+ * Below the name, whatever became of the killer, every map it could be played on.
  */
 function paintPoolTile(ctx: CanvasRenderingContext2D, m: Model, img: Images, p: PoolItem, x: number, y: number, w: number) {
   const banned = p.use?.kind === 'ban';
@@ -1028,6 +1109,16 @@ function paintPoolTile(ctx: CanvasRenderingContext2D, m: Model, img: Images, p: 
   const lines = wrap(ctx, p.name, w);
   const shown = lines.length > 2 ? [lines[0]!, fit(ctx, lines.slice(1).join(' '), w)] : lines;
   shown.forEach((l, i) => ctx.fillText(l, x + w / 2, y + POOL_ICON + 16 + i * POOL_LINE));
+  let my = y + POOL_ICON + 12 + shown.length * POOL_LINE;
+  for (const mapLines of poolMapLines(ctx, p, w)) {
+    const h = poolMapBoxH(mapLines);
+    roundRect(ctx, x, my, w, h, 4);
+    ctx.fillStyle = C.surface2;
+    ctx.fill();
+    ctx.fillStyle = C.fgSoft;
+    mapLines.forEach((l, i) => ctx.fillText(l, x + w / 2, my + POOL_MAP_PAD_Y + 11 + i * POOL_LINE));
+    my += h + POOL_MAP_GAP;
+  }
   ctx.textAlign = 'left';
 }
 

@@ -1,5 +1,5 @@
 // Symbolic preview: who acts when, without running a draft.
-import { phaseSteps, type Ruleset } from '../ruleset';
+import { killersByMapCount, mapRuleOf, mapSteps, mapTiming, phaseSteps, type Ruleset } from '../ruleset';
 import type { PreviewItem, RulesetPreview } from './types';
 import { findRightFor } from './util';
 
@@ -10,6 +10,36 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
   const take = () => {
     remaining = Math.max(0, remaining - 1);
   };
+
+  const counts = killersByMapCount(r).map((x) => x.count);
+  /**
+   * The map draft of a set. Its killer is not known, so every number of maps in the pool is covered:
+   * steps are shared as long as the rules agree, then each group of numbers goes its own way.
+   */
+  const pushMaps = (setIndex: number, blockId: string | null) => {
+    const paths = counts.filter((n) => n > 1).map((n) => ({ n, steps: mapSteps(mapRuleOf(r, setIndex, n), n) }));
+    const walk = (group: typeof paths, done: number) => {
+      for (const kind of ['ban', 'pick'] as const) {
+        for (const by of ['picker', 'opponent'] as const) {
+          const same = group.filter(({ steps }) => steps[done]?.kind === kind && steps[done]?.by === by);
+          if (!same.length) continue;
+          items.push({
+            blockId,
+            setIndex,
+            mapStep: done,
+            mapCounts: same.map((x) => x.n),
+            kind: kind === 'ban' ? 'mapBan' : 'mapPick',
+            actor: { type: 'dynamic', desc: by },
+            remainingAfter: remaining,
+            ...(same.length === counts.length ? {} : { conditional: true as const }),
+          });
+          walk(same, done + 1);
+        }
+      }
+    };
+    walk(paths, 0);
+  };
+  const mapsNow = mapTiming(r) === 'afterPick';
 
   r.blocks.forEach((b, bi) => {
     if (b.type === 'rights') {
@@ -55,6 +85,7 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
           const setIndex = setSources.length;
           setSources.push({ setIndex, blockId: b.id, stepIndex, kind: 'pick' });
           items.push({ blockId: b.id, stepIndex, setIndex, kind: 'pick', actor: { type: 'role', phaseId: b.id, role: s.actor }, remainingAfter: remaining });
+          if (mapsNow) pushMaps(setIndex, b.id);
           break;
         }
         case 'randomBan':
@@ -66,12 +97,14 @@ export function previewRuleset(r: Ruleset): RulesetPreview {
           const setIndex = setSources.length;
           setSources.push({ setIndex, blockId: b.id, stepIndex, kind: 'lastKiller' });
           items.push({ blockId: b.id, stepIndex, setIndex, kind: 'lastKiller', actor: { type: 'auto' }, remainingAfter: remaining });
+          if (mapsNow) pushMaps(setIndex, b.id);
           break;
         }
       }
     });
   });
 
+  if (!mapsNow) setSources.forEach(({ setIndex }) => pushMaps(setIndex, null));
   setSources.forEach(({ setIndex }) => {
     const rule = r.sides[setIndex] ?? { type: 'picker' as const };
     const push = (kind: PreviewItem['kind'], actor: PreviewItem['actor']) =>

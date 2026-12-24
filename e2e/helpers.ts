@@ -175,7 +175,7 @@ export const selectConfirmDialog = (p: Person) => p.page.getByTestId('select-con
 export const confirmSelect = (p: Person) => p.page.getByTestId('confirm-select');
 export const remaining = (p: Person, n: number, total = 15) => p.page.getByText(L(p.lang, 'room.pool.remaining', { n, total }), { exact: true });
 
-export type Turn = 'select' | 'choice' | 'rights' | 'toss' | null;
+export type Turn = 'select' | 'choice' | 'map' | 'rights' | 'toss' | null;
 
 /** Confirm buttons on the coin toss card this viewer may press (own team, or any team for staff). */
 export const tossConfirms = (p: Person) => p.page.getByTestId('toss-reveal').getByRole('button');
@@ -184,6 +184,7 @@ export const tossConfirms = (p: Person) => p.page.getByTestId('toss-reveal').get
 export async function turnOf(p: Person): Promise<Turn> {
   if (await selectPrompt(p).count()) return 'select';
   if (await p.page.getByTestId('action-choice').getByRole('radio').count()) return 'choice';
+  if (await p.page.getByTestId('confirm-map').count()) return 'map';
   if (await p.page.getByTestId('action-rights').getByRole('radio').count()) return 'rights';
   if (await tossConfirms(p).count()) return 'toss';
   return null;
@@ -207,6 +208,15 @@ export async function chooseTeam(p: Person, index: 0 | 1 = 0): Promise<void> {
   const rev = await revision(p);
   await p.page.getByTestId('action-choice').getByRole('radio').nth(index).click();
   await p.page.getByTestId('confirm-choice').click();
+  await applied(p, rev);
+}
+
+/** Bans or picks a map (the first one left, or the one named). */
+export async function chooseMap(p: Person, map?: string): Promise<void> {
+  const maps = p.page.getByTestId('action-map').getByRole('radio', { disabled: false });
+  await (map ? maps.filter({ hasText: map }) : maps).first().click();
+  const rev = await revision(p);
+  await p.page.getByTestId('confirm-map').click();
   await applied(p, rev);
 }
 
@@ -243,6 +253,7 @@ export async function step(people: Person[], opts: { rightFor?: (p: Person) => 0
     if (!turn) continue;
     if (turn === 'select') await selectAndConfirm(p);
     else if (turn === 'choice') await chooseTeam(p);
+    else if (turn === 'map') await chooseMap(p);
     else if (turn === 'toss') await confirmToss(p);
     else await submitRight(p, opts.rightFor?.(p) ?? 0);
     return { who: p, turn };

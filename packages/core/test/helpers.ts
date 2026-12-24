@@ -6,6 +6,7 @@ import {
   drawRandomPlan,
   replay,
   seededRng,
+  mapsOf,
   type DraftAction,
   type DraftActionRecord,
   type DraftLog,
@@ -105,7 +106,17 @@ export function expectConsistent(r: Ruleset, s: DraftState, reserved: readonly s
   expect(s.available).toEqual(r.pool.filter((k) => !used.includes(k) && !reserved.includes(k)));
   s.sets.forEach((set, i) => {
     expect(set.index).toBe(i);
-    expect(set.map).toBe(set.killer !== null ? (r.killerMaps[set.killer] ?? null) : null);
+    const maps = set.killer !== null ? mapsOf(r.killerMaps, set.killer) : [];
+    if (maps.length > 1) {
+      expect(set.mapDraft?.candidates).toEqual(maps);
+      const banned = set.mapDraft!.bans.map((b) => b.map);
+      expect(new Set(banned).size).toBe(banned.length);
+      if (set.map !== null) expect(maps.filter((m) => !banned.includes(m))).toContain(set.map);
+      if (s.status === 'complete') expect(set.map).not.toBeNull();
+    } else {
+      expect(set.mapDraft).toBeUndefined();
+      expect(set.map).toBe(maps[0] ?? null);
+    }
   });
   if (s.status === 'complete') {
     expect(s.pending).toBeNull();

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { localName, matchesSearch, sortByLocalName, type TeamSlot } from '@pb/core';
+import { localName, mapsOf, matchesSearch, sortByLocalName, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { killerName } from './describe';
+import { killerName, mapName } from './describe';
+import { MapOptions } from './MapLabels';
 import { Portrait, TeamBadge } from './ui';
 
 export type KillerState =
@@ -17,7 +18,7 @@ export interface PoolTapBlocked {
 
 /**
  * The killer pool: localized alphabetical order, search by name or alias. Unavailable killers stay
- * in place, dimmed and marked. Only the acting captain (or staff acting for a team) can select;
+ * in place, dimmed and marked, but the maps every killer can be played on stay readable. Only the acting captain (or staff acting for a team) can select;
  * tapping a tile when not allowed reports the tap so the room can explain the current state.
  */
 export function KillerPool({
@@ -65,7 +66,14 @@ export function KillerPool({
   // Nobody here can select now: the whole grid reads as switched off, not as a menu.
   const inert = !selectable && view.status === 'drafting';
   const listRef = useRef<HTMLUListElement>(null);
-  const tile = useFitTile(listRef, killers.length);
+  // All the maps of each killer, banned or not: the pool says what there is, the timeline what became of it.
+  const maps = useMemo(
+    () => killers.map((k) => mapsOf(view.ruleset.killerMaps, k.id).map((x) => mapName(d, x) ?? x)),
+    [killers, view.ruleset.killerMaps, d],
+  );
+  const mapsByKiller = useMemo(() => new Map(killers.map((k, i) => [k.id, maps[i]!])), [killers, maps]);
+  const hasMaps = maps.some((x) => x.length > 0);
+  const tile = useFitTile(listRef, maps);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5">
@@ -93,7 +101,9 @@ export function KillerPool({
         aria-label={t('room.pool.label')}
         data-inert={inert || undefined}
         data-tile={tile ?? undefined}
-        className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5 overflow-y-auto p-0.5"
+        className={`grid min-h-0 flex-1 auto-rows-min gap-1.5 overflow-y-auto p-0.5 ${
+          hasMaps ? 'grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))]'
+        }`}
         style={tile ? { gridTemplateColumns: `repeat(auto-fill, minmax(${tile}px, 1fr))` } : undefined}
       >
         {visible.map((k) => {
@@ -111,6 +121,8 @@ export function KillerPool({
                 ? t('room.pool.pickedFor', { n: st.set + 1 })
                 : '';
           const canPickThis = selectable && !unavailable;
+          const killerMaps = mapsByKiller.get(k.id) ?? [];
+          const dim = canPickThis ? '' : unavailable ? (inert ? 'opacity-30' : 'opacity-45') : inert && !isMate ? 'opacity-50 saturate-50' : 'opacity-80';
           const hoverTone = canPickThis
             ? selectKind === 'ban'
               ? 'cursor-pointer hover:border-ban hover:bg-ban/15 hover:shadow-[0_0_12px_rgb(229_72_77/0.25)]'
@@ -118,18 +130,18 @@ export function KillerPool({
                 ? 'cursor-pointer hover:border-pick hover:bg-pick/15 hover:shadow-[0_0_12px_rgb(48_164_108/0.25)]'
                 : 'cursor-pointer hover:border-border-strong hover:bg-surface-3'
             : unavailable
-              ? `cursor-default ${inert ? 'opacity-30' : 'opacity-45'}`
+              ? 'cursor-default'
               : inert && !isMate
-                ? 'cursor-not-allowed opacity-50 saturate-50'
-                : 'cursor-default opacity-80';
+                ? 'cursor-not-allowed'
+                : 'cursor-default';
           return (
-            <li key={k.id}>
+            <li key={k.id} className={hasMaps ? 'flex' : undefined}>
               <button
                 type="button"
                 data-pool-tile
                 aria-disabled={!canPickThis || undefined}
                 aria-pressed={selectable ? isSel : undefined}
-                aria-label={[name, status, isMate ? t('room.pool.captainChoice') : ''].filter(Boolean).join(' — ')}
+                aria-label={[name, killerMaps.join(t('room.list.sep')), status, isMate ? t('room.pool.captainChoice') : ''].filter(Boolean).join(' — ')}
                 onClick={() => (canPickThis ? onSelect(k.id) : onBlockedTap?.({ killer: k.id, state: st }))}
                 className={`group relative flex w-full flex-col items-center gap-0.5 rounded-md border p-1 text-center transition ${
                   isSel
@@ -137,9 +149,9 @@ export function KillerPool({
                     : isMate
                       ? 'border-dashed border-warn bg-surface-2 ring-1 ring-warn'
                       : 'border-border bg-surface-2'
-                } ${hoverTone}`}
+                } ${hoverTone} ${hasMaps ? '' : dim}`}
               >
-                <span className="relative block w-full max-w-16" style={tile ? { maxWidth: tile - 10 } : undefined}>
+                <span className={`relative block w-full max-w-16 ${hasMaps ? dim : ''}`} style={tile ? { maxWidth: tile - 10 } : undefined}>
                   <Portrait roster={m.roster} slug={k.id} lang={d.lang} className={`aspect-square w-full text-base ${unavailable ? 'grayscale' : ''}`} />
                   {canPickThis && !isSel && selectKind && (
                     <span
@@ -152,9 +164,10 @@ export function KillerPool({
                     </span>
                   )}
                 </span>
-                <span className={`line-clamp-2 min-h-[2lh] leading-tight ${tile && tile >= 120 ? 'text-[13px]' : 'text-[11px]'}`}>
+                <span className={`line-clamp-2 min-h-[2lh] leading-tight ${tile && tile >= 120 ? 'text-[13px]' : 'text-[11px]'} ${hasMaps ? dim : ''}`}>
                   {name}
                 </span>
+                <MapOptions maps={killerMaps} className={tile && tile >= 120 ? 'text-xs' : 'text-[11px]'} />
                 {st.s !== 'available' && (
                   <span
                     className={`absolute top-0.5 left-0.5 flex items-center gap-0.5 rounded px-1 text-[9px] font-bold text-white uppercase ${
@@ -180,19 +193,44 @@ export function KillerPool({
 }
 
 const TILE_MIN = 84;
+/** Room for a map name in at most a few lines. */
+const TILE_MIN_MAPS = 112;
 const TILE_MAX = 176;
 const TILE_GAP = 6;
 /** Tile height for a tile width: square portrait, two lines of name, padding and border. */
 const tileHeight = (w: number) => w + (w >= 120 ? 34 : 28);
+
+/** Estimated height of a killer's maps in a tile (MapOptions), wrapping word by word, or anywhere in Japanese. */
+function mapsHeight(w: number, maps: readonly string[]): number {
+  const px = w >= 120 ? 12 : 11;
+  const max = w - 20;
+  let h = 0;
+  for (const name of maps) {
+    let lines = 1;
+    let x = 0;
+    for (const word of name.match(/[\u2E80-\uFFEF]|[^\s\u2E80-\uFFEF]+\s*/g) ?? []) {
+      const ww = word.length * px * (/[\u2E80-\uFFEF]/.test(word) ? 1 : 0.6);
+      if (x > 0 && x + ww > max) {
+        lines++;
+        x = 0;
+      }
+      x += ww;
+    }
+    h += lines * px * 1.25 + 6;
+  }
+  return h;
+}
 
 /**
  * The widest tile at which every killer still fits the list without scrolling, so a small pool fills
  * the panel instead of sitting in one corner. Only where the list has a fixed height (the desktop
  * one-screen layout); null keeps the default size (and scrolling) everywhere else.
  */
-function useFitTile(ref: RefObject<HTMLUListElement | null>, count: number): number | null {
+function useFitTile(ref: RefObject<HTMLUListElement | null>, maps: readonly (readonly string[])[]): number | null {
   const [tile, setTile] = useState<number | null>(null);
   useEffect(() => {
+    const count = maps.length;
+    const min = maps.some((x) => x.length > 0) ? TILE_MIN_MAPS : TILE_MIN;
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const desktop = window.matchMedia('(min-width: 1024px)');
@@ -203,10 +241,13 @@ function useFitTile(ref: RefObject<HTMLUListElement | null>, count: number): num
       let best: number | null = null;
       for (let cols = 1; cols <= count; cols++) {
         const w = Math.floor((W - TILE_GAP * (cols - 1)) / cols);
-        if (w < TILE_MIN) break;
+        if (w < min) break;
+        const width = Math.min(w, TILE_MAX);
         const rows = Math.ceil(count / cols);
-        if (rows * tileHeight(Math.min(w, TILE_MAX)) + TILE_GAP * (rows - 1) <= H) {
-          best = Math.min(w, TILE_MAX);
+        let needed = rows * tileHeight(width) + TILE_GAP * (rows - 1);
+        for (let i = 0; i < count; i += cols) needed += Math.max(...maps.slice(i, i + cols).map((x) => mapsHeight(width, x)));
+        if (needed <= H) {
+          best = width;
           break;
         }
       }
@@ -220,6 +261,6 @@ function useFitTile(ref: RefObject<HTMLUListElement | null>, count: number): num
       ro.disconnect();
       desktop.removeEventListener('change', measure);
     };
-  }, [ref, count]);
+  }, [ref, maps]);
   return tile;
 }

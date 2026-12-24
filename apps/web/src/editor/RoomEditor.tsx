@@ -31,6 +31,7 @@ import {
   defaultTemplateState,
   effectiveRuleset,
   loadDraft,
+  mapRulesIssue,
   safePreview,
   safeValidate,
   saveDraft,
@@ -50,6 +51,7 @@ import { PreviewSection } from './sections/PreviewSection';
 import { ReviewSection } from './sections/ReviewSection';
 import { RoomOptionsSection, RoomSection } from './sections/RoomSection';
 import { SequenceSection } from './sections/SequenceSection';
+import { MapDraftSection } from './sections/MapDraftSection';
 import { SetsSection } from './sections/SetsSection';
 import { TimerSection } from './sections/TimerSection';
 import { SavedBadge } from './SavedBadge';
@@ -191,8 +193,10 @@ function EditorInner(props: RoomEditorProps) {
       const extra = tryEngine(() => manyExtraBansIssue(state.simple, ruleset.pool.length));
       if (extra.ok && extra.value) list.push(extra.value);
     }
+    const maps = mapRulesIssue(state.ruleset);
+    if (maps) list.push(maps);
     return list;
-  }, [validation, ruleset, state.seq, state.simple]);
+  }, [validation, ruleset, state.seq, state.simple, state.ruleset]);
 
   const allRoomIssues = useMemo(() => {
     const all = configIssues(state.config);
@@ -337,6 +341,7 @@ function EditorInner(props: RoomEditorProps) {
               <RoomOptionsSection />
               <PoolSection />
               <SequenceSection />
+              <MapDraftSection />
               <SetsSection />
               <TimerSection />
               <PreviewSection />

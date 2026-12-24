@@ -91,7 +91,7 @@ function SetCard({
           {s.overridden && <span className="text-[10px] text-warn">{t('room.set.overridden')}</span>}
         </div>
         <div className={`truncate font-semibold ${hero ? 'text-xl' : large ? 'text-base' : 'text-sm'}`}>{s.killer ? killerName(d, s.killer) : '—'}</div>
-        {map && <div className="truncate text-muted">{map}</div>}
+        {map ? <div className="text-muted wrap-anywhere">{map}</div> : s.mapDraft && <div className="text-faint wrap-anywhere">{t('room.set.mapTbd')}</div>}
         {s.killerFirst ? (
           <div className={`flex min-w-0 gap-x-1 ${hero ? 'flex-wrap items-baseline' : 'items-center'}`}>
             <span className="shrink-0 text-muted">{t('room.set.killerFirstLabel')}</span>

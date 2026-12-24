@@ -345,6 +345,7 @@ export function useTutorialRoom() {
       ],
       draft: sim.draft ? draftViewFor(sim.draft, 'team1') : null,
       tentative: sim.tentative,
+      tentativeMap: null, // the tutorial's pool has no maps
       undoRequest: sim.undoRequest,
       abandonRequest: sim.abandonRequest,
       abandonedAt: sim.abandonedAt,

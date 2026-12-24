@@ -130,7 +130,7 @@ export function draftViewFor(state: DraftState, viewerTeam: TeamSlot | null): Dr
 export function timerFor(r: Ruleset, state: DraftState): number | null {
   const p = state.pending;
   if (!p || p.type === 'confirmToss') return null;
-  if (p.type === 'select' || p.type === 'chooseFirst') {
+  if (p.type === 'select' || p.type === 'chooseFirst' || (p.type === 'selectMap' && p.phaseId !== undefined)) {
     const phase = r.blocks.find((b) => b.type === 'phase' && b.id === p.phaseId);
     if (phase && phase.type === 'phase' && phase.timerSec !== undefined) return phase.timerSec;
   }

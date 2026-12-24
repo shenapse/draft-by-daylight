@@ -18,6 +18,7 @@ export const guideEn = {
   'guide.link.room': 'About types and names',
   'guide.link.join': 'About these settings',
   'guide.link.pool': 'About pools and maps',
+  'guide.link.mapDraft': 'About map drafts',
   'guide.link.simple': 'How Simple works',
   'guide.link.custom': 'How Custom works',
   'guide.link.recipes': 'Find the settings for your rules',
@@ -76,7 +77,7 @@ export const guideEn = {
   'guide.special.rights.title': 'Secret request',
   'guide.special.rights.body': 'Both teams choose in secret. Revealed together.',
   'guide.special.maps.title': 'Maps and sides',
-  'guide.special.maps.body': 'Shown on each set and killer.',
+  'guide.special.maps.body': 'Shown on each set and killer. If a killer has several maps, ban or pick one in the window that opens on your turn.',
 
   // Section: FAQ
   'guide.faq.title': 'Common questions',
@@ -114,6 +115,7 @@ export const guideJa: Record<keyof typeof guideEn, string> = {
   'guide.link.room': '種類と名前の違い',
   'guide.link.join': '参加と開始の設定について',
   'guide.link.pool': 'プールとマップについて',
+  'guide.link.mapDraft': 'マップのドラフトについて',
   'guide.link.simple': 'シンプルの仕組み',
   'guide.link.custom': 'カスタムの仕組み',
   'guide.link.recipes': '大会規定から設定を探す',
@@ -172,7 +174,7 @@ export const guideJa: Record<keyof typeof guideEn, string> = {
   'guide.special.rights.title': '権利リクエスト',
   'guide.special.rights.body': '両チームが非公開で選び、同時に公開されます。',
   'guide.special.maps.title': 'マップと開始陣営',
-  'guide.special.maps.body': '各セットとキラーに表示されます。',
+  'guide.special.maps.body': '各セットとキラーに表示されます。キラーに複数のマップがある場合は、手番のときに開く画面でバンやピックをします。',
 
   // Section: FAQ
   'guide.faq.title': 'よくある質問',

@@ -288,7 +288,7 @@ test('self-service room: editor → captains → draft → undo → finalize →
     expect(csvFile.suggestedFilename()).toMatch(/\.history\.csv$/);
     const csvText = readFileSync(await csvFile.path(), 'utf8').replace(/^\uFEFF/, '');
     const lines = csvText.trimEnd().split('\r\n');
-    expect(lines[0]).toBe('n,time,category,type,team,killer,set,phase,by_staff,description');
+    expect(lines[0]).toBe('n,time,category,type,team,killer,set,phase,by_staff,description,map');
     expect(lines).toHaveLength(rows + 1);
     for (const name of [NAME_A, NAME_B]) {
       expect(jsonText).not.toContain(name);

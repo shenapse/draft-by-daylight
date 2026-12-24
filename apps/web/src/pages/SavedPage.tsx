@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { localIsoDate, localName, savedName, sortByLocalName, templateRoomTitle, type SavedContent, type SavedDoc, type SavedKind } from '@pb/core';
+import { countMaps, mapsOf, localIsoDate, localName, savedName, sortByLocalName, templateRoomTitle, type SavedContent, type SavedDoc, type SavedKind } from '@pb/core';
 import { Button, buttonClass, CopyField, Dialog, IconDownload, IconTrash, Notice, Portrait, downloadText, fileSlug } from '../components/ui';
 import { detectSimple, safePreview } from '../editor/model';
 import { RoomSummary } from '../editor/RoomSummary';
@@ -207,13 +207,13 @@ export function SavedPage() {
                 killers.map((k) => rosterIndex.killer(k) ?? { id: k, name: k, aliases: [], portrait: null }),
                 lang,
               ).map((k) => {
-                const map = maps[k.id] ? rosterIndex.map(maps[k.id]!) : undefined;
+                const names = mapsOf(maps, k.id).map((id) => { const m = rosterIndex.map(id); return m ? localName(m, lang) : id; }).join(', ');
                 return (
                   <li key={k.id} className="flex items-center gap-2 rounded-md border border-border bg-surface p-1.5">
                     <Portrait src={'icon' in k ? (k.icon ?? k.portrait) : k.portrait} name={k.name} className="size-9" />
                     <span className="min-w-0">
                       <span className="block truncate text-sm">{localName(k, lang)}</span>
-                      {map && <span className="block truncate text-xs text-muted">{localName(map, lang)}</span>}
+                      {names && <span className="block truncate text-xs text-muted" title={names}>{names}</span>}
                     </span>
                   </li>
                 );
@@ -283,7 +283,7 @@ export function SavedPage() {
 
 function ContentLine({ c }: { c: SavedContent }) {
   const { t } = useI18n();
-  if (c.kind === 'pool') return <>{t('home.poolSummary', { n: c.pool.killers.length, maps: Object.keys(c.pool.killerMaps ?? {}).length })}</>;
+  if (c.kind === 'pool') return <>{t('home.poolSummary', { n: c.pool.killers.length, maps: countMaps(c.pool.killerMaps) })}</>;
   const r = c.kind === 'ruleset' ? c.ruleset : c.template.ruleset;
   return <>{t('home.rulesetSummary', { pool: r.pool.length, sets: r.setCount, seq: t(detectSimple(r) ? 'editor.seq.simple' : 'editor.seq.custom') })}</>;
 }

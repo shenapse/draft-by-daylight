@@ -8,8 +8,8 @@ import { actorTeam, actorText, previewActionText, rightText, type DescribeCtx } 
 import { staticFirstTeam } from '../model';
 
 function kindTone(k: PreviewItem['kind']): string {
-  if (k === 'ban' || k === 'randomBan') return 'border-l-ban';
-  if (k === 'pick' || k === 'lastKiller') return 'border-l-pick';
+  if (k === 'ban' || k === 'randomBan' || k === 'mapBan') return 'border-l-ban';
+  if (k === 'pick' || k === 'lastKiller' || k === 'mapPick') return 'border-l-pick';
   return 'border-l-border-strong';
 }
 
@@ -22,8 +22,8 @@ function secondByRight(it: PreviewItem, blocks: readonly Block[]): boolean {
 
 function KindTag({ kind }: { kind: PreviewItem['kind'] }) {
   const { t } = useI18n();
-  const ban = kind === 'ban' || kind === 'randomBan';
-  const pick = kind === 'pick' || kind === 'lastKiller';
+  const ban = kind === 'ban' || kind === 'randomBan' || kind === 'mapBan';
+  const pick = kind === 'pick' || kind === 'lastKiller' || kind === 'mapPick';
   if (!ban && !pick) return null;
   return (
     <span className={cx('rounded px-1 py-px text-[10px] font-bold tracking-wide uppercase', ban ? 'bg-ban/15 text-ban' : 'bg-pick/15 text-pick')}>
@@ -47,7 +47,7 @@ export function PreviewSection() {
 
   const p = preview.value;
   const setsOk = p.setsProduced === ruleset.setCount;
-  let lastBlock: string | null | undefined;
+  let lastBlock: string | undefined;
 
   return (
     <Section
@@ -84,13 +84,15 @@ export function PreviewSection() {
             <span className="text-right">{t('editor.pv.remaining')}</span>
           </li>
           {p.items.map((it, i) => {
+            const isMap = it.kind === 'mapBan' || it.kind === 'mapPick';
+            const group = it.blockId ?? (isMap ? ':maps' : ':sides');
             const header =
-              it.blockId !== lastBlock ? (
+              group !== lastBlock ? (
                 <li className="bg-surface-3 px-2 py-1 text-xs font-semibold">
-                  {it.blockId ? blockName(it.blockId) : t('editor.pv.sides')}
+                  {it.blockId ? blockName(it.blockId) : t(isMap ? 'editor.sec.maps' : 'editor.pv.sides')}
                 </li>
               ) : null;
-            lastBlock = it.blockId;
+            lastBlock = group;
             const phase = ruleset.blocks.find((b) => b.id === it.blockId);
             const at = phase?.type === 'phase' && phase.repeat && phase.repeat.times > 1 && it.stepIndex !== undefined ? stepSource(phase, it.stepIndex) : null;
             const round =
@@ -118,6 +120,9 @@ export function PreviewSection() {
                   <span className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:col-start-auto sm:row-start-auto">
                     <KindTag kind={it.kind} />
                     {secondByRight(it, ruleset.blocks) ? t('editor.pv.secondFixed', { phase: blockName(it.blockId!) }) : previewActionText(it, c)}
+                    {it.conditional && it.mapCounts && (
+                      <span className="text-xs text-muted">{t('editor.pv.mapCounts', { counts: it.mapCounts.join(t('room.list.sep')) })}</span>
+                    )}
                     {rights?.type === 'rights' && (
                       <span className="text-xs text-muted">
                         ({rightText(rights.rights[0], c)} / {rightText(rights.rights[1], c)})

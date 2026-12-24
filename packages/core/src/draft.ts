@@ -36,7 +36,12 @@ export type DraftAction =
   | { kind: 'chooseFirst'; team: TeamSlot }
   /** The chooser decides which team starts on killer in the pending set. */
   | { kind: 'chooseSide'; team: TeamSlot }
-  /** Staff only, once every step is done: replace a set's killer (must be unused) and/or killer-first team. */
+  /** Ban or pick a map in the pending set's map draft (which one depends on the pending step). */
+  | { kind: 'selectMap'; map: string }
+  /**
+   * Staff only, once every step is done: replace a set's killer (must be unused) and/or killer-first team.
+   * A new killer with several maps reopens that set's map draft (and the draft with it).
+   */
   | { kind: 'override'; setIndex: number; killer?: string; killerFirst?: TeamSlot };
 
 export interface DraftActionRecord {
@@ -102,6 +107,21 @@ export type PendingItem =
   | { type: 'chooseFirst'; team: TeamSlot; phaseId: string }
   | { type: 'chooseSide'; team: TeamSlot; setIndex: number }
   | {
+      /** A step of a set's map draft. */
+      type: 'selectMap';
+      kind: 'ban' | 'pick';
+      team: TeamSlot;
+      setIndex: number;
+      /** Position in this set's map draft, from 0. */
+      stepIndex: number;
+      /** The maps still to choose from. */
+      options: string[];
+      /** The running phase, when the map follows its killer at once. */
+      phaseId?: string;
+      /** Staff changed the set's killer after the draft: only this set's map is drafted again. */
+      redraft?: true;
+    }
+  | {
       type: 'rights';
       blockId: string;
       round: 1 | 2;
@@ -117,13 +137,23 @@ export type PendingItem =
       confirmed: Record<TeamSlot, boolean>;
     };
 
+export interface SetMapDraft {
+  /** The killer's maps when the map draft was set up. */
+  candidates: string[];
+  bans: { map: string; by: TeamSlot }[];
+  /** Who picked the map; null while open, or when it was the last one left. */
+  pickedBy: TeamSlot | null;
+}
+
 export interface DraftSet {
   index: number;
   killer: string | null;
   /** Team credited with the killer; null for random-free "none" credit or not yet determined. */
   pickedBy: TeamSlot | null;
-  /** From ruleset.killerMaps; null when the killer has no map. */
+  /** From ruleset.killerMaps; null when the killer has no map, or while its map draft is open. */
   map: string | null;
+  /** The set's map draft; only for killers with several maps. Open while `map` is null. */
+  mapDraft?: SetMapDraft;
   /** Team that starts on killer; null until resolved. */
   killerFirst: TeamSlot | null;
   /** True if staff overrode this set. */
@@ -160,6 +190,9 @@ export type DraftHistoryEntry = { at: number; byStaff: boolean } & (
   | { type: 'ban'; killer: string; team: TeamSlot | null; random: boolean; phaseId: string; stepIndex: number }
   | { type: 'pick'; killer: string; team: TeamSlot; setIndex: number; phaseId: string; stepIndex: number }
   | { type: 'lastKiller'; killer: string; team: TeamSlot | null; setIndex: number; phaseId: string; stepIndex: number }
+  | { type: 'mapBan' | 'mapPick'; map: string; team: TeamSlot; setIndex: number; killer: string }
+  /** Bans left one map, which settled the set. */
+  | { type: 'mapAuto'; map: string; setIndex: number; killer: string }
   | { type: 'side'; setIndex: number; killerFirst: TeamSlot; via: 'picker' | 'opponent' | 'toss' | 'choice'; chooser?: TeamSlot }
   | { type: 'override'; setIndex: number; killer?: string; previousKiller?: string; killerFirst?: TeamSlot }
 );
@@ -193,6 +226,7 @@ export type ActionError =
   | 'wrong_team'
   | 'unknown_killer'
   | 'unavailable_killer'
+  | 'unavailable_map'
   | 'bad_set_index'
   | 'not_complete'
   | 'already_submitted'
@@ -216,6 +250,8 @@ export function pendingKey(p: PendingItem | null): string {
       return `first:${p.phaseId}`;
     case 'chooseSide':
       return `side:${p.setIndex}`;
+    case 'selectMap':
+      return `map:${p.setIndex}:${p.stepIndex}`;
     case 'rights':
       return `rights:${p.blockId}:${p.round}`;
     case 'confirmToss':

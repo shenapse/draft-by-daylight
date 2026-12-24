@@ -593,6 +593,8 @@ export function simulate(r: Ruleset, seed: number): Draft {
     } else if (p.type === 'select') {
       const av = d.state.available;
       d.select(av[Math.floor(rng() * av.length)]!);
+    } else if (p.type === 'selectMap') {
+      d.act({ kind: 'selectMap', map: p.options[Math.floor(rng() * p.options.length)]! });
     } else {
       d.act({ kind: p.type, team: team() });
     }

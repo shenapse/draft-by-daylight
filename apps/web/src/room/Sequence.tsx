@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   actingTeams,
+  killersByMapCount,
+  mapsOf,
   otherTeam,
   previewRuleset,
   roleTeam,
@@ -15,10 +17,11 @@ import {
 import type { TFn } from '../i18n';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
-import { blockLabel, describeDraftEntry, describePending, killerName, sideText, type DescribeCtx } from './describe';
+import { blockLabel, describeDraftEntry, describePending, killerName, mapName, sideText, type DescribeCtx } from './describe';
+import { MapStepCard } from './MapLabels';
 import { Portrait, TeamBadge, teamIdx } from './ui';
 
-type Kind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override';
+type Kind = 'ban' | 'pick' | 'random' | 'last' | 'rights' | 'first' | 'side' | 'toss' | 'override' | 'mapBan' | 'mapPick' | 'mapAuto';
 
 interface SeqItem {
   key: string;
@@ -33,6 +36,8 @@ interface SeqItem {
   title: string;
   /** The banned or picked killer, once known. */
   killer?: string;
+  /** Name of the banned, picked or left over map, once known. */
+  map?: string;
   /** The phase or rights block the turn belongs to, where known. */
   block?: string | null;
   /** 0-based set index for picks, lastKiller and side steps. */
@@ -75,6 +80,7 @@ interface ScaleStyle {
   centerBan: string;
   centerBanX: string;
   centerUpcoming: string;
+  mapText: string;
   pill: string;
   pillBadge: string;
 }
@@ -107,6 +113,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-6 w-7 rounded',
     centerBanX: 'text-[9px]',
     centerUpcoming: 'h-5 px-1.5 text-[9px]',
+    mapText: 'text-[10px]',
     pill: 'px-1.5 py-0.5 text-[9px]',
     pillBadge: '!size-2.5 !text-[7px]',
   },
@@ -137,6 +144,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-8 w-9 rounded-md',
     centerBanX: 'text-[11px]',
     centerUpcoming: 'h-6 px-2 text-[11px]',
+    mapText: 'text-[11px]',
     pill: 'px-2 py-1 text-[11px]',
     pillBadge: '!size-3 !text-[8px]',
   },
@@ -167,6 +175,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-9 w-10 rounded-md',
     centerBanX: 'text-xs',
     centerUpcoming: 'h-7 px-2 text-xs',
+    mapText: 'text-xs',
     pill: 'px-2.5 py-1 text-xs',
     pillBadge: '!size-3 !text-[8px]',
   },
@@ -197,6 +206,7 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
     centerBan: 'h-10 w-12 rounded-lg',
     centerBanX: 'text-sm',
     centerUpcoming: 'h-7 px-2.5 text-xs',
+    mapText: 'text-xs',
     pill: 'px-2.5 py-1 text-xs',
     pillBadge: '!size-3.5 !text-[9px]',
   },
@@ -207,13 +217,14 @@ const SCALE_STYLES: Record<TimelineScale, ScaleStyle> = {
  * reallocates obvious spare vertical space below a small pool to the timeline, while staying
  * compact for large pools and capping growth so the timeline never overwhelms the room.
  */
-function pickTimelineScale(vw: number, vh: number, poolCount: number): TimelineScale {
+function pickTimelineScale(vw: number, vh: number, poolCount: number, maxMaps: number): TimelineScale {
   const isDesktop = vw >= 1024;
-  // Matches KillerPool's `grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-1.5`.
+  // Matches KillerPool's tiles: at least 5.25rem wide, or 7rem with maps, and a gap of 0.375rem.
   const poolInnerW = Math.max(200, vw - 36);
-  const cols = Math.max(2, Math.floor((poolInnerW + 6) / 90));
+  const cols = Math.max(2, Math.floor((poolInnerW + 6) / (maxMaps ? 118 : 90)));
   const poolRows = Math.max(1, Math.ceil(poolCount / cols));
-  const poolNeededH = poolRows * 108 + 56;
+  // A map name mostly takes one or two lines.
+  const poolNeededH = poolRows * (108 + maxMaps * 26) + 56;
   const chromeH = isDesktop ? 336 : 276;
   const baseTimelineH = isDesktop ? 128 : 104;
   const spareY = vh - chromeH - poolNeededH - baseTimelineH;
@@ -230,7 +241,7 @@ function pickTimelineScale(vw: number, vh: number, poolCount: number): TimelineS
   return 'compact';
 }
 
-function useTimelineScale(poolCount: number): TimelineScale {
+function useTimelineScale(poolCount: number, maxMaps: number): TimelineScale {
   const [vp, setVp] = useState(() =>
     typeof window === 'undefined' ? { w: 1366, h: 768 } : { w: window.innerWidth, h: window.innerHeight },
   );
@@ -239,7 +250,7 @@ function useTimelineScale(poolCount: number): TimelineScale {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  return pickTimelineScale(vp.w, vp.h, poolCount);
+  return pickTimelineScale(vp.w, vp.h, poolCount, maxMaps);
 }
 
 /**
@@ -253,7 +264,8 @@ export function SequenceStrip() {
   const { view, d, teamNames } = m;
   const draft = view.draft;
   const preview = usePreview(view.ruleset);
-  const scale = useTimelineScale(view.ruleset.pool.length);
+  const maxMaps = useMemo(() => Math.max(0, ...killersByMapCount(view.ruleset).map((x) => x.count)), [view.ruleset]);
+  const scale = useTimelineScale(view.ruleset.pool.length, maxMaps);
   const sz = SCALE_STYLES[scale];
   // An abandoned draft has no current or upcoming turn: only what was done.
   const ended = view.status === 'abandoned';
@@ -339,14 +351,15 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
   const { roster, d } = useRoomModel();
   const isNow = x.state === 'current';
   const killerStep = isKillerStep(x.kind);
-  // Team-assigned killer steps sit in the top (team1) or bottom (team2) lane.
+  // Team-assigned killer steps and settled map bans and picks sit in the top (team1) or bottom (team2) lane.
   // Neutral/undecided killer steps and non-killer events sit on the center axis.
-  const laneSlot = killerStep && x.team !== null ? x.team : null;
+  const laneSlot = killerStep || x.map ? x.team : null;
   const colWidth = !killerStep ? sz.colEvent : isPickLike(x.kind) ? sz.colPick : sz.colBan;
 
   const setTag = x.setIndex !== undefined ? t('room.seq.setTag', { n: x.setIndex + 1 }) : null;
 
   const renderTeamSlot = () => {
+    if (x.map) return <MapStepCard name={x.map} banned={x.kind === 'mapBan'} className={`max-w-40 py-0.5 ${sz.mapText}`} />;
     if (isPickLike(x.kind)) {
       if (x.killer) {
         return (
@@ -406,7 +419,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
 
   const renderCenterNode = () => {
     // Team-assigned killer step: show step number on the axis.
-    if (laneSlot) {
+    if (laneSlot && !x.map) {
       const nowBadge =
         laneSlot === 'team1'
           ? 'rounded bg-team1 px-1.5 py-0.5 font-extrabold text-black ring-2 ring-team1/40'
@@ -466,7 +479,7 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
       );
     }
 
-    // Non-killer event (rights, toss, first, side, override)
+    // Non-killer event (rights, toss, first, side, map, override)
     const pillTone = isNow
       ? 'border-2 border-fg bg-surface-3 text-fg shadow-[0_0_8px_rgb(255_255_255/0.2)]'
       : x.state === 'past'
@@ -474,12 +487,17 @@ function TimelineNode({ item: x, phaseBreak, sz }: { item: SeqItem; phaseBreak: 
         : 'border border-dashed border-border-strong bg-surface text-muted';
     const prefix = x.kind === 'rights' ? '★ ' : x.kind === 'first' ? '⇅ ' : '';
     return (
-      <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone}`}>
-        {x.team && <TeamBadge slot={x.team} className={sz.pillBadge} />}
+      <span className={`relative z-10 inline-flex items-center gap-1 rounded-full leading-none font-bold whitespace-nowrap ${sz.pill} ${pillTone} ${x.map && !laneSlot ? '!border-pick' : ''}`}>
+        {x.team && !laneSlot && <TeamBadge slot={x.team} className={sz.pillBadge} />}
         <span>
           {prefix}
           {x.label}
         </span>
+        {x.map && !laneSlot && (
+          <span className={`text-fg ${sz.mapText}`} data-testid="timeline-map" data-map-step="auto">
+            {x.map}
+          </span>
+        )}
       </span>
     );
   };
@@ -562,7 +580,7 @@ function usePreview(r: Ruleset): PreviewItem[] {
 }
 
 function label(t: TFn, kind: Kind, set?: number): string {
-  if ((kind === 'pick' || kind === 'last' || kind === 'side') && set !== undefined) return t(`room.seq.${kind}Set` as never, { n: set + 1 });
+  if ((kind === 'pick' || kind === 'last' || kind === 'side' || kind === 'mapBan' || kind === 'mapPick' || kind === 'mapAuto') && set !== undefined) return t(`room.seq.${kind}Set` as never, { n: set + 1 });
   return t(`room.seq.${kind}` as never);
 }
 
@@ -594,6 +612,18 @@ function pastItem(d: DescribeCtx, e: DraftHistoryEntry, i: number): SeqItem | nu
         detail: killerName(d, e.killer),
         killer: e.killer,
         block: e.phaseId,
+        setIndex: e.setIndex,
+      };
+    case 'mapBan':
+    case 'mapPick':
+    case 'mapAuto':
+      return {
+        ...base,
+        kind: e.type,
+        label: label(t, e.type, e.setIndex),
+        team: e.type === 'mapAuto' ? null : e.team,
+        detail: mapName(d, e.map) ?? e.map,
+        map: mapName(d, e.map) ?? e.map,
         setIndex: e.setIndex,
       };
     case 'side':
@@ -637,6 +667,10 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
       return { ...base, kind: 'first', label: label(t, 'first'), team: p.team, detail: d.teamNames[teamIdx(p.team)], block: p.phaseId };
     case 'chooseSide':
       return { ...base, kind: 'side', label: label(t, 'side', p.setIndex), team: p.team, detail: d.teamNames[teamIdx(p.team)], setIndex: p.setIndex };
+    case 'selectMap': {
+      const kind = p.kind === 'ban' ? 'mapBan' : 'mapPick';
+      return { ...base, kind, label: label(t, kind, p.setIndex), team: p.team, detail: d.teamNames[teamIdx(p.team)], block: p.phaseId, setIndex: p.setIndex };
+    }
     case 'rights':
       return { ...base, kind: 'rights', label: label(t, 'rights'), team: null, detail: sideText(d, 'room.bothTeams'), block: p.blockId };
     case 'confirmToss': {
@@ -647,8 +681,14 @@ function currentItem(d: DescribeCtx, p: PendingItem): SeqItem {
   }
 }
 
-/** Index of the preview item matching the pending item (upcoming items follow it), or -1. */
-function matchPreview(items: PreviewItem[], p: PendingItem): number {
+/** How many maps the killer of a set has; null while the killer is open. */
+function mapCountOf(d: DescribeCtx, draft: DraftView, setIndex: number): number | null {
+  const killer = draft.sets[setIndex]?.killer;
+  return killer ? mapsOf(d.ruleset.killerMaps, killer).length : null;
+}
+
+/** Index of the preview item matching the pending item (upcoming items follow it), or -1. `mapCount`: of the pending map step's killer. */
+function matchPreview(items: PreviewItem[], p: PendingItem, mapCount: number | null): number {
   if (p.type === 'confirmToss') {
     const id = p.key.split(':')[1];
     return items.findIndex((x) => {
@@ -672,6 +712,8 @@ function matchPreview(items: PreviewItem[], p: PendingItem): number {
         return x.kind === 'firstChoice' && x.blockId === p.phaseId;
       case 'chooseSide':
         return x.kind === 'sideChoice' && x.setIndex === p.setIndex;
+      case 'selectMap':
+        return (x.kind === 'mapBan' || x.kind === 'mapPick') && x.setIndex === p.setIndex && x.mapStep === p.stepIndex && x.mapCounts!.includes(mapCount!);
       case 'rights':
         return x.kind === 'rights' && x.blockId === p.blockId;
     }
@@ -684,6 +726,10 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
   let role: Role | undefined;
   let detail = '';
   const a = x.actor;
+  // Map steps of a set whose killer is known: only those its maps call for, and by the right team.
+  const mapSet = x.kind === 'mapBan' || x.kind === 'mapPick' ? draft.sets[x.setIndex!] : undefined;
+  if (mapSet?.killer && !x.mapCounts!.includes(mapCountOf(d, draft, x.setIndex!)!)) return null;
+  if (mapSet?.pickedBy && a.type === 'dynamic') team = a.desc === 'picker' ? mapSet.pickedBy : otherTeam(mapSet.pickedBy);
   if (a.type === 'team') team = a.team;
   else if (a.type === 'role') {
     const first = knownFirst(d.ruleset, draft, a.phaseId);
@@ -704,6 +750,8 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
     pick: 'pick',
     randomBan: 'random',
     lastKiller: 'last',
+    mapBan: 'mapBan',
+    mapPick: 'mapPick',
     sideToss: 'toss',
     sideChoice: 'side',
   };
@@ -720,7 +768,7 @@ function upcomingItem(d: DescribeCtx, x: PreviewItem, i: number, draft: DraftVie
     role,
     setIndex: setIdx,
     detail,
-    title: `${lbl} — ${detail}`,
+    title: `${lbl} — ${detail}${x.conditional && !mapSet?.killer ? ` ${t('room.seq.maybe')}` : ''}`,
     block: x.blockId,
   };
 }
@@ -781,9 +829,21 @@ function buildItems(d: DescribeCtx, draft: DraftView, preview: PreviewItem[]): S
   const p = draft.pending;
   if (!p) return out;
   out.push(currentItem(d, p));
-  const at = matchPreview(preview, p);
+  // Nothing but this set's map is open again after a staff change.
+  const at = p.type === 'selectMap' && p.redraft ? -1 : matchPreview(preview, p, p.type === 'selectMap' ? mapCountOf(d, draft, p.setIndex) : null);
+  const mapCounts = killersByMapCount(d.ruleset).filter((x) => x.count > 1).length;
+  const open = new Set<number>();
   if (at >= 0)
     preview.slice(at + 1).forEach((x, i) => {
+      // From where the map rules part, an open killer decides how the set goes on: one item stands for it.
+      if (x.mapCounts && x.mapCounts.length < mapCounts && !draft.sets[x.setIndex!]?.killer) {
+        if (open.has(x.setIndex!)) return;
+        open.add(x.setIndex!);
+        const lbl = label(d.t, 'mapAuto', x.setIndex);
+        const detail = d.t('room.seq.mapDepends');
+        out.push({ key: `u${i}`, state: 'upcoming', kind: 'mapAuto', label: lbl, team: null, detail, setIndex: x.setIndex, title: `${lbl} — ${detail}`, block: x.blockId });
+        return;
+      }
       const y = upcomingItem(d, x, i, draft);
       if (y) out.push(y);
     });

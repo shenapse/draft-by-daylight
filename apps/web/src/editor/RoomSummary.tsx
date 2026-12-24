@@ -1,6 +1,6 @@
 // The room settings and draft rules at a glance (the editor's review, a saved template's page).
 import type { ReactNode } from 'react';
-import { sideNamesOf, type RoomConfig, type Ruleset } from '@pb/core';
+import { mapsOf, mapTiming, needsMapDraft, sideNamesOf, type RoomConfig, type Ruleset } from '@pb/core';
 import { useI18n } from '../i18n';
 import { shownTeamNames } from '../lib/sideNames';
 import { totalSteps, type SeqMode } from './model';
@@ -46,7 +46,15 @@ export function RoomSummary({
         })}
         {remaining !== undefined && <span className="text-muted"> · {t('editor.review.left', { n: remaining })}</span>}
       </Item>
-      <Item label={t('editor.review.maps')}>{t('editor.review.mapsValue', { n: Object.keys(ruleset.killerMaps).length })}</Item>
+      <Item label={t('editor.review.maps')}>
+        {t('editor.review.mapsValue', { n: ruleset.pool.filter((k) => mapsOf(ruleset.killerMaps, k).length > 0).length })}
+        {needsMapDraft(ruleset) && (
+          <span className="text-muted">
+            {' · '}
+            {t(mapTiming(ruleset) === 'afterPick' ? 'editor.review.mapDraftNow' : 'editor.review.mapDraftLater')}
+          </span>
+        )}
+      </Item>
       <Item label={t('editor.sec.timer')}>
         {ruleset.timer.defaultSec === null ? t('editor.timer.off') : t('editor.review.timerValue', { n: ruleset.timer.defaultSec })}
       </Item>

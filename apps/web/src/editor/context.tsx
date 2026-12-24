@@ -2,10 +2,10 @@ import { createContext, useContext } from 'react';
 import type { RulesetIssue, RulesetPreview, Ruleset, TeamSlot } from '@pb/core';
 import type { ConfigField, ConfigIssue, EditorState, EngineResult } from './model';
 
-export type SectionId = 'room' | 'options' | 'pool' | 'sequence' | 'sets' | 'timer' | 'preview' | 'issues' | 'review';
-export const SECTION_IDS: readonly SectionId[] = ['room', 'options', 'pool', 'sequence', 'sets', 'timer', 'preview', 'issues', 'review'];
+export type SectionId = 'room' | 'options' | 'pool' | 'sequence' | 'maps' | 'sets' | 'timer' | 'preview' | 'issues' | 'review';
+export const SECTION_IDS: readonly SectionId[] = ['room', 'options', 'pool', 'sequence', 'maps', 'sets', 'timer', 'preview', 'issues', 'review'];
 /** Sections behind the "Advanced settings" disclosure: a first room needs none of them. */
-export const ADVANCED_SECTIONS: readonly SectionId[] = ['options', 'pool', 'sequence', 'sets', 'timer', 'preview'];
+export const ADVANCED_SECTIONS: readonly SectionId[] = ['options', 'pool', 'sequence', 'maps', 'sets', 'timer', 'preview'];
 export const sectionAnchor = (s: SectionId) => `ed-sec-${s}`;
 /** `data-anchor` of the input of a required room field. */
 export const fieldAnchor = (f: ConfigField) => `ed-field-${f}`;

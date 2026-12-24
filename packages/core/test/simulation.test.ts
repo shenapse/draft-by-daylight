@@ -51,7 +51,24 @@ function variants(): Ruleset[] {
       b.type === 'phase' && b.id === 'bans' ? { ...b, steps: b.steps.map((s, i) => (i % 3 === 2 ? { type: 'randomBan' as const } : s)) } : b,
     ),
   };
-  return [communityCupGroup, communityCupFinals, communityCupFinalsAdvance, resubmit, priority, randomBans];
+  const maps = roster.maps.map((m) => m.id);
+  const withMaps = (r: Ruleset, timing: 'afterPick' | 'afterKillers'): Ruleset => ({
+    ...r,
+    killerMaps: Object.fromEntries(r.pool.map((k, i) => [k, maps.slice(i, i + (i % 5))])),
+    mapDraft: {
+      timing,
+      byCount: { 2: { type: 'opponent' }, 3: { type: 'veto', first: 'opponent', bans: 2, pick: 'picker' }, 4: { type: 'veto', first: 'picker', bans: 2, pick: 'opponent' } },
+    },
+  });
+  /** The earlier form with one rule per set. */
+  const perSet = (r: Ruleset): Ruleset => ({
+    ...r,
+    mapDraft: {
+      timing: 'afterPick',
+      sets: r.sides.map((_, i) => ([{ type: 'veto', first: 'opponent', bans: 2, pick: 'picker' }, { type: 'opponent' }, { type: 'veto', first: 'picker', bans: 9, pick: 'opponent' }] as const)[i % 3]!),
+    },
+  });
+  return [communityCupGroup, communityCupFinals, communityCupFinalsAdvance, resubmit, priority, randomBans, withMaps(communityCupGroup, 'afterPick'), withMaps(randomBans, 'afterKillers'), perSet(withMaps(communityCupFinals, 'afterPick'))];
 }
 
 function checkInvariants(r: Ruleset, s: DraftState, log?: DraftLog) {
@@ -106,6 +123,8 @@ function play(r: Ruleset, seed: number): DraftState {
       const av = d.state.available;
       expect(av.length).toBeGreaterThan(0);
       d.select(av[Math.floor(rng() * av.length)]!);
+    } else if (p.type === 'selectMap') {
+      d.act({ kind: 'selectMap', map: p.options[Math.floor(rng() * p.options.length)]! });
     } else {
       d.act({ kind: p.type, team: team() });
     }
@@ -120,6 +139,11 @@ function play(r: Ruleset, seed: number): DraftState {
     const setIndex = Math.floor(rng() * r.setCount);
     const choices = [d.state.sets[setIndex]!.killer!, ...d.state.available];
     d.act({ kind: 'override', setIndex, killer: choices[Math.floor(rng() * choices.length)]!, killerFirst: team() }, null, true);
+    while (d.state.pending?.type === 'selectMap') {
+      const { options } = d.state.pending;
+      expect(d.state.pending.setIndex).toBe(setIndex);
+      d.act({ kind: 'selectMap', map: options[Math.floor(rng() * options.length)]! });
+    }
     checkInvariants(r, d.state);
   }
   // Replaying the final log from scratch gives the same state.
