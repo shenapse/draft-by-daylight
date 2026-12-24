@@ -1,52 +1,64 @@
-// /guide/organizer — for the people who run an event: finished setups to choose from, advice on rules,
+// /guide/organizer, /guide/organizer/:chapter — for the people who run an event: finished setups to choose from, advice on rules,
 // preparation, the day itself and trouble. What each setting does is in the room guide (/guide/room).
 // The text is in guide/organizerContent.ts.
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { EVENT_EXAMPLES, RULE_EXAMPLES, eventTemplate, previewRuleset, type EventExample, type RuleExampleId } from '@pb/core';
 import { Button, Checkbox, cx, IconCheck, IconClose, Notice } from '../components/ui';
 import { SequenceStrip } from '../editor/SequenceStrip';
 import { sidesDrafted, type EditorState } from '../editor/model';
-import { guidePath, movedTo, ORGANIZER_CHAPTERS } from '../guide/anchors';
+import { guidePath, ORGANIZER_CHAPTERS, type OrganizerChapterId } from '../guide/anchors';
 import { basePool, builderPlan, newTemplateState, storeBuilder, templateStateFrom } from '../guide/builderState';
 import { estimate, GUIDE_COMMON } from '../guide/common';
-import { Bullets, Chapter, Fold, GuideLayout, P, Part, See, Table } from '../guide/layout';
+import { Bullets, Chapter, Fold, GuideLayout, GuideRoute, P, Part, See, Table } from '../guide/layout';
 import { ORGANIZER_CONTENT, type EventText, type OrganizerContent } from '../guide/organizerContent';
 import { Rich } from '../guide/Rich';
+import { organizerTexts } from '../guide/search';
 import { useI18n } from '../i18n';
 import { openFromGuide } from './templates';
 
 export function OrganizerGuidePage() {
-  const { hash } = useLocation();
-  const moved = movedTo(hash);
-  // Links from before the guides were split still lead to what they were about.
-  return moved ? <Navigate to={moved} replace /> : <Guide />;
+  return (
+    <GuideRoute guide="organizer" chapters={ORGANIZER_CHAPTERS}>
+      {(chapter) => <Guide current={chapter} />}
+    </GuideRoute>
+  );
 }
 
-function Guide() {
+function Guide({ current }: { current: OrganizerChapterId | null }) {
   const { lang } = useI18n();
   const c = ORGANIZER_CONTENT[lang];
+  const texts = useMemo(() => organizerTexts(c), [c]);
   const navigate = useNavigate();
   const open = (state: EditorState) => openFromGuide(navigate, state);
+  const chapter: Record<OrganizerChapterId, () => ReactNode> = {
+    plan: () => <Plan c={c} />,
+    example: () => <Examples c={c} onOpen={open} />,
+    design: () => <Design c={c} />,
+    recipes: () => <Recipes c={c} onOpen={open} />,
+    prepare: () => <Prepare c={c} />,
+    run: () => <Run c={c} />,
+    trouble: () => <Trouble c={c} />,
+  };
 
   return (
-    <GuideLayout guide="organizer" head={c.head} chapters={ORGANIZER_CHAPTERS}>
-      <Chapter id="plan" lead={c.leads.plan}>
-        <Part id="plan-tool">
-          <Table head={c.plan.head} rows={c.plan.rows} />
-          <Notice>{c.plan.note}</Notice>
-        </Part>
-        <Part id="plan-order">
-          <Bullets ordered items={c.plan.order} />
-        </Part>
-      </Chapter>
-      <Examples c={c} onOpen={open} />
-      <Design c={c} />
-      <Recipes c={c} onOpen={open} />
-      <Prepare c={c} />
-      <Run c={c} />
-      <Trouble c={c} />
+    <GuideLayout guide="organizer" head={c.head} chapters={ORGANIZER_CHAPTERS} leads={c.leads} texts={texts} current={current}>
+      {current && chapter[current]()}
     </GuideLayout>
+  );
+}
+
+function Plan({ c }: { c: OrganizerContent }) {
+  return (
+    <Chapter id="plan" lead={c.leads.plan}>
+      <Part id="plan-tool">
+        <Table head={c.plan.head} rows={c.plan.rows} />
+        <Notice>{c.plan.note}</Notice>
+      </Part>
+      <Part id="plan-order">
+        <Bullets ordered items={c.plan.order} />
+      </Part>
+    </Chapter>
   );
 }
 

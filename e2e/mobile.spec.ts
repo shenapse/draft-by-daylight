@@ -158,6 +158,22 @@ test('phone: the long guides fit, and their contents unfold and lead on', async 
       await page.evaluate(() => document.querySelectorAll('article details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
       await expectNoHorizontalOverflow(page, `${guide} guide`);
       await expectNoRawKeys(page);
+
+      // The search is behind the same bar, which closes on the way to what was found.
+      await toc.locator('summary').tap();
+      await toc.getByRole('searchbox').fill(titles[part]);
+      await expectNoHorizontalOverflow(page, `${guide} guide, search`);
+      const found = toc.getByTestId('guide-results').getByRole('link').first();
+      await expect(found).toContainText(titles[part]);
+      await found.tap();
+      await expect(found).toBeHidden();
+      await expect(heading).toBeInViewport();
+      await expect(toc.getByRole('searchbox')).toBeHidden();
+      expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.height);
+
+      await page.goto(`/guide/${guide}`);
+      await expect(page.getByTestId('chapter-index')).toBeVisible();
+      await expectNoHorizontalOverflow(page, `${guide} guide, overview`);
     }
   } finally {
     await closeAll(people);
