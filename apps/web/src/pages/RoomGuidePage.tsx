@@ -1,4 +1,4 @@
-// /guide/room — how to make a room and what every setting and control does, whatever the room is for.
+// /guide/room, /guide/room/:chapter — how to make a room and what every setting and control does, whatever the room is for.
 // The text is in guide/roomContent.ts.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -7,9 +7,10 @@ import { buttonClass, IconDown, StatusIcon } from '../components/ui';
 import { guidePath, ROOM_CHAPTERS, type GuideAnchor, type RoomChapterId } from '../guide/anchors';
 import { loadBuilder, storeBuilder, type BuilderState } from '../guide/builderState';
 import { DraftFlow } from '../guide/DraftFlow';
-import { Bullets, Chapter, GuideLayout, P, Part, Table, Terms } from '../guide/layout';
+import { Bullets, Chapter, GuideLayout, GuideRoute, P, Part, Table, Terms } from '../guide/layout';
 import { Rich } from '../guide/Rich';
 import { ROOM_CONTENT, type RoomContent } from '../guide/roomContent';
+import { roomTexts } from '../guide/search';
 import { TeamBuilder } from '../guide/TeamBuilder';
 import { useI18n } from '../i18n';
 import { roster } from '../lib/roster';
@@ -18,29 +19,32 @@ import { forkPath, openFromGuide } from './templates';
 const DUEL = BUILT_IN_TEMPLATES.find((x) => x.id === 'builtin-1v1')!.template.ruleset;
 
 export function RoomGuidePage() {
+  return (
+    <GuideRoute guide="room" chapters={ROOM_CHAPTERS}>
+      {(chapter) => <Guide current={chapter} />}
+    </GuideRoute>
+  );
+}
+
+function Guide({ current }: { current: RoomChapterId | null }) {
   const { lang } = useI18n();
   const c = ROOM_CONTENT[lang];
-  const navigate = useNavigate();
-  const [builder, setBuilder] = useState<BuilderState>(loadBuilder);
-  const duelPlan = useMemo(() => planSimpleDraft({ pool: DUEL.pool, bansPerTeam: 3, setCount: DUEL.setCount }, roster), []);
-
-  useEffect(() => storeBuilder(builder), [builder]);
-
-  const chapter = (id: RoomChapterId, children: ReactNode) => (
-    <Chapter id={id} lead={c.leads[id]}>
-      {children}
-    </Chapter>
-  );
-  const spec = (id: keyof RoomContent['specs'], children?: ReactNode) => (
-    <SpecPart id={id} c={c}>
-      {children}
-    </SpecPart>
-  );
-
+  const texts = useMemo(() => roomTexts(c), [c]);
   return (
-    <GuideLayout guide="room" head={c.head} chapters={ROOM_CHAPTERS}>
-      {chapter(
-        'overview',
+    <GuideLayout guide="room" head={c.head} chapters={ROOM_CHAPTERS} leads={c.leads} texts={texts} current={current}>
+      {current && (
+        <Chapter id={current} lead={c.leads[current]}>
+          <ChapterBody id={current} c={c} />
+        </Chapter>
+      )}
+    </GuideLayout>
+  );
+}
+
+function ChapterBody({ id, c }: { id: RoomChapterId; c: RoomContent }) {
+  switch (id) {
+    case 'overview':
+      return (
         <>
           <Part id="overview-model">
             <P text={c.model.lead} />
@@ -51,67 +55,87 @@ export function RoomGuidePage() {
             <Table head={c.life.head} rows={c.life.rows} />
             <P text={c.life.note} />
           </Part>
-        </>,
-      )}
-
-      {chapter(
-        'create',
-        (['create-template', 'create-custom', 'create-direct'] as const).map((id) => {
-          const w = c.ways[id];
-          return (
-            <Part key={id} id={id} see={w.see}>
-              <P text={w.when} />
-              <Bullets ordered items={w.steps} />
-              <Link
-                to={id === 'create-template' ? '/' : id === 'create-custom' ? forkPath('builtin-1v1') : '/new'}
-                className={buttonClass('secondary', 'md', 'max-sm:w-full')}
-                data-testid={`guide-${id}`}
-              >
-                {w.action}
-              </Link>
-            </Part>
-          );
-        }),
-      )}
-
-      {chapter('room', <>{spec('room-type')}{spec('room-title')}{spec('room-names')}</>)}
-      {chapter('join', <>{spec('join-start')}{spec('join-invite')}{spec('join-size')}{spec('join-grace')}</>)}
-      {chapter('pool', <>{spec('pool-killers')}{spec('pool-maps')}{spec('pool-map-draft')}</>)}
-      {chapter(
-        'simple',
+        </>
+      );
+    case 'create':
+      return <Ways c={c} />;
+    case 'simple':
+      return <Simple c={c} />;
+    case 'check':
+      return (
         <>
-          {spec('simple-settings')}
-          {spec('simple-math')}
-          {spec(
-            'simple-order',
-            <figure>
-              <figcaption className="mb-2 text-sm font-semibold">{c.orderExample}</figcaption>
-              <DraftFlow plan={duelPlan} text={c.flow} killers={DUEL.pool} />
-            </figure>,
-          )}
-          <Part id="simple-try" see={['simple-math', 'design-presets', 'example']}>
-            <P text={c.builder.lead} />
-            <TeamBuilder c={c} state={builder} onChange={setBuilder} onOpen={(s) => openFromGuide(navigate, s)} />
-          </Part>
-        </>,
-      )}
-      {chapter('custom', <>{spec('custom-blocks')}{spec('custom-first')}{spec('custom-steps')}{spec('custom-repeat')}{spec('custom-rights')}</>)}
-      {chapter('sides', <>{spec('sides-sets')}{spec('sides-rules')}</>)}
-      {chapter('timer', <>{spec('timer-default')}{spec('timer-zero')}</>)}
-      {chapter('check', <>{spec('check-preview')}<Errors c={c} /></>)}
-      {chapter('save', <>{spec('save-units')}{spec('save-places')}{spec('save-json')}</>)}
-      {chapter(
-        'live',
-        <>
-          {spec('live-invite')}
-          {spec('live-lobby')}
-          {spec('live-powers', <Table head={[c.labels.action, c.labels.staffed, c.labels.self]} rows={c.powers.map((p) => [p.action, p.staffed, p.self])} />)}
-          {spec('live-staff')}
-          {spec('live-fix')}
-          {spec('live-result')}
-        </>,
-      )}
-    </GuideLayout>
+          <SpecPart id="check-preview" c={c} />
+          <Errors c={c} />
+        </>
+      );
+    case 'live':
+      return <Specs c={c} ids={['live-invite', 'live-lobby', 'live-powers', 'live-staff', 'live-fix', 'live-result']} />;
+    case 'room':
+      return <Specs c={c} ids={['room-type', 'room-title', 'room-names']} />;
+    case 'join':
+      return <Specs c={c} ids={['join-start', 'join-invite', 'join-size', 'join-grace']} />;
+    case 'pool':
+      return <Specs c={c} ids={['pool-killers', 'pool-maps', 'pool-map-draft']} />;
+    case 'custom':
+      return <Specs c={c} ids={['custom-blocks', 'custom-first', 'custom-steps', 'custom-repeat', 'custom-rights']} />;
+    case 'sides':
+      return <Specs c={c} ids={['sides-sets', 'sides-rules']} />;
+    case 'timer':
+      return <Specs c={c} ids={['timer-default', 'timer-zero']} />;
+    case 'save':
+      return <Specs c={c} ids={['save-units', 'save-places', 'save-json']} />;
+  }
+}
+
+function Specs({ ids, c }: { ids: (keyof RoomContent['specs'])[]; c: RoomContent }) {
+  return ids.map((id) => (
+    <SpecPart key={id} id={id} c={c}>
+      {id === 'live-powers' && <Table head={[c.labels.action, c.labels.staffed, c.labels.self]} rows={c.powers.map((p) => [p.action, p.staffed, p.self])} />}
+    </SpecPart>
+  ));
+}
+
+function Ways({ c }: { c: RoomContent }) {
+  return (['create-template', 'create-custom', 'create-direct'] as const).map((id) => {
+    const w = c.ways[id];
+    return (
+      <Part key={id} id={id} see={w.see}>
+        <P text={w.when} />
+        <Bullets ordered items={w.steps} />
+        <Link
+          to={id === 'create-template' ? '/' : id === 'create-custom' ? forkPath('builtin-1v1') : '/new'}
+          className={buttonClass('secondary', 'md', 'max-sm:w-full')}
+          data-testid={`guide-${id}`}
+        >
+          {w.action}
+        </Link>
+      </Part>
+    );
+  });
+}
+
+function Simple({ c }: { c: RoomContent }) {
+  const navigate = useNavigate();
+  const [builder, setBuilder] = useState<BuilderState>(loadBuilder);
+  const duelPlan = useMemo(() => planSimpleDraft({ pool: DUEL.pool, bansPerTeam: 3, setCount: DUEL.setCount }, roster), []);
+
+  useEffect(() => storeBuilder(builder), [builder]);
+
+  return (
+    <>
+      <SpecPart id="simple-settings" c={c} />
+      <SpecPart id="simple-math" c={c} />
+      <SpecPart id="simple-order" c={c}>
+        <figure>
+          <figcaption className="mb-2 text-sm font-semibold">{c.orderExample}</figcaption>
+          <DraftFlow plan={duelPlan} text={c.flow} killers={DUEL.pool} />
+        </figure>
+      </SpecPart>
+      <Part id="simple-try" see={['simple-math', 'design-presets', 'example']}>
+        <P text={c.builder.lead} />
+        <TeamBuilder c={c} state={builder} onChange={setBuilder} onOpen={(s) => openFromGuide(navigate, s)} />
+      </Part>
+    </>
   );
 }
 

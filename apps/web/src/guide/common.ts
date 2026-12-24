@@ -5,6 +5,20 @@ import type { GuideAnchor } from './anchors';
 
 export interface GuideCommon {
   toc: string;
+  /** The bar on phones, which holds both. */
+  tocAndSearch: string;
+  /** The first page of a guide. */
+  overview: string;
+  chapters: string;
+  chapterNav: string;
+  prev: string;
+  next: string;
+  search: {
+    label: string;
+    clear: string;
+    results: (n: number) => string;
+    none: string;
+  };
   see: string;
   /** Before the name of a place in the other guide. */
   inGuide: { room: string; organizer: string };
@@ -15,6 +29,18 @@ export interface GuideCommon {
 
 const ja: GuideCommon = {
   toc: '目次',
+  tocAndSearch: '目次・検索',
+  overview: 'ガイドのトップ',
+  chapters: '章の一覧',
+  chapterNav: '前後の章',
+  prev: '前の章',
+  next: '次の章',
+  search: {
+    label: 'このガイドを検索',
+    clear: '検索をクリア',
+    results: (n) => `${n}件`,
+    none: '見つかりませんでした。短い言葉や別の言い方で試してください。',
+  },
   see: '関連',
   inGuide: { room: '作成ガイド', organizer: '運営ガイド' },
   minutes: (m, s) => (m ? `約${m}分${s ? `${s}秒` : ''}` : `約${s}秒`),
@@ -109,6 +135,18 @@ const ja: GuideCommon = {
 
 const en: GuideCommon = {
   toc: 'Contents',
+  tocAndSearch: 'Contents & search',
+  overview: 'Guide overview',
+  chapters: 'Chapters',
+  chapterNav: 'Previous and next chapter',
+  prev: 'Previous chapter',
+  next: 'Next chapter',
+  search: {
+    label: 'Search this guide',
+    clear: 'Clear search',
+    results: (n) => `${n} ${n === 1 ? 'result' : 'results'}`,
+    none: 'Nothing found. Try a shorter or different word.',
+  },
   see: 'See also',
   inGuide: { room: 'Room guide', organizer: 'Event guide' },
   minutes: (m, s) => `About ${[m ? `${m} min` : '', s || !m ? `${s} s` : ''].filter(Boolean).join(' ')}`,

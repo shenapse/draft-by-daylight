@@ -43,7 +43,20 @@ export const GUIDE_PATHS: Record<GuideId, string> = { player: '/guide', room: '/
 const inRoomGuide = new Set<string>(ROOM_CHAPTERS.flatMap((c) => [c.id, ...c.parts]));
 
 export const guideOf = (anchor: GuideAnchor): GuideId => (inRoomGuide.has(anchor) ? 'room' : 'organizer');
-export const guidePath = (anchor: GuideAnchor): string => `${GUIDE_PATHS[guideOf(anchor)]}#${anchor}`;
+
+const chapters: ReadonlyMap<string, ChapterId> = new Map(
+  [...ROOM_CHAPTERS, ...ORGANIZER_CHAPTERS].flatMap((c) => [c.id, ...c.parts].map((anchor) => [anchor, c.id] as const)),
+);
+const isAnchor = (id: string): id is GuideAnchor => chapters.has(id);
+
+/** The chapter a place is in: a chapter is in itself. */
+export const chapterOf = (anchor: GuideAnchor): ChapterId => chapters.get(anchor)!;
+
+/** Every chapter is a page of its own, and its parts are places on that page. */
+export const guidePath = (anchor: GuideAnchor): string => {
+  const chapter = chapterOf(anchor);
+  return `${GUIDE_PATHS[guideOf(anchor)]}/${chapter}${anchor === chapter ? '' : `#${anchor}`}`;
+};
 
 /** Places the organizer guide used to have, for links made before the guides were split by purpose. */
 const MOVED: Record<string, GuideAnchor> = {
@@ -62,4 +75,10 @@ const MOVED: Record<string, GuideAnchor> = {
 export const movedTo = (hash: string): string | null => {
   const id = hash.slice(1);
   return Object.hasOwn(MOVED, id) ? guidePath(MOVED[id]!) : null;
+};
+
+/** Where an address from before each chapter had a page (`/guide/room#…`) leads now, if it named a place. */
+export const oldAddress = (guide: GuideId, hash: string): string | null => {
+  const id = hash.slice(1);
+  return (guide === 'organizer' ? movedTo(hash) : null) ?? (isAnchor(id) ? guidePath(id) : null);
 };

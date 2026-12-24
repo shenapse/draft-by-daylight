@@ -1,14 +1,16 @@
-// The frame and the building blocks of the two long guides: contents at the side (a bar on phones),
-// numbered chapters, and parts that can each be linked to.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigationType } from 'react-router';
+// The frame and the building blocks of the two long guides: an overview, a page for each numbered
+// chapter, parts that can each be linked to, and the contents with a search at the side (a bar on phones).
+import { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Link, Navigate, useLocation, useNavigationType, useParams } from 'react-router';
 import { GuideNext, GuideSwitch } from '../components/GuideLink';
-import { cx, IconDown } from '../components/ui';
+import { cx, IconDown, IconSearch } from '../components/ui';
 import { useI18n } from '../i18n';
 import { PageShell } from '../pages/PageShell';
-import { guideOf, guidePath, type ChapterId, type GuideAnchor, type GuideId, type PartId } from './anchors';
+import { GUIDE_PATHS, guideOf, guidePath, oldAddress, type ChapterId, type GuideAnchor, type GuideId, type PartId } from './anchors';
 import { GUIDE_COMMON } from './common';
 import { Rich } from './Rich';
+import type { GuideTexts } from './search';
+import { SearchBox, SearchResults, useGuideSearch } from './SearchBox';
 
 type Chapters = readonly { id: ChapterId; parts: readonly PartId[] }[];
 
@@ -20,14 +22,16 @@ export interface GuideHead {
 }
 
 /** Goes to the place in the address, also when it is already the current one. */
-function useAnchorScroll() {
+function useAnchorScroll(chapter: ChapterId | null) {
   const { hash, key } = useLocation();
   const nav = useNavigationType();
   useEffect(() => {
     const el = hash ? document.getElementById(hash.slice(1)) : null;
     if (!el) {
       // Going back returns to where the reader was.
-      if (nav !== 'POP') window.scrollTo({ top: 0 });
+      if (nav === 'POP') return;
+      window.scrollTo({ top: 0 });
+      if (chapter) document.getElementById(`${chapter}-h`)?.focus({ preventScroll: true });
       return;
     }
     const go = () => el.scrollIntoView({ block: 'start' });
@@ -46,62 +50,83 @@ function useAnchorScroll() {
     const timer = window.setTimeout(stop, 5000);
     for (const s of signs) window.addEventListener(s, stop, { passive: true });
     return stop;
-  }, [hash, key, nav]);
+  }, [chapter, hash, key, nav]);
 }
 
-function useActiveChapter(chapters: Chapters): ChapterId {
-  const [active, setActive] = useState<ChapterId>(chapters[0]!.id);
-  useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setActive(e.target.id as ChapterId);
-      },
-      // The chapter that crosses a line a little below the top.
-      { rootMargin: '-20% 0px -79% 0px' },
-    );
-    for (const c of chapters) {
-      const el = document.getElementById(c.id);
-      if (el) io.observe(el);
-    }
-    return () => io.disconnect();
-  }, [chapters]);
-  return active;
+/** Finds the chapter in the address (null: the overview). Old addresses go on to where their place is now. */
+export function GuideRoute<C extends ChapterId>({ guide, chapters, children }: { guide: GuideId; chapters: readonly { id: C }[]; children: (chapter: C | null) => ReactNode }) {
+  const { chapter } = useParams();
+  const { hash } = useLocation();
+  if (chapter === undefined) {
+    const now = oldAddress(guide, hash);
+    return now ? <Navigate to={now} replace /> : children(null);
+  }
+  const known = chapters.find((c) => c.id === chapter);
+  return known ? children(known.id) : <Navigate to={GUIDE_PATHS[guide]} replace />;
 }
 
 const ChaptersContext = createContext<Chapters>([]);
 
-export function GuideLayout({ guide, head, chapters, children }: { guide: GuideId; head: GuideHead; chapters: Chapters; children: ReactNode }) {
-  const { t } = useI18n();
-  const active = useActiveChapter(chapters);
-  useAnchorScroll();
+interface LayoutProps {
+  guide: GuideId;
+  head: GuideHead;
+  chapters: Chapters;
+  leads: Partial<Record<ChapterId, string>>;
+  /** What the search looks through. */
+  texts: GuideTexts;
+  /** The chapter shown, or null for the overview. */
+  current: ChapterId | null;
+  /** The chapter itself. */
+  children: ReactNode;
+}
+
+export function GuideLayout({ guide, head, chapters, leads, texts, current, children }: LayoutProps) {
+  const { t, lang } = useI18n();
+  const chapterTitle = current && GUIDE_COMMON[lang].titles[current];
+  useAnchorScroll(current);
 
   useEffect(() => {
     const prev = document.title;
-    document.title = `${head.pageTitle} — ${t('app.name')}`;
+    document.title = [chapterTitle, head.pageTitle, t('app.name')].filter(Boolean).join(' — ');
     return () => {
       document.title = prev;
     };
-  }, [head, t]);
+  }, [chapterTitle, head, t]);
 
   return (
     <ChaptersContext.Provider value={chapters}>
       <PageShell wide>
         <GuideSwitch current={guide} />
         <div className="lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)] lg:gap-8">
-          <Toc chapters={chapters} active={active} />
-          <article className="min-w-0 space-y-12">
-            <header>
-              <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">{head.title}</h1>
-              <p className="mt-2 max-w-3xl text-sm text-muted sm:text-base">{head.lead}</p>
-              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {head.goals.map((g) => (
-                  <li key={g.to}>
-                    <CardLink to={g.to} title={g.title} body={g.body} />
-                  </li>
-                ))}
-              </ul>
-            </header>
-            {children}
+          <Toc guide={guide} chapters={chapters} current={current} texts={texts} />
+          <article className="min-w-0 space-y-8">
+            {current ? (
+              <>
+                <h1 className="!mb-3 text-sm font-semibold text-muted">
+                  <Link to={GUIDE_PATHS[guide]} className="hover:text-fg hover:underline">
+                    {head.title}
+                  </Link>
+                </h1>
+                {/* A chapter starts afresh: nothing of the one before stays in its place. */}
+                <Fragment key={current}>{children}</Fragment>
+                <ChapterNav guide={guide} chapters={chapters} current={current} />
+              </>
+            ) : (
+              <>
+                <header>
+                  <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">{head.title}</h1>
+                  <p className="mt-2 max-w-3xl text-sm text-muted sm:text-base">{head.lead}</p>
+                  <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {head.goals.map((g) => (
+                      <li key={g.to}>
+                        <CardLink to={g.to} title={g.title} body={g.body} />
+                      </li>
+                    ))}
+                  </ul>
+                </header>
+                <ChapterIndex chapters={chapters} leads={leads} />
+              </>
+            )}
             <GuideNext current={guide} />
           </article>
         </div>
@@ -110,59 +135,157 @@ export function GuideLayout({ guide, head, chapters, children }: { guide: GuideI
   );
 }
 
-function Toc({ chapters, active }: { chapters: Chapters; active: ChapterId }) {
+/** Every chapter with its lead and parts, on the overview. */
+function ChapterIndex({ chapters, leads }: { chapters: Chapters; leads: LayoutProps['leads'] }) {
   const { lang } = useI18n();
-  const { toc, titles } = GUIDE_COMMON[lang];
-  const [open, setOpen] = useState(false);
-  const list = (all: boolean) => (
-    <ol className="space-y-0.5 text-sm">
-      {chapters.map((ch, i) => {
-        const on = ch.id === active;
-        return (
-          <li key={ch.id}>
-            <Link
-              to={guidePath(ch.id)}
-              onClick={() => setOpen(false)}
-              aria-current={on ? 'true' : undefined}
-              className={cx('flex gap-2 rounded-md px-2 py-1.5', on ? 'bg-surface-3 font-semibold text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
-            >
-              <span className="min-w-4 text-right tabular-nums">{i + 1}</span>
-              {titles[ch.id]}
-            </Link>
-            {(all || on) && ch.parts.length > 0 && (
-              <ul className="my-0.5 ml-4 border-l border-border pl-2">
+  const c = GUIDE_COMMON[lang];
+  return (
+    <section aria-labelledby="chapters-h">
+      <h2 id="chapters-h" className="mb-3 text-lg font-bold">
+        {c.chapters}
+      </h2>
+      <ol className="grid gap-2 md:grid-cols-2" data-testid="chapter-index">
+        {chapters.map((ch, i) => (
+          <li key={ch.id} className="rounded-lg border border-border bg-surface px-4 py-3">
+            <h3 className="font-bold">
+              <Link to={guidePath(ch.id)} className="flex items-baseline gap-2 hover:underline">
+                <span className="text-accent-hover tabular-nums">{i + 1}</span>
+                {c.titles[ch.id]}
+              </Link>
+            </h3>
+            <P text={leads[ch.id] ?? ''} className="mt-1 !text-xs" />
+            {ch.parts.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
                 {ch.parts.map((p) => (
                   <li key={p}>
-                    <Link
-                      to={guidePath(p)}
-                      onClick={() => setOpen(false)}
-                      className="block rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg max-lg:py-1.5"
-                    >
-                      {titles[p]}
+                    <Link to={guidePath(p)} className="block rounded bg-surface-3 px-2 py-1 text-muted hover:text-fg">
+                      {c.titles[p]}
                     </Link>
                   </li>
                 ))}
               </ul>
             )}
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+    </section>
   );
+}
+
+function ChapterNav({ guide, chapters, current }: { guide: GuideId; chapters: Chapters; current: ChapterId }) {
+  const { lang } = useI18n();
+  const c = GUIDE_COMMON[lang];
+  const at = chapters.findIndex((x) => x.id === current);
+  const step = (i: number, label: string, rel: 'prev' | 'next') => {
+    const ch = chapters[i];
+    return (
+      ch && (
+        <Link
+          to={guidePath(ch.id)}
+          rel={rel}
+          data-testid={`chapter-${rel}`}
+          className={cx(
+            'flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-3 hover:border-border-strong hover:bg-surface-2',
+            rel === 'next' && 'flex-row-reverse text-right sm:col-start-2',
+          )}
+        >
+          <IconDown className={cx('size-4 text-muted', rel === 'prev' ? 'rotate-90' : '-rotate-90')} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-muted">{label}</span>
+            <span className="block text-sm font-bold">
+              {i + 1}. {c.titles[ch.id]}
+            </span>
+          </span>
+        </Link>
+      )
+    );
+  };
+  return (
+    <nav aria-label={c.chapterNav} data-testid="chapter-nav">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {step(at - 1, c.prev, 'prev')}
+        {step(at + 1, c.next, 'next')}
+      </div>
+      <p className="mt-3 text-center text-sm">
+        <Link to={GUIDE_PATHS[guide]} className="text-muted underline hover:text-fg" data-testid="chapter-overview">
+          {c.overview}
+        </Link>
+      </p>
+    </nav>
+  );
+}
+
+/** The contents and the search: at the side, or behind a bar on phones. What is searched for replaces the contents. */
+function Toc({ guide, chapters, current, texts }: Pick<LayoutProps, 'guide' | 'chapters' | 'current' | 'texts'>) {
+  const { lang } = useI18n();
+  const { toc, tocAndSearch, overview, titles } = GUIDE_COMMON[lang];
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const results = useGuideSearch(chapters, texts, query);
+  const leave = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  const list = (all: boolean) => (
+    <>
+      <Link
+        to={GUIDE_PATHS[guide]}
+        onClick={leave}
+        aria-current={current ? undefined : 'page'}
+        className={cx('mb-0.5 block rounded-md px-2 py-1.5 text-sm', current ? 'text-muted hover:bg-surface-2 hover:text-fg' : 'bg-surface-3 font-semibold text-fg')}
+      >
+        {overview}
+      </Link>
+      <ol className="space-y-0.5 text-sm">
+        {chapters.map((ch, i) => {
+          const on = ch.id === current;
+          return (
+            <li key={ch.id}>
+              <Link
+                to={guidePath(ch.id)}
+                onClick={leave}
+                aria-current={on ? 'page' : undefined}
+                className={cx('flex gap-2 rounded-md px-2 py-1.5', on ? 'bg-surface-3 font-semibold text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg')}
+              >
+                <span className="min-w-4 text-right tabular-nums">{i + 1}</span>
+                {titles[ch.id]}
+              </Link>
+              {(all || on) && ch.parts.length > 0 && (
+                <ul className="my-0.5 ml-4 border-l border-border pl-2">
+                  {ch.parts.map((p) => (
+                    <li key={p}>
+                      <Link to={guidePath(p)} onClick={leave} className="block rounded-md px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg max-lg:py-1.5">
+                        {titles[p]}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+  const body = (all: boolean) => (results ? <SearchResults results={results} query={query} onOpen={leave} /> : list(all));
   return (
     <>
-      <nav aria-label={toc} className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto lg:block" data-testid="toc-desktop">
-        <p className="mb-2 px-2 text-xs font-semibold text-muted">{toc}</p>
-        {list(false)}
+      <nav aria-label={toc} className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] flex-col self-start lg:flex" data-testid="toc-desktop">
+        <SearchBox query={query} onChange={setQuery} count={results?.length} />
+        <div className="mt-2 min-h-0 overflow-y-auto">{body(false)}</div>
       </nav>
-      <nav aria-label={toc} className="sticky top-0 z-20 -mx-3 mb-6 border-b border-border bg-bg sm:-mx-4 lg:hidden" data-testid="toc-mobile">
+      <nav aria-label={tocAndSearch} className="sticky top-0 z-20 -mx-3 mb-6 border-b border-border bg-bg sm:-mx-4 lg:hidden" data-testid="toc-mobile">
         <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="group">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm sm:px-4 [&::-webkit-details-marker]:hidden">
-            <span className="font-semibold">{toc}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-muted">{titles[active]}</span>
+            <IconSearch className="size-4 text-muted" />
+            <span className="shrink-0 font-semibold">{tocAndSearch}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted">{current ? titles[current] : overview}</span>
             <IconDown className="size-4 text-muted transition-transform group-open:rotate-180" />
           </summary>
-          <div className="max-h-[70dvh] overflow-y-auto border-t border-border px-1 py-2 sm:px-2">{list(true)}</div>
+          <div className="flex max-h-[70dvh] flex-col border-t border-border px-1 py-2 sm:px-2">
+            <SearchBox query={query} onChange={setQuery} count={results?.length} />
+            <div className="mt-2 min-h-0 overflow-y-auto">{body(true)}</div>
+          </div>
         </details>
       </nav>
     </>

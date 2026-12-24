@@ -35,8 +35,8 @@ const DevRoomPage = import.meta.env.DEV ? lazy(() => import('./room/dev/DevRoomP
 //   /result/:resultId     read-only shared result
 //   /saved/:id#t=…        a server-saved template, ruleset or killer pool (management or copy link)
 //   /guide                quick reference guide for invited players
-//   /guide/room           guide to creating a room: every setting and control
-//   /guide/organizer      guide for organizers: finished setups, preparation and the day
+//   /guide/room           guide to creating a room: every setting and control; /guide/room/:chapter is one chapter
+//   /guide/organizer      guide for organizers: finished setups, preparation and the day; chapters likewise
 //   /tutorial             interactive practice draft for invited players (browser-only)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -53,8 +53,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/result/:resultId" element={<ResultPage />} />
             <Route path="/saved/:id" element={<SavedPage />} />
             <Route path="/guide" element={<GuidePage />} />
-            <Route path="/guide/room" element={<RoomGuidePage />} />
-            <Route path="/guide/organizer" element={<OrganizerGuidePage />} />
+            <Route path="/guide/room/:chapter?" element={<RoomGuidePage />} />
+            <Route path="/guide/organizer/:chapter?" element={<OrganizerGuidePage />} />
             <Route path="/tutorial" element={<TutorialPage />} />
             {DevRoomPage && (
               <Route

@@ -3,7 +3,7 @@
 // and the links into them from the other pages.
 import { expect, test, type Page } from '@playwright/test';
 import { BUILT_IN_TEMPLATES, EVENT_EXAMPLES, type RoomTemplate } from '../packages/core/src';
-import { ORGANIZER_CHAPTERS, ROOM_CHAPTERS, guidePath, type GuideAnchor } from '../apps/web/src/guide/anchors';
+import { ORGANIZER_CHAPTERS, ROOM_CHAPTERS, chapterOf, guidePath, type ChapterId, type GuideAnchor } from '../apps/web/src/guide/anchors';
 import { GUIDE_COMMON } from '../apps/web/src/guide/common';
 import { ORGANIZER_CONTENT } from '../apps/web/src/guide/organizerContent';
 import { ROOM_CONTENT } from '../apps/web/src/guide/roomContent';
@@ -20,10 +20,23 @@ const sets = (page: Page) => builder(page).getByLabel(text.sets, { exact: true }
 const figure = (page: Page, id: 'actions' | 'time' | 'extra') => page.getByTestId(`builder-${id}`);
 const saveTemplate = (page: Page) => page.getByRole('button', { name: L('en', 'home.tpl.save'), exact: true });
 
-/** The heading of the place a link leads to is on screen, near the top. */
+/**
+ * The place a link leads to: a chapter from its beginning, or a part near the top of the screen. The last
+ * part of a short chapter only comes as far up as the page scrolls.
+ */
 async function expectAt(page: Page, id: GuideAnchor): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`${esc(guidePath(id))}$`));
-  await expect.poll(() => page.evaluate((i) => Math.abs(document.getElementById(i)?.getBoundingClientRect().top ?? 9999), id)).toBeLessThan(120);
+  if (chapterOf(id) === id) await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  else
+    await expect
+      .poll(() =>
+        page.evaluate((i) => {
+          const top = document.getElementById(i)?.getBoundingClientRect().top ?? 9999;
+          const atEnd = document.documentElement.scrollHeight - innerHeight - scrollY < 2;
+          return Math.abs(top) < 120 || (atEnd && top > 0 && top < innerHeight / 2);
+        }, id),
+      )
+      .toBe(true);
   await expect(page.locator(`[id="${id}-h"]`)).toBeInViewport();
 }
 
@@ -51,27 +64,39 @@ for (const lang of ['en', 'ja'] as Lang[])
       page.on('pageerror', (e) => errors.push(e.message));
 
       await page.goto('/guide');
-      const ids: Record<'room' | 'organizer', string[]> = {
-        room: ROOM_CHAPTERS.flatMap((c) => [c.id, ...c.parts]),
-        organizer: ORGANIZER_CHAPTERS.flatMap((c) => [c.id, ...c.parts]),
-      };
-      for (const guide of ['room', 'organizer'] as const) {
-        await page.getByTestId(`guide-switch-${guide}`).click();
-        await expect(page).toHaveURL(new RegExp(`/guide/${guide}$`));
-        await expect(page.getByTestId(`guide-switch-${guide}`)).toHaveAttribute('aria-current', 'page');
-
+      const chapters = { room: ROOM_CHAPTERS, organizer: ORGANIZER_CHAPTERS };
+      const all = [...ROOM_CHAPTERS, ...ORGANIZER_CHAPTERS].flatMap((c): GuideAnchor[] => [c.id, ...c.parts]);
+      const known = new Set(all.map(guidePath));
+      const checkPage = async () => {
         // Everything folded counts too: no key, mark or placeholder is left in the text.
         await page.evaluate(() => document.querySelectorAll('article details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
         await expectNoRawKeys(page);
         expect(await page.locator('article').innerText()).not.toMatch(/\*\*|\{\{|\}\}|\[\[|\]\]|\{\w+\}|undefined/);
         await expectNoHorizontalOverflow(page);
-        // Each place other pages link to exists once.
-        expect(await page.evaluate((xs) => xs.filter((id) => document.querySelectorAll(`[id="${id}"]`).length !== 1), ids[guide])).toEqual([]);
         // Every link between places has a name and leads to one that exists.
-        const links = await page.locator('article a[href*="#"]').evaluateAll((xs) => xs.map((a) => [a.getAttribute('href')!, a.textContent!.trim()] as const));
-        expect(links.length).toBeGreaterThan(30);
-        const known = new Set([...ids.room.map((i) => `/guide/room#${i}`), ...ids.organizer.map((i) => `/guide/organizer#${i}`)]);
+        const links = await page
+          .locator('article a[href*="#"], article a[href^="/guide/room/"], article a[href^="/guide/organizer/"]')
+          .evaluateAll((xs) => xs.map((a) => [a.getAttribute('href')!, a.textContent!.trim()] as const));
         expect(links.filter(([href, name]) => !name || !known.has(href))).toEqual([]);
+        return links.length;
+      };
+      for (const guide of ['room', 'organizer'] as const) {
+        await page.getByTestId(`guide-switch-${guide}`).click();
+        await expect(page).toHaveURL(new RegExp(`/guide/${guide}$`));
+        await expect(page.getByTestId(`guide-switch-${guide}`)).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('chapter-index').getByRole('heading')).toHaveCount(chapters[guide].length);
+        let links = await checkPage();
+
+        for (const c of chapters[guide]) {
+          await page.getByTestId('toc-desktop').locator(`a[href="${guidePath(c.id)}"]`).click();
+          await expect(page.locator(`[id="${c.id}-h"]`)).toBeVisible();
+          links += await checkPage();
+          // Each place of this chapter that other pages link to exists once, and none of another chapter does.
+          const here: string[] = [c.id, ...c.parts];
+          const found = await page.evaluate((xs) => xs.flatMap((id) => [...document.querySelectorAll(`[id="${id}"]`)].map((e) => e.id)), all as string[]);
+          expect(found.sort()).toEqual(here.sort());
+        }
+        expect(links).toBeGreaterThan(30);
       }
       expect(errors).toEqual([]);
 
@@ -89,19 +114,19 @@ test('contents and links lead to their place, also into the other guide', async 
   await page.goto('/guide/room#join-start');
   await expectAt(page, 'join-start');
   const toc = page.getByTestId('toc-desktop');
-  await expect(toc.getByRole('link', { name: titles.join })).toHaveAttribute('aria-current', 'true');
+  await expect(toc.getByRole('link', { name: titles.join })).toHaveAttribute('aria-current', 'page');
   await toc.getByRole('link', { name: titles.custom }).click();
   await expectAt(page, 'custom');
-  // It stays in view, and follows the reader.
+  // It stays in view, and unfolds the chapter being read.
   await expect(toc.getByRole('link', { name: titles['custom-rights'] })).toBeInViewport();
 
   await page.locator('#custom-first').getByRole('link', { name: titles['design-first'] }).click();
   await expectAt(page, 'design-first');
   await page.goBack();
-  await expect(page).toHaveURL(/\/guide\/room#custom$/);
+  await expect(page).toHaveURL(/\/guide\/room\/custom$/);
 
   // From what is wrong to the explanation.
-  await page.goto('/guide/organizer#trouble');
+  await page.goto(guidePath('trouble'));
   const item = page.getByTestId('trouble-item').filter({ hasText: event.trouble.list[0]!.q });
   await item.locator('summary').click();
   await expect(item.getByText(event.trouble.tool, { exact: true })).toBeVisible();
@@ -130,6 +155,124 @@ test('old addresses of the organizer guide still lead to their subject', async (
     await expectAt(page, now);
   }
 });
+
+test('addresses from before each chapter had a page lead to its page', async ({ page }) => {
+  for (const [old, now] of [
+    ['/guide/room#join-start', '/guide/room/join#join-start'],
+    ['/guide/room#pool', '/guide/room/pool'],
+    ['/guide/organizer#design-pool', '/guide/organizer/design#design-pool'],
+    ['/guide/organizer#example-team', '/guide/room/simple#simple-try'],
+    ['/guide/room/nowhere', '/guide/room'],
+    ['/guide/organizer/pool', '/guide/organizer'],
+    ['/guide/room#nowhere', '/guide/room#nowhere'],
+  ] as const) {
+    await page.goto('/guide');
+    await page.goto(old);
+    await expect(page).toHaveURL(new RegExp(`${esc(now)}$`));
+    // The old address is not left behind in the history.
+    await expect(page.locator('article h1')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guide$/);
+  }
+});
+
+test('the overview lists the chapters, and each is a page that leads to the next', async ({ page }) => {
+  const only = async (id: ChapterId) => {
+    await expectAt(page, id);
+    await expect(page.locator('article section:has(> header h2)')).toHaveCount(1);
+    await expect(page.locator(`[id="${id}-h"]`)).toBeFocused();
+  };
+  const [first, second] = ROOM_CHAPTERS;
+  await page.goto('/guide/room');
+  const index = page.getByTestId('chapter-index');
+  await expect(index.getByRole('heading')).toHaveText(ROOM_CHAPTERS.map((c, i) => `${i + 1}${titles[c.id]}`));
+  await expect(page.getByTestId('chapter-nav')).toHaveCount(0);
+  await expect(page.getByTestId('toc-desktop').getByRole('link', { name: common.overview })).toHaveAttribute('aria-current', 'page');
+  await index.getByRole('link', { name: titles['pool-map-draft'], exact: true }).click();
+  await expectAt(page, 'pool-map-draft');
+  await page.goBack();
+
+  await index.getByRole('heading', { name: titles[first.id] }).getByRole('link').click();
+  await only(first.id);
+  await expect(page).toHaveTitle(new RegExp(`^${esc(titles[first.id])}`));
+  await expect(page.getByTestId('chapter-prev')).toHaveCount(0);
+  await page.getByTestId('chapter-next').click();
+  await only(second.id);
+
+  // Going back returns to where the reader was.
+  await page.getByTestId('chapter-next').scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(200);
+  await page.getByTestId('chapter-next').click();
+  await only('room');
+  await page.goBack();
+  await expect(page.locator(`[id="${second.id}-h"]`)).toBeAttached();
+  await expect.poll(() => page.evaluate((was) => Math.abs(window.scrollY - was), y)).toBeLessThan(60);
+
+  await page.getByTestId('chapter-prev').click();
+  await only(first.id);
+  await page.getByTestId('chapter-overview').click();
+  await expect(index).toBeVisible();
+  await page.goto(guidePath(ROOM_CHAPTERS.at(-1)!.id));
+  await expect(page.getByTestId('chapter-prev')).toBeVisible();
+  await expect(page.getByTestId('chapter-next')).toHaveCount(0);
+});
+
+for (const [lang, words, body, place] of [
+  ['en', 'MAP  draft', 'chat', 'example-1v1'],
+  ['ja', 'マップ　ドラフト', 'チャット', 'example-1v1'],
+] as const)
+  test(`the search finds a place in any chapter and goes there (${lang})`, async ({ browser }) => {
+    const p = await newPerson(browser, 'organizer', { lang });
+    try {
+      const { page } = p;
+      const c = GUIDE_COMMON[lang];
+      const toc = page.getByTestId('toc-desktop');
+      const box = toc.getByRole('searchbox', { name: c.search.label });
+      const results = toc.getByTestId('guide-results');
+
+      // Several words, in any case and with wide spaces. A place named after them comes first.
+      await page.goto(guidePath('timer'));
+      await box.fill(words);
+      const first = results.getByRole('link').first();
+      await expect(first).toContainText(c.titles['pool-map-draft']);
+      await expect(first).toContainText(c.titles.pool);
+      await expect(first.locator('mark').first()).toBeVisible();
+      await expect(toc.getByRole('status')).toHaveText(c.search.results(await results.getByRole('link').count()));
+      await first.click();
+      await expectAt(page, 'pool-map-draft');
+      await expect(box).toHaveValue('');
+      await expect(results).toHaveCount(0);
+
+      // Common words bring up much of the guide: still no marks or keys in what is shown.
+      for (const guide of ['room', 'organizer'] as const) {
+        await page.goto(`/guide/${guide}`);
+        for (const q of lang === 'ja' ? ['の', '「'] : ['e', '“']) {
+          await box.fill(q);
+          expect(await results.getByRole('link').count()).toBeGreaterThan(5);
+          expect(await results.innerText()).not.toMatch(/\*\*|\{\{|\}\}|\[\[|\]\]|undefined/);
+          await expectNoRawKeys(page);
+          await expectNoHorizontalOverflow(page);
+        }
+      }
+
+      // Found in the text alone, not only in a title.
+      await box.fill(body);
+      await expect(results.getByRole('link').filter({ hasText: c.titles[place] })).toBeVisible();
+
+      await box.fill('zzzz');
+      await expect(toc.getByRole('status')).toHaveText(c.search.none);
+      await box.press('Escape');
+      await expect(box).toHaveValue('');
+      await expect(toc.getByRole('link', { name: c.overview })).toBeVisible();
+      await box.fill('zzzz');
+      await toc.getByRole('button', { name: c.search.clear }).click();
+      await expect(box).toHaveValue('');
+      await expect(box).toBeFocused();
+    } finally {
+      await closeAll([p]);
+    }
+  });
 
 test('adjusting the numbers: steps, time and problems follow', async ({ page }) => {
   await page.goto(guidePath('simple-try'));
