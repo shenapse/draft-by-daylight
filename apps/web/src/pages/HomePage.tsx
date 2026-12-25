@@ -165,23 +165,6 @@ export function HomePage() {
           {t('home.practice.action')}
         </Link>
       </div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2.5 text-sm sm:px-4">
-        <p>
-          <span className="block font-semibold">{t('home.organizer.title')}</span>
-          <span className="block text-xs text-muted">{t('home.organizer.hint')}</span>
-        </p>
-        <div className="flex flex-wrap gap-2 max-sm:w-full">
-          <Link to={GUIDE_PATHS.room} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
-            {t('home.organizer.room')}
-          </Link>
-          <Link to={guidePath('example')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
-            {t('home.organizer.rules')}
-          </Link>
-          <Link to={guidePath('run')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
-            {t('home.organizer.run')}
-          </Link>
-        </div>
-      </div>
 
       <section className="pb-6">
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -345,6 +328,26 @@ export function HomePage() {
             />
           ))}
         </SavedGroup>
+      </section>
+
+      <section aria-labelledby="organizer-guide-h" className="mt-6 border-t border-border pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2.5 text-sm sm:px-4">
+          <div>
+            <h2 id="organizer-guide-h" className="font-semibold">{t('home.organizer.title')}</h2>
+            <p className="text-xs text-muted">{t('home.organizer.hint')}</p>
+          </div>
+          <div className="flex flex-wrap gap-2 max-sm:w-full">
+            <Link to={GUIDE_PATHS.room} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
+              {t('home.organizer.room')}
+            </Link>
+            <Link to={guidePath('example')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
+              {t('home.organizer.rules')}
+            </Link>
+            <Link to={guidePath('run')} className={buttonClass('secondary', 'md', 'max-sm:flex-1')}>
+              {t('home.organizer.run')}
+            </Link>
+          </div>
+        </div>
       </section>
 
       <Dialog
