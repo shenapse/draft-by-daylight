@@ -1,17 +1,59 @@
 #!/usr/bin/env bash
-# Build the current checkout and serve it at a temporary public HTTPS URL, for review on a phone.
+# Build the current checkout and serve it at a fixed public HTTPS URL (a Cloudflare Tunnel on our
+# own domain), for review on a phone.
 # Stop with Ctrl-C (or close the terminal). Data stays in the local D1 / Durable Object state.
 #
-#   scripts/review-preview.sh setup   once per machine: save a Discord webhook URL
-#   scripts/review-preview.sh         build and serve; the URL is also posted to that webhook
+#   scripts/review-preview.sh setup domain <hostname>   once per machine (needs `cf auth login`)
+#   scripts/review-preview.sh setup                     once per machine: save a Discord webhook URL
+#   scripts/review-preview.sh                           build and serve; the URL is also posted there
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PORT="${PORT:-4180}"
 # Outside the repository: the webhook URL is a secret, and every worktree shares it.
-webhook_file="${XDG_CONFIG_HOME:-$HOME/.config}/draft-by-daylight/discord-webhook"
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/draft-by-daylight"
+webhook_file="$config_dir/discord-webhook"
+host_file="$config_dir/review-host"
+token_file="$config_dir/tunnel-token"
+
+die() { echo "$*" >&2; exit 1; }
+
+# Print the value of a JavaScript expression over the JSON on stdin (bound to `d`).
+json() { node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(eval(process.argv[1]) ?? "")' "$1"; }
+
+# Create the tunnel and its DNS record unless they exist, and save what a run needs.
+setup_domain() {
+  local host="$1" zone name id target record token
+  [[ "$host" == *.*.* && "$host" != *[!a-z0-9.-]* ]] || die "ホスト名を指定してください。例: review.example.com"
+  zone="$(awk -F. '{ print $(NF-1) "." $NF }' <<<"$host")"
+  name="${host%%.*}"
+
+  id="$(cf tunnels list | json "d.find((t) => t.name === '$name' && !t.deleted_at)?.id")"
+  [[ -n "$id" ]] || id="$(cf tunnels create --name "$name" --config-src local | json 'd.id')"
+  [[ -n "$id" ]] || die "トンネル $name を作成できませんでした。"
+
+  target="$id.cfargotunnel.com"
+  record="$(cf dns records list -z "$zone" --per-page 500 | json "d.find((r) => r.name === '$host')?.content")"
+  if [[ -z "$record" ]]; then
+    cf dns records create -z "$zone" \
+      --body "{\"type\":\"CNAME\",\"name\":\"$host\",\"content\":\"$target\",\"proxied\":true}" >/dev/null
+  elif [[ "$record" != "$target" ]]; then
+    die "$host は別の用途で使われています($record)。"
+  fi
+
+  token="$(cf tunnels token get "$id" | json 'typeof d === "string" ? d : d.token')"
+  [[ -n "$token" ]] || die "トンネルのトークンを取得できませんでした。"
+  mkdir -p "$config_dir"
+  (umask 077 && printf '%s\n' "$token" >"$token_file")
+  printf '%s\n' "$host" >"$host_file"
+  echo "設定しました: https://$host"
+}
 
 if [[ "${1:-}" == setup ]]; then
+  if [[ "${2:-}" == domain ]]; then
+    setup_domain "${3:-}"
+    exit 0
+  fi
   read -rsp "Discord の Webhook URL を貼り付けて Enter(画面には表示されません): " webhook
   echo
   [[ "$webhook" == https://discord.com/api/webhooks/* ]] || { echo "Discord の Webhook URL ではありません。" >&2; exit 1; }
@@ -27,7 +69,7 @@ notify() {
     echo "  スマホに通知するには: bash scripts/review-preview.sh setup"
     return
   fi
-  # A new hostname takes a while to resolve, and a phone that asks too early may cache the failure.
+  # A new DNS record takes a while to resolve, and a phone that asks too early may cache the failure.
   # DNS over HTTPS keeps this machine's own resolver from doing the same while we wait.
   for _ in $(seq 30); do
     curl -fsS -m 5 -o /dev/null --doh-url https://1.1.1.1/dns-query "$url/api/config" 2>/dev/null && break
@@ -50,7 +92,16 @@ if [[ -z "$cloudflared" ]]; then
   # T3 Code ships its own copy.
   cloudflared="$(ls -1 "$HOME"/.t3/tools/cloudflared/*/*/cloudflared 2>/dev/null | sort -V | tail -n1 || true)"
 fi
-[[ -x "$cloudflared" ]] || { echo "cloudflared not found. Install it first." >&2; exit 1; }
+[[ -x "$cloudflared" ]] || die "cloudflared not found. Install it first."
+
+[[ -s "$host_file" && -s "$token_file" ]] ||
+  die "先にドメインを設定してください: bash scripts/review-preview.sh setup domain <ホスト名>"
+host="$(<"$host_file")"
+url="https://$host"
+# Two servers on one tunnel would each get some of the requests, mixing two builds.
+if curl -fsS -m 10 -o /dev/null --doh-url https://1.1.1.1/dns-query "$url/api/config" 2>/dev/null; then
+  die "$url では別のレビューが起動中です。先に停止してください。"
+fi
 
 if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   echo "Port $PORT is in use (another review running?). Stop it or set PORT=..." >&2
@@ -79,10 +130,12 @@ trap 'exit 130' INT TERM HUP
 
 # Job control gives each server its own process group, so cleanup also stops their children.
 set -m
-(cd apps/web && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.trycloudflare.com \
+(cd apps/web && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="$host" \
   exec npx vite preview --port "$PORT" --strictPort) &
 pids+=($!)
-"$cloudflared" tunnel --no-autoupdate --url "http://localhost:$PORT" >"$log" 2>&1 &
+# The token goes through the environment, so that it does not show in the process list.
+TUNNEL_TOKEN="$(<"$token_file")" \
+  "$cloudflared" tunnel --no-autoupdate run --url "http://localhost:$PORT" >"$log" 2>&1 &
 pids+=($!)
 set +m
 
@@ -95,13 +148,13 @@ for _ in $(seq 60); do
 done
 [[ -n "$ready" ]] || { echo "The preview server did not start (see the errors above)." >&2; exit 1; }
 
-url=""
+connected=""
 for _ in $(seq 60); do
-  url="$(grep -om1 'https://[a-z0-9-]*\.trycloudflare\.com' "$log" || true)"
-  [[ -n "$url" ]] && grep -q 'Registered tunnel connection' "$log" && break
+  kill -0 "${pids[1]}" 2>/dev/null || break
+  grep -q 'Registered tunnel connection' "$log" && { connected=1; break; }
   sleep 1
 done
-[[ -n "$url" ]] || { echo "Tunnel did not start:" >&2; cat "$log" >&2; exit 1; }
+[[ -n "$connected" ]] || { echo "Tunnel did not start:" >&2; cat "$log" >&2; exit 1; }
 
 printf '\n\n  レビュー用URL(スマホのブラウザ / T3のアプリ内ブラウザ):\n\n  %s\n\n' "$url"
 echo "  URLを知っていれば誰でもアクセスできます。終わったら Ctrl-C で停止してください。"
