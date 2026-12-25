@@ -45,7 +45,7 @@ describe('HTTP API', () => {
 
   it('rejects bad bodies, invalid rulesets, failed Turnstile and blocked creators', async () => {
     expect((await create({ nope: 1 })).body).toEqual({ error: 'bad_request' });
-    const big = await req('/api/rooms', { method: 'POST', body: 'x'.repeat(70 * 1024), headers: { 'Content-Type': 'application/json' } });
+    const big = await req('/api/rooms', { method: 'POST', body: 'x'.repeat(130 * 1024), headers: { 'Content-Type': 'application/json' } });
     expect(big.status).toBe(413);
     const notJson = await req('/api/rooms', { method: 'POST', body: '{', headers: { 'Content-Type': 'application/json' } });
     expect(notJson.status).toBe(400);

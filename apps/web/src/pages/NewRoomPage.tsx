@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { RoomConfig, Ruleset } from '@pb/core';
+import { GuideLink } from '../components/GuideLink';
 import { Notice } from '../components/ui';
 import { RoomEditor } from '../editor/RoomEditor';
 import { NEW_ROOM_DRAFT_KEY, defaultState, loadDraft, saveDraft, stateFromRuleset } from '../editor/model';
@@ -121,7 +122,9 @@ export function NewRoomPage() {
     <PageShell wide>
       <div className="mb-4">
         <h1 className="text-xl font-bold">{t('home.newRoom')}</h1>
-        <p className="text-sm text-muted">{t('home.new.intro')}</p>
+        <p className="text-sm text-muted">
+          {t('home.new.intro')} <GuideLink to="create-direct">{t('guide.link.create')}</GuideLink>
+        </p>
       </div>
       {start.status === 'missing' && (
         <Notice tone="warn" className="mb-4">

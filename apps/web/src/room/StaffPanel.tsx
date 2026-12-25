@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { localName, sortByLocalName, type InviteKind, type RoomLinks, type TeamSlot } from '@pb/core';
+import { mapsOf, localName, sortByLocalName, type InviteKind, type RoomLinks, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { inviteLabel, killerName, sideText } from './describe';
 import { MemberList, SideMembers } from './Members';
+import { GuideLink } from '../components/GuideLink';
 import { Button, ConfirmDialog, CopyButton, Dialog, Drawer, TeamName } from './ui';
 
 /** Staff tools during the draft. Desktop: a collapsible row. Mobile: a button that opens a drawer. */
@@ -62,7 +63,8 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
           <ActForOption value="team2" />
         </div>
       )}
-      <div className={`flex flex-wrap gap-2 ${col ? '' : 'ml-auto'}`}>
+      <div className={`flex flex-wrap items-center gap-2 ${col ? '' : 'ml-auto'}`}>
+        <GuideLink to="live-staff">{t('guide.link.live')}</GuideLink>
         {view.status === 'complete' && (
           <Button size="sm" onClick={() => setDlg('override')}>
             ✎ {t('room.staff.override')}
@@ -237,6 +239,11 @@ function OverrideDialog({ onClose }: { onClose: () => void }) {
             ))}
           </select>
         </label>
+        {killer && mapsOf(m.view.ruleset.killerMaps, killer).length > 1 && (
+          <p role="status" className="rounded bg-warn/15 px-2.5 py-1.5 text-xs font-semibold text-warn">
+            ⚠ {t('room.staff.overrideMaps', { killer: killerName(m.d, killer), set: setIndex + 1 })}
+          </p>
+        )}
         <fieldset className="space-y-1">
           <legend className="text-xs font-semibold text-muted">{t('room.staff.overrideSide')}</legend>
           <div className="flex flex-wrap gap-2">

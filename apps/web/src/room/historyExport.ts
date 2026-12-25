@@ -1,7 +1,7 @@
 // Action history as structured data: a JSON document for tools and a CSV table for spreadsheets.
 // Both carry the same localized sentence as the history panel, next to the raw fields.
 import type { DraftHistoryEntry, RoomHistoryEntry, TeamSlot } from '@pb/core';
-import { blockLabel, describeDraftEntry, describeHistory, killerName, teamName, type DescribeCtx } from './describe';
+import { blockLabel, describeDraftEntry, describeHistory, killerName, mapName, teamName, type DescribeCtx } from './describe';
 
 export interface HistoryMeta {
   /** Room title. */
@@ -26,6 +26,7 @@ function withNames(c: DescribeCtx, e: Flat): Record<string, unknown> {
   const out: Record<string, unknown> = { ...e };
   if (typeof e.killer === 'string') out.killerName = killerName(c, e.killer);
   if (typeof e.previousKiller === 'string') out.previousKillerName = killerName(c, e.previousKiller);
+  if (typeof e.map === 'string') out.mapName = mapName(c, e.map);
   const block = typeof e.phaseId === 'string' ? e.phaseId : typeof e.blockId === 'string' ? e.blockId : null;
   if (block) out.phaseName = blockLabel(c, block);
   if (!c.includeNames) delete out.participantName;
@@ -76,7 +77,7 @@ function entryTeam(e: Flat): TeamSlot | null {
   }
 }
 
-const CSV_COLUMNS = ['n', 'time', 'category', 'type', 'team', 'killer', 'set', 'phase', 'by_staff', 'description'] as const;
+const CSV_COLUMNS = ['n', 'time', 'category', 'type', 'team', 'killer', 'set', 'phase', 'by_staff', 'description', 'map'] as const;
 
 function csvCell(v: string | number | boolean | null | undefined): string {
   const s = v == null ? '' : String(v);
@@ -103,6 +104,7 @@ export function historyCsv(c: DescribeCtx, history: readonly RoomHistoryEntry[])
       block ? blockLabel(c, block) : '',
       byStaff,
       describeHistory(c, h),
+      typeof e.map === 'string' ? mapName(c, e.map) : '',
     ].map(csvCell);
   });
   return [CSV_COLUMNS.join(','), ...rows.map((r) => r.join(','))].join('\r\n') + '\r\n';

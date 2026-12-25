@@ -1,6 +1,6 @@
 // Simple preset and the blank Custom ruleset.
 import { RULESET_SCHEMA_VERSION, type Role, type Ruleset, type Step } from '../ruleset';
-import type { SimpleOptions } from './types';
+import type { RulesetIssue, SimpleOptions } from './types';
 
 /** Actor of the i-th ban/pick in one continuous pattern. */
 export function simpleActor(order: SimpleOptions['order'], i: number): Role {
@@ -11,6 +11,14 @@ export function simpleActor(order: SimpleOptions['order'], i: number): Role {
 export function simpleExtraBans(o: Pick<SimpleOptions, 'bansPerTeam' | 'setCount'> & { poolSize: number }): number {
   if (o.setCount % 2 === 0) return 0;
   return o.poolSize - 2 * o.bansPerTeam - (o.setCount - 1) - 1;
+}
+
+/** Extra bans for an odd set count: warn above this. */
+const EXTRA_BANS_WARN = 4;
+
+export function manyExtraBansIssue(o: Pick<SimpleOptions, 'bansPerTeam' | 'setCount'>, poolSize: number): RulesetIssue | null {
+  const extra = simpleExtraBans({ ...o, poolSize });
+  return extra > EXTRA_BANS_WARN ? { code: 'many_extra_bans', severity: 'warning', params: { extra, suggest: poolSize - extra } } : null;
 }
 
 export function buildSimpleRuleset(o: SimpleOptions): Ruleset {

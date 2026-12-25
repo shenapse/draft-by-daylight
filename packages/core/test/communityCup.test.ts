@@ -4,6 +4,7 @@ import {
   communityCupFinalsAdvance,
   communityCupGroup,
   hasErrors,
+  mapsOf,
   previewRuleset,
   validateRuleset,
   type Roster,
@@ -217,7 +218,7 @@ describe('Community Cup fixtures', () => {
     const maps = new Set(roster.maps.map((m) => m.id));
     for (const k of communityCupFinals.pool) {
       expect(killers.has(k)).toBe(true);
-      expect(maps.has(communityCupFinals.killerMaps[k]!)).toBe(true);
+      expect(mapsOf(communityCupFinals.killerMaps, k).map((m) => maps.has(m))).toEqual([true]);
     }
     expect(communityCupFinals.pool).toHaveLength(15);
     expect(hasErrors(validateRuleset(communityCupFinals, roster))).toBe(false);

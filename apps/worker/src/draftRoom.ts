@@ -76,7 +76,7 @@ export const WS_AUTH_TIMEOUT_MS = 10_000;
 /** Messages per second per socket before it is closed with WS_CLOSE.rateLimited. */
 export const WS_MAX_MSGS_PER_SEC = 20;
 /** Largest accepted client message (updateRoom carries a ruleset). */
-export const WS_MAX_MESSAGE_BYTES = 64 * 1024;
+export const WS_MAX_MESSAGE_BYTES = 128 * 1024;
 /** Stored acks older than this are pruned. */
 const COMMAND_TTL_MS = 24 * 3600_000;
 /** The D1 index row is rewritten when the room's expiry moved by more than this. */
@@ -124,7 +124,7 @@ export interface RoomData {
   paused: boolean;
   /** Timer bookkeeping for the pending item (drafting only). */
   turn: { key: string; startedAt: number; pausedMs: number; pausedSince: number | null } | null;
-  tentative: { key: string; team: TeamSlot; killer: string } | null;
+  tentative: { key: string; team: TeamSlot; killer?: string; map?: string } | null;
   resultId: string | null;
   result: { pending: boolean; attempts: number; retryAt: number | null };
   /** What the D1 room index row last said. */
@@ -1033,21 +1033,30 @@ export class DraftRoom extends DurableObject<Env> {
         this.addHistory(tx, { type: 'removed', participantName: target!.name });
         return;
       }
-      case 'tentative': {
+      case 'tentative':
+      case 'tentativeMap': {
         requireStatus('drafting');
         const t = requireCaptain();
         const pending = state!.pending;
         tx.bump = false;
         tx.onlyTeam = t;
-        if (cmd.killer === null) {
+        const choice = cmd.type === 'tentative' ? cmd.killer : cmd.map;
+        if (choice === null) {
           // Only the team's own tentative can be cleared.
           if (!d.tentative || d.tentative.team !== t) tx.changed = false;
           else d.tentative = null;
           return;
         }
-        if (!pending || pending.type !== 'select' || pending.team !== t) fail('action_wrong_pending');
-        if (!state!.available.includes(cmd.killer)) fail('action_unavailable_killer');
-        d.tentative = { key: pendingKey(pending), team: t, killer: cmd.killer };
+        if (!pending || pending.type === 'rights' || pending.type === 'confirmToss' || pending.team !== t) return fail('action_wrong_pending');
+        if (cmd.type === 'tentative') {
+          if (pending.type !== 'select') fail('action_wrong_pending');
+          if (!state!.available.includes(choice)) fail('action_unavailable_killer');
+          d.tentative = { key: pendingKey(pending), team: t, killer: choice };
+        } else {
+          if (pending.type !== 'selectMap') return fail('action_wrong_pending');
+          if (!pending.options.includes(choice)) fail('action_unavailable_map');
+          d.tentative = { key: pendingKey(pending), team: t, map: choice };
+        }
         return;
       }
       case 'act': {
@@ -1399,6 +1408,7 @@ export class DraftRoom extends DurableObject<Env> {
     const status = roomStatus(d, state);
     const team = p.role === 'member' ? p.team : null;
     const grace = d.config.captainGraceSec * 1000;
+    const tentative = d.tentative && team === d.tentative.team && status === 'drafting' ? d.tentative : null;
     const teamNames = this.teamNames(d);
     const showLinks = (p.role === 'staff' && d.config.mode === 'staffed') || (p.role === 'organizer' && status === 'lobby');
     return {
@@ -1430,7 +1440,8 @@ export class DraftRoom extends DurableObject<Env> {
         };
       }) as RoomView['teams'],
       draft: state ? draftViewFor(state, team) : null,
-      tentative: d.tentative && team === d.tentative.team && status === 'drafting' ? d.tentative.killer : null,
+      tentative: tentative?.killer ?? null,
+      tentativeMap: tentative?.map ?? null,
       undoRequest: d.undoRequest,
       abandonRequest: d.abandonRequest ?? null,
       abandonedAt: d.abandonedAt ?? null,

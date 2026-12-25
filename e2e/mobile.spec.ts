@@ -1,6 +1,7 @@
 // Phone viewport (the `mobile` project): a captain can request, select and confirm, and staff
 // controls are reachable through the drawer.
 import { devices, expect, test } from '@playwright/test';
+import { GUIDE_COMMON } from '../apps/web/src/guide/common';
 import {
   availableTiles,
   claimCaptain,
@@ -11,6 +12,7 @@ import {
   expectNoRawKeys,
   expectStatus,
   joinAs,
+  newPerson,
   L,
   remaining,
   revision,
@@ -124,6 +126,55 @@ test('phone: captain selects and confirms; staff controls reachable', async ({ b
     await drawer.waitFor({ state: 'detached' });
     await step([a, b]);
     for (const p of all) await expect(remaining(p, 12)).toBeVisible();
+  } finally {
+    await closeAll(people);
+  }
+});
+
+test('phone: the long guides fit, and their contents unfold and lead on', async ({ browser }) => {
+  const people: Person[] = [];
+  try {
+    const p = await newPerson(browser, 'organizer', { lang: 'ja', context: phone });
+    people.push(p);
+    const { page } = p;
+    const { titles } = GUIDE_COMMON.ja;
+    for (const [guide, part, chapter] of [['room', 'live-fix', 'live'], ['organizer', 'run-live', 'run']] as const) {
+      await page.goto('/guide');
+      await page.getByTestId(`guide-switch-${guide}`).tap();
+      const toc = page.getByTestId('toc-mobile');
+      const link = toc.getByRole('link', { name: titles[part], exact: true });
+      await expect(link).toBeHidden();
+      await toc.locator('summary').tap();
+      await link.tap();
+      await expect(link).toBeHidden();
+      const heading = page.locator(`#${part}-h`);
+      await expect(heading).toBeInViewport();
+      // The bar stays at the top without covering the heading.
+      const bar = (await toc.boundingBox())!;
+      expect(bar.y).toBe(0);
+      expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.height);
+      await expect(toc).toContainText(titles[chapter]);
+
+      await page.evaluate(() => document.querySelectorAll('article details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+      await expectNoHorizontalOverflow(page, `${guide} guide`);
+      await expectNoRawKeys(page);
+
+      // The search is behind the same bar, which closes on the way to what was found.
+      await toc.locator('summary').tap();
+      await toc.getByRole('searchbox').fill(titles[part]);
+      await expectNoHorizontalOverflow(page, `${guide} guide, search`);
+      const found = toc.getByTestId('guide-results').getByRole('link').first();
+      await expect(found).toContainText(titles[part]);
+      await found.tap();
+      await expect(found).toBeHidden();
+      await expect(heading).toBeInViewport();
+      await expect(toc.getByRole('searchbox')).toBeHidden();
+      expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(bar.height);
+
+      await page.goto(`/guide/${guide}`);
+      await expect(page.getByTestId('chapter-index')).toBeVisible();
+      await expectNoHorizontalOverflow(page, `${guide} guide, overview`);
+    }
   } finally {
     await closeAll(people);
   }

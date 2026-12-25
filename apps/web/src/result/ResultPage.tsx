@@ -10,6 +10,7 @@ import { StatusScreen } from '../pages/NotFoundPage';
 import type { FromRoomState } from '../pages/NewRoomPage';
 import { fmtDateTime, killerName, mapName, publicHistory, resultAsText, teamName, type DescribeCtx } from '../room/describe';
 import { HistoryDownload, HistoryList, RulesView } from '../room/Header';
+import { MapOptions } from '../room/MapLabels';
 import { Button, CopyButton, Portrait, TeamBadge, TeamName } from '../room/ui';
 import { ShareImageButton } from '../share/ShareImage';
 import { buildResolvedRights, buildResultPool, buildResultTimeline, type ResultPoolItem } from './model';
@@ -171,7 +172,7 @@ export function ResultView({ doc, practice }: { doc: ResultDoc; practice?: boole
           }
         >
           <div className="text-sm">
-            <RulesView d={d} ruleset={doc.ruleset} roster={roster} title={doc.roomTitle} hidePoolList />
+            <RulesView d={d} ruleset={doc.ruleset} roster={roster} title={doc.roomTitle} hidePoolList hideOpenSides />
           </div>
         </Disclosure>
       </main>
@@ -222,20 +223,12 @@ function Disclosure({ title, action, testId, children }: { title: string; action
 
 // ----------------------------------------------------------------------------- sets
 
-function setGridCols(n: number): string {
-  if (n <= 1) return 'grid-cols-1 max-w-sm';
-  if (n === 2) return 'grid-cols-1 sm:grid-cols-2 max-w-2xl';
-  if (n === 3) return 'grid-cols-1 sm:grid-cols-3';
-  if (n === 4) return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
-  return 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5';
-}
-
 function ResultSets({ sets, d, roster }: { sets: readonly DraftSet[]; d: DescribeCtx; roster: RosterIndex }) {
   const { t } = d;
   return (
     <section aria-label={t('room.sets')} className="space-y-2.5">
       <h2 className="text-lg font-semibold">{t('result.sets')}</h2>
-      <ol className={`grid gap-3 ${setGridCols(sets.length)}`}>
+      <ol className="flex flex-wrap justify-center gap-3">
         {sets.map((s) => (
           <ResultSetCard key={s.index} s={s} d={d} roster={roster} />
         ))}
@@ -247,32 +240,21 @@ function ResultSets({ sets, d, roster }: { sets: readonly DraftSet[]; d: Describ
 function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: RosterIndex }) {
   const { t } = d;
   const killer = s.killer ? roster.killer(s.killer) : undefined;
-  const mapObj = s.map ? roster.map(s.map) : undefined;
   const mapLabel = mapName(d, s.map);
   const portraitSrc = killer?.portrait || killer?.icon || null;
-  const mapSrc = mapObj?.image || null;
   const [portraitFailed, setPortraitFailed] = useState(false);
-  const [mapFailed, setMapFailed] = useState(false);
 
   const stripeColor = s.pickedBy === 'team1' ? 'bg-team1' : s.pickedBy === 'team2' ? 'bg-team2' : 'bg-border-strong';
   const initials = (killer?.name ?? s.killer ?? '—').replace(/^The\s+/i, '').slice(0, 2).toUpperCase();
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface-2">
+    // Portrait-shaped at every width, like the set cards of the shared PNG (resultImage.ts):
+    // two across on a phone, up to five on a wide screen.
+    <li className="flex w-[calc(50%-0.375rem)] max-w-47 flex-col overflow-hidden rounded-lg border border-border bg-surface-2 sm:w-47">
       <div aria-hidden className={`h-1.5 w-full shrink-0 ${stripeColor}`} />
-      <div className="flex min-w-0 flex-1 items-stretch sm:flex-col">
-        {/* Artwork: compact left thumbnail on narrow mobile, tall portrait over map on sm+ */}
-        <div className="relative w-24 shrink-0 overflow-hidden bg-surface-3 sm:h-48 sm:w-full">
-          {mapSrc && !mapFailed && (
-            <img
-              src={mapSrc}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setMapFailed(true)}
-              className="absolute inset-0 size-full object-cover opacity-45"
-            />
-          )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Artwork: tall killer portrait */}
+        <div className="relative aspect-[5/6] w-full shrink-0 overflow-hidden bg-surface-3">
           {portraitSrc && !portraitFailed ? (
             <img
               src={portraitSrc}
@@ -280,21 +262,21 @@ function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: 
               loading="lazy"
               decoding="async"
               onError={() => setPortraitFailed(true)}
-              className="relative mx-auto size-full object-cover object-top sm:w-[88%] sm:pt-1"
+              className="relative mx-auto h-full w-[88%] object-cover object-top pt-1"
             />
           ) : (
-            <div aria-hidden className="relative flex size-full items-center justify-center text-lg font-bold text-muted sm:text-2xl">
+            <div aria-hidden className="relative flex size-full items-center justify-center text-2xl font-bold text-muted">
               {s.killer ? initials : '—'}
             </div>
           )}
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-14 bg-gradient-to-t from-surface-2 to-transparent sm:block" />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-surface-2 to-transparent" />
           <span className="absolute top-1.5 left-1.5 rounded bg-bg/85 px-1.5 py-0.5 text-[11px] font-bold text-fg">
             {t('room.setN', { n: s.index + 1 })}
           </span>
         </div>
 
         {/* Details: killer name, picking team, map and starting side */}
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3 text-xs leading-snug">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 text-xs leading-snug">
           <div className="flex flex-wrap items-center gap-1.5">
             {s.pickedBy && (
               <span
@@ -308,7 +290,7 @@ function ResultSetCard({ s, d, roster }: { s: DraftSet; d: DescribeCtx; roster: 
             {s.overridden && <span className="text-[11px] font-semibold text-warn">* {t('room.set.overridden')}</span>}
           </div>
           <div className="truncate text-base font-bold text-fg">{s.killer ? killerName(d, s.killer) : '—'}</div>
-          {mapLabel && <div className="truncate text-muted">{mapLabel}</div>}
+          {mapLabel && <div className="break-words text-muted">{mapLabel}</div>}
           {s.killerFirst && (
             <div className="flex min-w-0 items-center gap-1 pt-0.5">
               <span className="shrink-0 text-muted">{t('room.set.killerFirstLabel')}</span>
@@ -334,7 +316,7 @@ function ResultPool({ pool, d, roster }: { pool: readonly ResultPoolItem[]; d: D
     else if (p.use?.kind === 'ban') bannedCount++;
   }
   const unusedCount = pool.length - pickedCount - bannedCount;
-  const hasMaps = pool.some((p) => p.map !== null);
+  const hasMaps = pool.some((p) => p.maps.length > 0);
 
   return (
     <section
@@ -362,9 +344,15 @@ function ResultPool({ pool, d, roster }: { pool: readonly ResultPoolItem[]; d: D
         </div>
       </div>
 
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))]">
+      <ul
+        className={`grid gap-2 ${
+          hasMaps
+            ? 'grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-y-3'
+            : 'grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))]'
+        }`}
+      >
         {pool.map((p) => (
-          <ResultPoolTile key={p.killer} item={p} d={d} roster={roster} showMap={hasMaps} />
+          <ResultPoolTile key={p.killer} item={p} d={d} roster={roster} />
         ))}
       </ul>
     </section>
@@ -375,12 +363,10 @@ function ResultPoolTile({
   item: p,
   d,
   roster,
-  showMap,
 }: {
   item: ResultPoolItem;
   d: DescribeCtx;
   roster: RosterIndex;
-  showMap: boolean;
 }) {
   const { t } = d;
   const picked = p.use?.kind === 'pick' ? p.use : null;
@@ -393,7 +379,7 @@ function ResultPoolTile({
         ? t('room.pool.bannedBy', { team: teamName(d, banned.team) })
         : t('room.pool.bannedRandom')
       : t('result.pool.unused');
-  const fullTitle = [p.name, statusText, p.map ?? ''].filter(Boolean).join(' — ');
+  const fullTitle = [p.name, statusText, p.maps.join(t('room.list.sep'))].filter(Boolean).join(' — ');
 
   const frameClass = picked
     ? 'border-2 border-pick'
@@ -443,7 +429,7 @@ function ResultPoolTile({
       >
         {p.name}
       </span>
-      {showMap && p.map && <span className="w-full truncate text-[10px] leading-tight text-faint">{p.map}</span>}
+      <MapOptions maps={p.maps} className="text-[11px]" />
     </li>
   );
 }

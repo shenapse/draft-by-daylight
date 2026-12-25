@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TEAM_SLOTS, type RosterIndex, type TeamSlot } from '@pb/core';
 import type { DescribeCtx } from '../room/describe';
+import { MapStepCard } from '../room/MapLabels';
 import { Portrait, TeamBadge, TeamName } from '../room/ui';
-import { isKillerStep, isPickLike, packTimelineRows, type ResultTimelineItem } from './model';
+import { isKillerStep, isPickLike, isTeamMapStep, packTimelineRows, type ResultTimelineItem } from './model';
 
 const CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
 
@@ -10,6 +11,8 @@ const DESKTOP_LEGEND_W = 168;
 const DESKTOP_TRACK_PAD_X = 28;
 const DESKTOP_NODE_GAP = 6;
 const DESKTOP_PHASE_GAP = 16;
+/** Matches the map card's max-w-32. */
+const MAP_CARD_MAX_W = 128;
 
 interface DesktopNode {
   item: ResultTimelineItem;
@@ -21,11 +24,12 @@ interface DesktopNode {
 /** Approximate width of a timeline node on desktop so rows pack cleanly without horizontal overflow. */
 function estimateNodeWidth(item: ResultTimelineItem): number {
   if (isKillerStep(item.kind)) return isPickLike(item.kind) ? 68 : 50;
-  let textW = 0;
-  for (const ch of item.label) textW += CJK_RE.test(ch) ? 12 : 7;
+  const textW = (s: string) => Math.ceil([...s].reduce((w, ch) => w + (CJK_RE.test(ch) ? 12 : 7), 0));
+  if (isTeamMapStep(item.kind)) return Math.max(textW(item.label) + 22, Math.min(MAP_CARD_MAX_W, textW(item.mapName ?? '') + 30));
   const badgeW = item.team ? 16 : 0;
   const iconW = item.kind === 'toss' ? 14 : 0;
-  return Math.max(54, Math.ceil(textW) + 22 + badgeW + iconW);
+  const mapW = item.mapName ? textW(item.mapName) + 6 : 0;
+  return Math.max(54, textW(item.label) + 22 + badgeW + iconW + mapW);
 }
 
 function nodeTooltip(item: ResultTimelineItem): string {
@@ -179,12 +183,14 @@ function DesktopTimelineNode({
 }) {
   const { t } = d;
   const killerStep = isKillerStep(item.kind);
-  const pickLike = isPickLike(item.kind);
-  const laneSlot = killerStep && item.team !== null ? item.team : null;
+  const mapStep = isTeamMapStep(item.kind);
+  const pickLike = isPickLike(item.kind) || item.kind === 'mapPick';
+  const laneSlot = killerStep || mapStep ? item.team : null;
   const setTag = item.setIndex !== undefined ? t('room.seq.setTag', { n: item.setIndex + 1 }) : null;
   const colWidth = !killerStep ? 'min-w-[3.25rem]' : pickLike ? 'min-w-[4rem]' : 'min-w-[2.875rem]';
 
   const renderTeamSlot = () => {
+    if (mapStep) return <MapStepCard name={item.mapName ?? ''} banned={!pickLike} className="max-h-14 max-w-32 py-1 text-[11px]" />;
     if (pickLike) {
       return (
         <div className="relative h-14 w-16 overflow-hidden rounded-md border-2 border-pick bg-surface-2">
@@ -210,7 +216,7 @@ function DesktopTimelineNode({
   };
 
   const renderCenter = () => {
-    if (laneSlot) {
+    if (laneSlot && !mapStep) {
       return <span className="relative z-10 bg-surface px-1 font-mono text-xs leading-none font-semibold text-faint">{item.orderNum}</span>;
     }
     if (killerStep) {
@@ -238,10 +244,15 @@ function DesktopTimelineNode({
       );
     }
     return (
-      <span className="relative z-10 inline-flex items-center gap-1 rounded-full border border-border bg-surface-3 px-2.5 py-1 text-[11px] leading-none font-bold whitespace-nowrap text-muted">
+      <span
+        className={`relative z-10 inline-flex items-center gap-1 rounded-full border bg-surface-3 px-2.5 py-1 text-[11px] leading-none font-bold whitespace-nowrap text-muted ${
+          item.kind === 'mapAuto' ? 'border-pick' : 'border-border'
+        }`}
+      >
         {item.kind === 'toss' && <span aria-hidden>⚄</span>}
-        {item.team && <TeamBadge slot={item.team} className="!size-3 !text-[8px]" />}
+        {item.team && !laneSlot && <TeamBadge slot={item.team} className="!size-3 !text-[8px]" />}
         <span>{item.label}</span>
+        {item.kind === 'mapAuto' && <span className="text-fg" data-testid="timeline-map" data-map-step="auto">{item.mapName}</span>}
       </span>
     );
   };
@@ -299,11 +310,19 @@ function MobileTimelineNode({
 }) {
   const { t } = d;
   const killerStep = isKillerStep(item.kind);
-  const pickLike = isPickLike(item.kind);
-  const laneSlot = killerStep && item.team !== null ? item.team : null;
+  const mapStep = isTeamMapStep(item.kind);
+  const pickLike = isPickLike(item.kind) || item.kind === 'mapPick';
+  const laneSlot = killerStep || mapStep ? item.team : null;
   const setTag = item.setIndex !== undefined ? t('room.seq.setTag', { n: item.setIndex + 1 }) : null;
 
   const renderLaneChip = () => {
+    if (mapStep)
+      return (
+        <div className="space-y-0.5">
+          <span className="block text-[10px] font-semibold text-muted">{item.label}</span>
+          <MapStepCard name={item.mapName ?? ''} banned={!pickLike} className="py-1 text-xs" />
+        </div>
+      );
     if (pickLike) {
       return (
         <div className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-pick bg-surface-2 p-1">
@@ -356,9 +375,11 @@ function MobileTimelineNode({
                 laneSlot === 'team1' ? 'right-1/2 left-0' : 'right-0 left-1/2'
               } ${pickLike ? 'h-0.5 bg-pick' : 'h-px bg-border-strong'}`}
             />
-            <span className="relative z-10 rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px] leading-none font-semibold text-faint">
-              {item.orderNum}
-            </span>
+            {item.orderNum !== undefined && (
+              <span className="relative z-10 rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px] leading-none font-semibold text-faint">
+                {item.orderNum}
+              </span>
+            )}
           </div>
           <div>{laneSlot === 'team2' && renderLaneChip()}</div>
         </div>
@@ -391,6 +412,15 @@ function MobileTimelineNode({
               <span className="block text-[10px] font-semibold text-muted">{item.label}</span>
               <span className="block truncate font-semibold text-fg">{item.killerName}</span>
             </div>
+          </div>
+        </div>
+      ) : item.kind === 'mapAuto' ? (
+        <div className="relative z-10 flex justify-center py-0.5">
+          <div className="max-w-[94%] rounded-md border-2 border-pick bg-surface-2 px-2.5 py-1 text-center text-xs leading-tight">
+            <span className="block text-[10px] font-semibold text-muted">{item.label}</span>
+            <span className="block font-semibold text-fg wrap-anywhere" data-testid="timeline-map" data-map-step="auto">
+              {item.mapName}
+            </span>
           </div>
         </div>
       ) : (

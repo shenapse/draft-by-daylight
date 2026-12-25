@@ -93,6 +93,17 @@ test('practice draft tutorial: complete walkthrough, undo and result preview', a
     await expect(page.getByRole('button', { name: L('en', 'result.copyLink') })).toHaveCount(0);
     await expectNoRawKeys(page);
 
+    // Practice decides no starting sides: the sets, the rules and the image options leave them out.
+    await expect(page.getByText(L('en', 'room.set.killerFirstLabel'))).toHaveCount(0);
+    await page.getByTestId('result-rules').getByRole('button', { name: L('en', 'result.rules') }).first().click();
+    await expect(page.getByText(L('en', 'room.rules.timer'), { exact: true })).toBeVisible();
+    await expect(page.getByText(L('en', 'room.rules.sidesTitle'), { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: L('en', 'result.image.button') }).click();
+    const image = page.getByRole('dialog', { name: L('en', 'result.image.title') });
+    await expect(image.getByRole('checkbox', { name: L('en', 'result.image.timeline') })).toBeChecked();
+    await expect(image.getByRole('checkbox', { name: L('en', 'result.image.item.side') })).toHaveCount(0);
+    await image.getByRole('button', { name: L('en', 'result.image.close') }).click();
+
     // Switch to Japanese on the result preview and verify localized strings.
     await page.getByRole('button', { name: L('en', 'lang.ja') }).click();
     await expect(page.getByText(L('ja', 'tutorial.resultNotice'))).toBeVisible();

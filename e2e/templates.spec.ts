@@ -60,7 +60,7 @@ test('built-in 1v1: one click, one link, two players, a result with their names'
     await a.page.goto('/');
     await expectNoRawKeys(a.page);
     await oneClick(a.page, '1v1');
-    await expect(a.page.getByRole('heading', { name: `1v1 · ${today()}` })).toBeVisible();
+    await expect(a.page.getByRole('heading', { name: `1v1 Draft · ${today()}` })).toBeVisible();
     await expectNoRawKeys(a.page);
     const link = await a.page.getByLabel(L('en', 'home.new.openLink'), { exact: true }).inputValue();
     expect(rooms()).toBe(1);
@@ -107,7 +107,7 @@ test('built-in 1v1: one click, one link, two players, a result with their names'
     // ---- the shared result names the players
     const href = await resultHref(a);
     await c.page.goto(href);
-    await expect(c.page.getByRole('heading', { name: `1v1 · ${today()}` })).toBeVisible();
+    await expect(c.page.getByRole('heading', { name: `1v1 Draft · ${today()}` })).toBeVisible();
     await expect(c.page.getByText(a.name).first()).toBeVisible();
     await expect(c.page.getByText(b.name).first()).toBeVisible();
     await expectNoRawKeys(c.page);

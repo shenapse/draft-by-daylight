@@ -5,14 +5,14 @@ import { IconDownload, IconMuted, LogoMark, IconSound, downloadText, fileSlug } 
 import { rulesetFileJson } from '../editor/storage';
 import { useI18n, useT } from '../i18n';
 import { useRoomModel } from './context';
-import { describeHistory, fmtTime, killerName, mapName, rulesetSummary, sideText, type DescribeCtx } from './describe';
+import { describeHistory, fmtTime, killerName, mapNames, rulesetSummary, sideText, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
 import { ClaimCaptain, SideMembers } from './Members';
 import { Button, Drawer, Portrait, TeamName } from './ui';
 import { useSoundPref } from './sounds';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
-import { sortByLocalName } from '@pb/core';
+import { mapsOf, sortByLocalName } from '@pb/core';
 
 export function ConnPill({ status }: { status: ConnStatus }) {
   const t = useT();
@@ -214,6 +214,7 @@ export function RulesView({
   roster,
   title,
   hidePoolList = false,
+  hideOpenSides = false,
   extraActions,
 }: {
   d: DescribeCtx;
@@ -221,6 +222,8 @@ export function RulesView({
   roster: RosterIndex;
   title: string;
   hidePoolList?: boolean;
+  /** Leave out the starting-side line when the draft decides no side. */
+  hideOpenSides?: boolean;
   extraActions?: ReactNode;
 }) {
   const t = d.t;
@@ -231,7 +234,7 @@ export function RulesView({
   return (
     <div className="space-y-4">
       <dl className="space-y-2">
-        {rulesetSummary(d).map((l, i) => (
+        {rulesetSummary(d, hideOpenSides).map((l, i) => (
           <div key={i}>
             <dt className="text-xs font-semibold text-muted">{l.title}</dt>
             <dd>{l.text}</dd>
@@ -243,7 +246,7 @@ export function RulesView({
           <h3 className="mb-1 text-xs font-semibold text-muted">{t('room.rules.poolList')}</h3>
           <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
             {killers.map((k) => {
-              const map = mapName(d, ruleset.killerMaps[k.id] ?? null);
+              const map = mapNames(d, mapsOf(ruleset.killerMaps, k.id));
               return (
                 <li key={k.id} className="flex items-center gap-2">
                   <Portrait roster={roster} slug={k.id} lang={d.lang} className="size-6" />

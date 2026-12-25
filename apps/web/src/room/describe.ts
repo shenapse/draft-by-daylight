@@ -1,6 +1,12 @@
 // Turns draft/room data into localized text. Shared by the live room, the result page and
 // "Copy as text", so every place says the same thing the same way.
 import {
+  killersByMapCount,
+  mapRuleOf,
+  mapTiming,
+  needsMapDraft,
+  type MapRule,
+  type SetTeam,
   finalDraftEntries,
   localName,
   otherTeam,
@@ -69,6 +75,10 @@ export function mapName(c: Pick<DescribeCtx, 'roster' | 'lang'>, slug: string | 
   const x = c.roster.map(slug);
   return x ? localName(x, c.lang) : slug;
 }
+
+/** Several maps in one line, or null for none. */
+export const mapNames = (c: Pick<DescribeCtx, 'roster' | 'lang' | 't'>, slugs: readonly string[]): string | null =>
+  slugs.map((s) => mapName(c, s)).join(c.t('room.list.sep')) || null;
 
 export function findBlock(r: Ruleset, id: string): Block | undefined {
   return r.blocks.find((b) => b.id === id);
@@ -163,6 +173,11 @@ function describeDraftCore(c: DescribeCtx, e: DraftHistoryEntry): string {
       return e.team
         ? t('history.lastKiller', { killer: killerName(c, e.killer), set: setNo(e.setIndex), team: teamName(c, e.team) })
         : t('history.lastKillerNone', { killer: killerName(c, e.killer), set: setNo(e.setIndex) });
+    case 'mapBan':
+    case 'mapPick':
+      return t(k(`history.${e.type}`), { team: teamName(c, e.team), map: mapName(c, e.map) ?? '', set: setNo(e.setIndex), killer: killerName(c, e.killer) });
+    case 'mapAuto':
+      return t('history.mapAuto', { map: mapName(c, e.map) ?? '', set: setNo(e.setIndex), killer: killerName(c, e.killer) });
     case 'side': {
       const vars = { team: teamName(c, e.killerFirst), set: setNo(e.setIndex), chooser: e.chooser ? teamName(c, e.chooser) : '' };
       if (e.via === 'choice' && e.chooser) return t('history.side.choice', vars);
@@ -282,6 +297,12 @@ export function describePending(c: DescribeCtx, p: PendingItem): PendingText {
       return { phase: blockLabel(c, p.phaseId), action: t('room.pending.chooseFirst', { phase: blockLabel(c, p.phaseId) }), tone: 'neutral' };
     case 'chooseSide':
       return { phase: t('room.sides'), action: t('room.pending.chooseSide', { set: setNo(p.setIndex) }), tone: 'neutral' };
+    case 'selectMap':
+      return {
+        phase: p.phaseId ? blockLabel(c, p.phaseId) : t('room.maps'),
+        action: t(p.kind === 'ban' ? 'room.pending.mapBan' : 'room.pending.mapPick', { set: setNo(p.setIndex) }),
+        tone: p.kind,
+      };
     case 'rights':
       return {
         phase: blockLabel(c, p.blockId),
@@ -380,6 +401,15 @@ function describeSide(c: DescribeCtx, s: SideRule): string {
   return t(k(`room.rules.side.${s.type}`));
 }
 
+/** `count`: how many maps the rule is for, where known. */
+function describeMapRule(c: DescribeCtx, rule: MapRule, count = Infinity): string {
+  const t = c.t;
+  const who = (x: SetTeam) => t(k(`room.rules.side.who.${x}`));
+  if (rule.type !== 'veto') return t('room.rules.map.pick', { who: who(rule.type) });
+  if (rule.bans >= count - 1) return t('room.rules.map.vetoAll', { n: count - 1, first: who(rule.first) });
+  return t('room.rules.map.veto', { n: rule.bans, first: who(rule.first), who: who(rule.pick) });
+}
+
 function describeClash(c: DescribeCtx, b: RightsBlock): string {
   const t = c.t;
   if (b.clash.type === 'priority') return t('room.rules.clash.priority', { team: teamName(c, b.clash.team) });
@@ -391,8 +421,11 @@ export interface RuleLine {
   text: string;
 }
 
-/** Human-readable ruleset: sequence blocks, sides, timer, pool size. */
-export function rulesetSummary(c: DescribeCtx): RuleLine[] {
+/**
+ * Human-readable ruleset: sequence blocks, sides, timer, pool size. With `hideOpenSides`, a ruleset
+ * that leaves every starting side out of the draft says nothing about sides.
+ */
+export function rulesetSummary(c: DescribeCtx, hideOpenSides = false): RuleLine[] {
   const t = c.t;
   const r = c.ruleset;
   const lines: RuleLine[] = [
@@ -412,7 +445,19 @@ export function rulesetSummary(c: DescribeCtx): RuleLine[] {
       lines.push({ title: blockLabel(c, p.id), text: `${describeFirst(c, p.first)}${t('room.list.sep')}${describeSteps(c, p.steps)}${repeat}${timer}` });
     }
   }
-  const sides = r.sides.map((s) => describeSide(c, s));
+  if (needsMapDraft(r)) {
+    lines.push({ title: t('room.rules.maps'), text: t(k(`room.rules.maps.${mapTiming(r)}`)) });
+    const counts = killersByMapCount(r).map((x) => x.count).filter((n) => n > 1);
+    // Rules from before they went by the number of maps have one per set.
+    const perSet = !!r.mapDraft && 'sets' in r.mapDraft;
+    const rules = perSet
+      ? Array.from({ length: r.setCount }, (_, i) => describeMapRule(c, mapRuleOf(r, i, 0)))
+      : counts.map((n) => describeMapRule(c, mapRuleOf(r, 0, n), n));
+    if (!perSet) rules.forEach((x, i) => lines.push({ title: t('room.rules.mapCount', { n: counts[i]! }), text: x }));
+    else if (rules.every((x) => x === rules[0])) lines.push({ title: t('room.rules.mapRule'), text: t('room.rules.allSets', { rule: rules[0]! }) });
+    else rules.forEach((x, i) => lines.push({ title: t('room.rules.mapSet', { set: i + 1 }), text: x }));
+  }
+  const sides = hideOpenSides && r.sides.every((s) => s.type === 'none') ? [] : r.sides.map((s) => describeSide(c, s));
   if (sides.length && sides.every((s) => s === sides[0])) lines.push({ title: t('room.rules.sidesTitle'), text: t('room.rules.allSets', { rule: sides[0]! }) });
   else sides.forEach((s, i) => lines.push({ title: t('room.rules.sideSet', { set: i + 1 }), text: s }));
   lines.push({
@@ -432,7 +477,7 @@ export function fmtTime(lang: Lang, ms: number): string {
   return new Intl.DateTimeFormat(lang === 'ja' ? 'ja-JP' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(ms);
 }
 
-/** "Set 1: The Nurse — Coal Tower 1 — Team A starts on killer (picked by Team A)" */
+/** The outcome of a set, without how it came about: "Set 1: The Nurse — Coal Tower 1 — Team A starts on killer (picked by Team A)" */
 export function describeSet(c: DescribeCtx, s: DraftSet): string {
   const t = c.t;
   const parts = [t('room.setN', { n: s.index + 1 }) + t('room.list.colon') + (s.killer ? killerName(c, s.killer) : '—')];

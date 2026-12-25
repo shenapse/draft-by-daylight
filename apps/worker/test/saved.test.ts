@@ -77,7 +77,7 @@ describe('server-saved configurations', () => {
   it('refuses bad bodies, wrong secrets, failed Turnstile and blocked creators', async () => {
     expect((await save({ kind: 'nope' })).status).toBe(400);
     expect((await req('/api/saved', { method: 'POST', json: { content: { kind: 'pool', pool }, turnstileToken: 'fail' } })).body).toEqual({ error: 'turnstile_failed' });
-    const big = await req('/api/saved', { method: 'POST', body: 'x'.repeat(70 * 1024), headers: { 'Content-Type': 'application/json' } });
+    const big = await req('/api/saved', { method: 'POST', body: 'x'.repeat(130 * 1024), headers: { 'Content-Type': 'application/json' } });
     expect(big.status).toBe(413);
 
     const { body } = await save({ kind: 'pool', pool });
@@ -204,7 +204,7 @@ describe('room templates', () => {
       expect(r.status, id).toBe(201);
       expect(Object.keys(r.body.links).sort(), id).toEqual(t.config.joinMode === 'open' ? ['manage', 'open'] : ['manage', 'team1', 'team2']);
       const info = await req(`/api/rooms/${r.body.roomId}/link`, { token: tokenOf(r.body.links.manage) });
-      expect(info.body).toMatchObject({ roomTitle: `${t.name} · 2026-12-19`, teamNames: ['', ''], sideNames: t.config.sideNames });
+      expect(info.body).toMatchObject({ roomTitle: `${t.title.text} · 2026-12-19`, teamNames: ['', ''], sideNames: t.config.sideNames });
     }
   });
 });

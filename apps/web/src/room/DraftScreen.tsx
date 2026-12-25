@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TEAM_SLOTS, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
-import { AbandonBanner, ActionBar, DraftFooter, SelectConfirmDialog, UndoBanner } from './ActionBar';
+import { AbandonBanner, ActionBar, DraftFooter, isPromptStep, SelectConfirmDialog, UndoBanner } from './ActionBar';
 import { useRoomModel, type RoomModel } from './context';
 import { describePending, describeRight, killerName, rightsBlock, sideText, teamName } from './describe';
 import { RoomHeader } from './Header';
@@ -202,10 +202,10 @@ function buildPoolNotice(m: RoomModel, info: PoolTapBlocked, promptMinimized: bo
     };
   }
 
-  // 4. Non-select step (rights, chooseFirst, chooseSide, confirmToss).
+  // 4. Non-select step (rights, chooseFirst, chooseSide, selectMap, confirmToss).
   if (p && p.type !== 'select') {
     const txt = describePending(d, p);
-    const isModalStep = p.type === 'chooseFirst' || p.type === 'chooseSide' || p.type === 'rights';
+    const isModalStep = isPromptStep(p);
     return {
       title: t('room.poolNotice.otherStepTitle'),
       body: t('room.poolNotice.otherStepBody', { action: txt.action }),

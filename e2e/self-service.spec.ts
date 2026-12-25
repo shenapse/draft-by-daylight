@@ -288,28 +288,33 @@ test('self-service room: editor → captains → draft → undo → finalize →
     expect(csvFile.suggestedFilename()).toMatch(/\.history\.csv$/);
     const csvText = readFileSync(await csvFile.path(), 'utf8').replace(/^\uFEFF/, '');
     const lines = csvText.trimEnd().split('\r\n');
-    expect(lines[0]).toBe('n,time,category,type,team,killer,set,phase,by_staff,description');
+    expect(lines[0]).toBe('n,time,category,type,team,killer,set,phase,by_staff,description,map');
     expect(lines).toHaveLength(rows + 1);
     for (const name of [NAME_A, NAME_B]) {
       expect(jsonText).not.toContain(name);
       expect(csvText).not.toContain(name);
     }
 
-    // ---- the result draws as a PNG in both modes, each only when asked: 16:9 or taller, the log version taller still
+    // ---- the result draws as a PNG with the chosen items: previewed at once and after each change, 16:9 or taller, taller still with the log
     await r.getByRole('button', { name: L('en', 'result.image.button') }).click();
     const dialog = r.getByRole('dialog', { name: L('en', 'result.image.title') });
     const heights: number[] = [];
-    for (const mode of ['result.image.summary', 'result.image.detailed'] as const) {
-      await dialog.getByText(L('en', mode), { exact: true }).click();
-      const preview = dialog.getByRole('img', { name: L('en', 'result.image.alt') });
-      await expect(dialog.getByText(L('en', 'result.image.empty'))).toBeVisible();
-      await expect(preview).toHaveCount(0);
-      await dialog.getByRole('button', { name: L('en', 'result.image.create') }).click();
-      await expect(preview).toBeVisible();
+    const log = dialog.getByRole('checkbox', { name: L('en', 'result.image.log') });
+    const preview = dialog.getByRole('img', { name: L('en', 'result.image.alt') });
+    const pngButton = dialog.getByRole('button', { name: L('en', 'result.image.download') });
+    await expect(preview).toBeVisible();
+    await expect(log).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: L('en', 'result.image.item.link') })).not.toBeChecked();
+    let shown: string | null = null;
+    for (const withLog of [false, true]) {
+      await log.setChecked(withLog);
+      if (shown) await expect(preview).not.toHaveAttribute('src', shown);
+      await expect(pngButton).toBeEnabled();
+      shown = await preview.getAttribute('src');
       const pngDownload = r.waitForEvent('download');
-      await dialog.getByRole('button', { name: L('en', 'result.image.download') }).click();
+      await pngButton.click();
       const png = await pngDownload;
-      expect(png.suggestedFilename()).toMatch(mode === 'result.image.summary' ? /\.result\.png$/ : /\.result-log\.png$/);
+      expect(png.suggestedFilename()).toMatch(withLog ? /\.result-log\.png$/ : /\.result\.png$/);
       const bytes = readFileSync(await png.path());
       expect(bytes.subarray(1, 4).toString('ascii')).toBe('PNG');
       const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
@@ -320,6 +325,11 @@ test('self-service room: editor → captains → draft → undo → finalize →
     expect(heights[1]).toBeGreaterThan(heights[0]!);
     await dialog.getByRole('button', { name: L('en', 'result.image.close') }).click();
     await expect(dialog).toBeHidden();
+    // The choice is kept for the next time.
+    await r.reload();
+    await r.getByRole('button', { name: L('en', 'result.image.button') }).click();
+    await expect(log).toBeChecked();
+    await dialog.getByRole('button', { name: L('en', 'result.image.close') }).click();
 
     // ---- start a new room preloaded with the result's ruleset
     await r.getByRole('button', { name: L('en', 'result.newRoom') }).click();
