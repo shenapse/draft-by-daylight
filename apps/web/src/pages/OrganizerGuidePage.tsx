@@ -8,7 +8,7 @@ import { Button, Checkbox, cx, IconCheck, IconClose, Notice } from '../component
 import { SequenceStrip } from '../editor/SequenceStrip';
 import { sidesDrafted, type EditorState } from '../editor/model';
 import { guidePath, ORGANIZER_CHAPTERS, type OrganizerChapterId } from '../guide/anchors';
-import { basePool, builderPlan, newTemplateState, storeBuilder, templateStateFrom } from '../guide/builderState';
+import { basePool, builderPlan, newTemplateState, templateStateFrom } from '../guide/builderState';
 import { estimate, GUIDE_COMMON } from '../guide/common';
 import { Bullets, Chapter, Fold, GuideLayout, GuideRoute, P, Part, See, Table } from '../guide/layout';
 import { ORGANIZER_CONTENT, type EventText, type OrganizerContent } from '../guide/organizerContent';
@@ -212,20 +212,16 @@ function Design({ c }: { c: OrganizerContent }) {
           head={[h.use, h.setup, h.actions, h.why, '']}
           rows={d.presets.map((p) => {
             const s = { kind: p.kind, setCount: p.sets, size: p.pool, bansPerTeam: p.bans, chosen: basePool(p.kind) };
-            const { actions } = builderPlan(s);
+            const plan = builderPlan(s);
             return [
               p.use,
               <span className="font-medium text-fg sm:whitespace-nowrap">{d.presetSetup(p.sets, p.pool, p.bans)}</span>,
-              `${common.actions(actions)}${lang === 'ja' ? '・' : ', '}${estimate(common, actions)}`,
+              `${common.actions(plan.actions)}${lang === 'ja' ? '・' : ', '}${estimate(common, plan.actions)}`,
               p.why,
               <Button
                 size="sm"
                 aria-label={`${d.tryIt}: ${p.use}`}
-                onClick={() => {
-                  // The simulator of the room guide opens with what is stored.
-                  storeBuilder(s);
-                  navigate(guidePath('simple-try'));
-                }}
+                onClick={() => openFromGuide(navigate, templateStateFrom(plan.ruleset, d.presetTemplateName(p.kind, p.sets, p.pool, p.bans), p.kind, plan.simple))}
               >
                 {d.tryIt}
               </Button>,

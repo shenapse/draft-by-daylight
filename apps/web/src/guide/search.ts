@@ -10,7 +10,7 @@ export type GuideTexts = Partial<Record<GuideAnchor, string[]>>;
 const line = (...xs: (string | undefined)[]) => xs.filter(Boolean).join(' — ');
 
 export function roomTexts(c: RoomContent): GuideTexts {
-  const { model: m, life, builder: b } = c;
+  const { model: m, life } = c;
   const texts: GuideTexts = {};
   for (const [id, lead] of Object.entries(c.leads)) texts[id as ChapterId] = [lead];
   for (const [id, w] of Object.entries(c.ways)) texts[id as PartId] = [w.when, ...w.steps];
@@ -20,7 +20,6 @@ export function roomTexts(c: RoomContent): GuideTexts {
   texts['simple-order']!.push(c.orderExample);
   texts['overview-model'] = [m.lead, ...[m.template, m.config, m.ruleset, ...m.inRuleset, m.room, m.result].map((x) => line(x.name, x.body)), ...m.points];
   texts['overview-life'] = [...life.rows.map((r) => line(...r)), life.note];
-  texts['simple-try'] = [b.lead, b.pool, b.bans, b.sets, line(b.time, b.timeNote), b.extra, line(b.swap, b.swapHint), line(b.save, b.saveHint)];
   texts['check-errors'] = [c.errors.lead, ...c.errors.list.map((x) => line(x.what, x.fix))];
   return texts;
 }

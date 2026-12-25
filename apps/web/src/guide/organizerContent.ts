@@ -70,6 +70,7 @@ export interface OrganizerContent {
     presetHead: { use: string; setup: string; actions: string; why: string };
     presets: { kind: 'team' | 'duel'; sets: number; pool: number; bans: number; use: string; why: string }[];
     presetSetup: (sets: number, pool: number, bans: number) => string;
+    presetTemplateName: (kind: 'team' | 'duel', sets: number, pool: number, bans: number) => string;
     presetNote: string;
     tryIt: string;
     good: string;
@@ -249,7 +250,7 @@ const ja: OrganizerContent = {
           { want: 'キラーの幅を広げる', how: '25体に', effect: '追加バンが合計12回になり、操作は14回から24回に増える' },
           { want: '1試合を短く', how: '各3バン・11体に', effect: '操作は10回。相手への対策は減る' },
         ],
-        see: ['join-start', 'run-staff', 'simple-try'],
+        see: ['join-start', 'run-staff'],
       },
       {
         id: 'final',
@@ -316,8 +317,9 @@ const ja: OrganizerContent = {
       { kind: 'team', sets: 5, pool: 19, bans: 5, use: '準決勝・決勝', why: '各2ピックで得意キラーを出し合い、追加バンは各2回です。' },
     ],
     presetSetup: (s, p, b) => `BO${s}・${p}体・各${b}バン`,
+    presetTemplateName: (k, s, p, b) => `${k === 'team' ? 'チーム戦' : '1v1'} BO${s}・${p}体・各${b}バン`,
     presetNote: 'ここで比べられるのは数字だけです。スタッフや開始方法まで決まった設定が必要なら、[[example]]を使ってください。',
-    tryIt: '数字を試す',
+    tryIt: 'エディターで開く',
     good: '長所',
     bad: '短所',
     recommended: 'おすすめ',
@@ -340,7 +342,7 @@ const ja: OrganizerContent = {
         ],
         pick: '**1v1は各3回、チーム戦は各5回**',
         why: '最も警戒する数体を落としても、選ぶ余地が残る数です。同じプールなら、初期バンを増減しても合計の操作回数は変わりません。変わるのは、ピックの前と後のどちらで多くバンするかです。',
-        see: ['simple-settings', 'simple-try'],
+        see: ['simple-settings', 'simple-math'],
       },
       {
         id: 'design-order',
@@ -800,7 +802,7 @@ const en: OrganizerContent = {
           { want: 'More variety', how: 'Use 25 killers', effect: '12 extra bans in total: 24 choices instead of 14' },
           { want: 'Shorter matches', how: '3 bans each with 11 killers', effect: '10 choices, with less room to prepare for the opponent' },
         ],
-        see: ['join-start', 'run-staff', 'simple-try'],
+        see: ['join-start', 'run-staff'],
       },
       {
         id: 'final',
@@ -867,8 +869,9 @@ const en: OrganizerContent = {
       { kind: 'team', sets: 5, pool: 19, bans: 5, use: 'Semifinals and finals', why: '2 picks each bring out favorite killers, with 2 extra bans each.' },
     ],
     presetSetup: (s, p, b) => `BO${s}, ${p} killers, ${b} bans each`,
+    presetTemplateName: (k, s, p, b) => `${k === 'team' ? 'Team match' : '1v1'} BO${s}, ${p} killers, ${b} bans each`,
     presetNote: 'This compares only the numbers. For a setup with staff and start decided too, use the [[example]].',
-    tryIt: 'Try the numbers',
+    tryIt: 'Open in editor',
     good: 'Upside',
     bad: 'Downside',
     recommended: 'Recommended',
@@ -891,7 +894,7 @@ const en: OrganizerContent = {
         ],
         pick: '**3 each for 1v1, 5 each for teams**',
         why: 'Teams can remove the few killers they fear most and still have a real choice. With the same pool, changing this number does not change the total number of choices, only how many bans come before the picks and how many after.',
-        see: ['simple-settings', 'simple-try'],
+        see: ['simple-settings', 'simple-math'],
       },
       {
         id: 'design-order',

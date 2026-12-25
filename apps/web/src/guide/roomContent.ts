@@ -21,7 +21,7 @@ export interface Spec {
 }
 
 /** Parts shown in a form of their own. */
-type OwnForm = 'overview-model' | 'overview-life' | 'create-template' | 'create-custom' | 'create-direct' | 'simple-try' | 'check-errors';
+type OwnForm = 'overview-model' | 'overview-life' | 'create-template' | 'create-custom' | 'create-direct' | 'check-errors';
 
 interface Way {
   /** When to choose this way. */
@@ -41,44 +41,6 @@ export interface FlowText {
   leftShort: (n: number) => string;
   legend: string;
   set: (n: number) => string;
-}
-
-export interface BuilderText {
-  lead: string;
-  settings: string;
-  settingsHint: string;
-  team: string;
-  duel: string;
-  sets: string;
-  bestOf: (n: number) => string;
-  pool: string;
-  poolUnit: string;
-  bans: string;
-  bansUnit: string;
-  less: (what: string) => string;
-  more: (what: string) => string;
-  initial: (v: string) => string;
-  reset: string;
-  actions: string;
-  time: string;
-  timeNote: string;
-  extra: string;
-  extraValue: (n: number) => string;
-  formula: (pool: number, bans: number, sets: number, extra: number) => string;
-  ok: string;
-  manyExtra: string;
-  uneven: (first: number, second: number) => string;
-  lastBy: (role: 'first' | 'second', set: number) => string;
-  killers: (n: number) => string;
-  removed: string;
-  added: string;
-  same: string;
-  swap: string;
-  swapHint: string;
-  save: string;
-  saveHint: string;
-  saveBlocked: string;
-  templateName: (kind: 'team' | 'duel', sets: number, pool: number, bans: number) => string;
 }
 
 export interface RoomContent {
@@ -103,7 +65,6 @@ export interface RoomContent {
   errors: { lead: string; list: { level: 'error' | 'warning'; what: string; fix: string; to?: GuideAnchor }[] };
   powers: { action: string; staffed: string; self: string }[];
   flow: FlowText;
-  builder: BuilderText;
 }
 
 const ja: RoomContent = {
@@ -114,7 +75,7 @@ const ja: RoomContent = {
     goals: [
       { to: 'overview', title: '仕組みを知りたい', body: 'テンプレート・ルールセット・ルームの関係' },
       { to: 'create', title: 'すぐに作りたい', body: '目的別の3つの最短手順' },
-      { to: 'simple-try', title: '数字を試したい', body: 'キラー数やバン数を動かして、手順と時間を見る' },
+      { to: 'check-errors', title: 'エラーを直したい', body: 'エラーや警告の原因と直し方' },
       { to: 'live', title: 'ルームの操作を知りたい', body: '開始、取り消し、代理操作、結果の確定' },
     ],
   },
@@ -386,7 +347,7 @@ const ja: RoomContent = {
         '奇数セットの操作回数は、いつも**キラー数 − 1**です。バン数を変えても、合計の長さは変わりません。',
       ],
       example: '11体・各3バン・3セット：11 − 6 − 3 ＝ 追加バン2回（各1回）。操作は10回。25体・各5バン・3セット：追加バン12回、操作は24回。',
-      see: ['simple-try', 'design-pool'],
+      see: ['simple-order', 'design-pool'],
     },
     'simple-order': {
       where: '{{editor.sec.sequence}} → {{editor.simple.order}}',
@@ -742,44 +703,6 @@ const ja: RoomContent = {
     legend: '図の色は、コイントスでチーム1（青）が先攻、チーム2（オレンジ）が後攻になった場合です。',
     set: (n) => `セット${n}`,
   },
-
-  builder: {
-    lead: 'シンプルの数字を動かすと、手順・時間・エラーがその場で変わります。初期値は「Team vs Team」（25体・各5バン・BO3）で、エディターと同じルールエンジンで計算しています。',
-    settings: 'ルーム設定',
-    settingsHint: 'テンプレートにするときのルーム設定です。用意されたテンプレートと同じで、どちらもセルフ進行です。',
-    team: 'チーム戦',
-    duel: '1v1',
-    sets: 'BO数',
-    bestOf: (n) => `BO${n}（${n}セット）`,
-    pool: 'キラー数',
-    poolUnit: '体',
-    bans: '初期バン数（各チーム）',
-    bansUnit: '回',
-    less: (w) => `${w}を1減らす`,
-    more: (w) => `${w}を1増やす`,
-    initial: (v) => `初期値：${v}`,
-    reset: '初期値に戻す',
-    actions: '合計操作回数',
-    time: '推定時間',
-    timeNote: 'バンとピックを1手20秒として計算。コイントスの確認や待ち時間は含みません。1体になるまで絞るので、操作回数は常に「キラー数−1」です。',
-    extra: '追加バン',
-    extraValue: (n) => (n < 0 ? `${-n}体不足` : `合計${n}回`),
-    formula: (pool, bans, sets, extra) => `キラー${pool}体 ＝ 初期バン${bans} ＋ ${sets}セット分 ＋ 追加バン${extra}`,
-    ok: 'エラーはありません。このまま保存できます。',
-    manyExtra: 'これは警告なので、このまま使えます。初期値の「Team vs Team」も、ピック後の長い駆け引きを含む形式です。短くしたい場合は**キラー数を減らします**。初期バンを増やしても、ピックの前後の配分が変わるだけで合計は同じです。',
-    uneven: (f, s) => `バンの合計が先攻${f}回・後攻${s}回でそろっていません。キラー数を1体増減するとそろいます。`,
-    lastBy: (r, set) => `最後にバンするのは${r === 'first' ? '先攻' : '後攻'}です。セット${set}のキラーは、そのチームのピック扱いになります。`,
-    killers: (n) => `ドラフトで使うキラー（${n}体）`,
-    removed: '初期の25体から外したキラー',
-    added: '追加したキラー',
-    same: '初期の「Team vs Team」と同じ25体です。',
-    swap: 'キラーを1体ずつ選ぶ',
-    swapHint: 'キラー数の数字を変えると、外すキラーと足すキラーは自動で決まります。結果は上の一覧に出るので、誰を使うかはここで選び直してください。',
-    save: 'この設定でテンプレートを作る',
-    saveHint: '新しいテンプレートの編集画面に引き継ぎます。保存するまで何も作られず、元の「Team vs Team」や編集中の別のテンプレートにも影響しません。',
-    saveBlocked: 'エラーを解消すると、テンプレートの作成に進めます。',
-    templateName: (k, s, p, b) => `${k === 'team' ? 'チーム戦' : '1v1'} BO${s}・${p}体・各${b}バン`,
-  },
 };
 
 const en: RoomContent = {
@@ -790,7 +713,7 @@ const en: RoomContent = {
     goals: [
       { to: 'overview', title: 'Understand how it fits together', body: 'Templates, rulesets and rooms' },
       { to: 'create', title: 'Make a room now', body: 'Three short ways, by purpose' },
-      { to: 'simple-try', title: 'Try some numbers', body: 'Change killers and bans, and see the steps and time' },
+      { to: 'check-errors', title: 'Fix an error', body: 'What each error and warning means, and how to fix it' },
       { to: 'live', title: 'Control a room', body: 'Start, undo, act for a team, finalize' },
     ],
   },
@@ -1062,7 +985,7 @@ const en: RoomContent = {
         'With an odd number of sets there are always **killers − 1** choices to make. Changing the bans does not change the length.',
       ],
       example: '11 killers, 3 bans each, 3 sets: 11 − 6 − 3 = 2 extra bans (1 each), 10 choices. 25 killers, 5 bans each, 3 sets: 12 extra bans, 24 choices.',
-      see: ['simple-try', 'design-pool'],
+      see: ['simple-order', 'design-pool'],
     },
     'simple-order': {
       where: '{{editor.sec.sequence}} → {{editor.simple.order}}',
@@ -1417,44 +1340,6 @@ const en: RoomContent = {
     leftShort: (n) => `${n} left`,
     legend: 'The colors show Team 1 (blue) winning the toss and going first, with Team 2 (orange) second.',
     set: (n) => `Set ${n}`,
-  },
-
-  builder: {
-    lead: 'Change the numbers of Simple and watch the steps, time and errors follow. It starts from “Team vs Team” (25 killers, 5 bans each, best of 3) and uses the same rules engine as the editor.',
-    settings: 'Room settings',
-    settingsHint: 'What the template gets besides the rules: the same as the built-in templates, both self-service.',
-    team: 'Teams',
-    duel: '1v1',
-    sets: 'Best of',
-    bestOf: (n) => `BO${n} (${n} ${n === 1 ? 'set' : 'sets'})`,
-    pool: 'Killers',
-    poolUnit: 'in the pool',
-    bans: 'Initial bans per team',
-    bansUnit: 'each',
-    less: (w) => `${w}: one fewer`,
-    more: (w) => `${w}: one more`,
-    initial: (v) => `Starts at ${v}`,
-    reset: 'Reset',
-    actions: 'Total choices',
-    time: 'Estimated time',
-    timeNote: 'Counts 20 seconds for each ban and pick. Confirming the coin toss and waiting are not included. The pool is narrowed to one killer, so there is always one choice fewer than there are killers.',
-    extra: 'Extra bans',
-    extraValue: (n) => (n < 0 ? `${-n} ${n === -1 ? 'killer' : 'killers'} short` : `${n} in total`),
-    formula: (pool, bans, sets, extra) => `${pool} killers = ${bans} initial bans + ${sets} for the sets + ${extra} extra bans`,
-    ok: 'No errors. You can save this as it is.',
-    manyExtra: 'This is only a warning, and you can use the setup as it is. “Team vs Team” itself includes a long exchange of bans after the picks. For a shorter draft, **use fewer killers**. More initial bans only move bans to before the picks: the total stays the same.',
-    uneven: (f, s) => `First bans ${f} times and Second ${s} times, which is uneven. One killer more or fewer evens it out.`,
-    lastBy: (r, set) => `${r === 'first' ? 'First' : 'Second'} makes the last ban, so set ${set}’s killer counts as that team’s pick.`,
-    killers: (n) => `Killers in this draft (${n})`,
-    removed: 'Removed from the initial 25',
-    added: 'Added',
-    same: 'The same 25 killers as “Team vs Team”.',
-    swap: 'Choose killers one by one',
-    swapHint: 'Changing the number removes or adds killers automatically, as listed above. Choose here exactly who is in.',
-    save: 'Make a template from this',
-    saveHint: 'Takes these settings to a new template in the editor. Nothing is created until you save, and the original “Team vs Team” and any other template you are editing stay untouched.',
-    saveBlocked: 'Fix the errors to make a template from this.',
-    templateName: (k, s, p, b) => `${k === 'team' ? 'Team match' : '1v1'} BO${s}, ${p} killers, ${b} bans each`,
   },
 };
 

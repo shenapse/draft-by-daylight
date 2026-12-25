@@ -9,7 +9,7 @@ export const ROOM_CHAPTERS = [
   { id: 'room', parts: ['room-type', 'room-title', 'room-names'] },
   { id: 'join', parts: ['join-start', 'join-invite', 'join-size', 'join-grace'] },
   { id: 'pool', parts: ['pool-killers', 'pool-maps', 'pool-map-draft'] },
-  { id: 'simple', parts: ['simple-settings', 'simple-math', 'simple-order', 'simple-try'] },
+  { id: 'simple', parts: ['simple-settings', 'simple-math', 'simple-order'] },
   { id: 'custom', parts: ['custom-blocks', 'custom-first', 'custom-steps', 'custom-repeat', 'custom-rights'] },
   { id: 'sides', parts: ['sides-sets', 'sides-rules'] },
   { id: 'timer', parts: ['timer-default', 'timer-zero'] },
@@ -60,7 +60,7 @@ export const guidePath = (anchor: GuideAnchor): string => {
 
 /** Places the organizer guide used to have, for links made before the guides were split by purpose. */
 const MOVED: Record<string, GuideAnchor> = {
-  'example-team': 'simple-try',
+  'example-team': 'simple',
   'recipes-parts': 'custom',
   check: 'check',
   'check-preview': 'check-preview',

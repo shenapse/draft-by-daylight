@@ -1,20 +1,18 @@
 // /guide/room, /guide/room/:chapter — how to make a room and what every setting and control does, whatever the room is for.
 // The text is in guide/roomContent.ts.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useMemo, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { BUILT_IN_TEMPLATES, planSimpleDraft } from '@pb/core';
 import { buttonClass, IconDown, StatusIcon } from '../components/ui';
 import { guidePath, ROOM_CHAPTERS, type GuideAnchor, type RoomChapterId } from '../guide/anchors';
-import { loadBuilder, storeBuilder, type BuilderState } from '../guide/builderState';
 import { DraftFlow } from '../guide/DraftFlow';
 import { Bullets, Chapter, GuideLayout, GuideRoute, P, Part, Table, Terms } from '../guide/layout';
 import { Rich } from '../guide/Rich';
 import { ROOM_CONTENT, type RoomContent } from '../guide/roomContent';
 import { roomTexts } from '../guide/search';
-import { TeamBuilder } from '../guide/TeamBuilder';
 import { useI18n } from '../i18n';
 import { roster } from '../lib/roster';
-import { forkPath, openFromGuide } from './templates';
+import { forkPath } from './templates';
 
 const DUEL = BUILT_IN_TEMPLATES.find((x) => x.id === 'builtin-1v1')!.template.ruleset;
 
@@ -115,11 +113,7 @@ function Ways({ c }: { c: RoomContent }) {
 }
 
 function Simple({ c }: { c: RoomContent }) {
-  const navigate = useNavigate();
-  const [builder, setBuilder] = useState<BuilderState>(loadBuilder);
   const duelPlan = useMemo(() => planSimpleDraft({ pool: DUEL.pool, bansPerTeam: 3, setCount: DUEL.setCount }, roster), []);
-
-  useEffect(() => storeBuilder(builder), [builder]);
 
   return (
     <>
@@ -131,10 +125,6 @@ function Simple({ c }: { c: RoomContent }) {
           <DraftFlow plan={duelPlan} text={c.flow} killers={DUEL.pool} />
         </figure>
       </SpecPart>
-      <Part id="simple-try" see={['simple-math', 'design-presets', 'example']}>
-        <P text={c.builder.lead} />
-        <TeamBuilder c={c} state={builder} onChange={setBuilder} onOpen={(s) => openFromGuide(navigate, s)} />
-      </Part>
     </>
   );
 }
