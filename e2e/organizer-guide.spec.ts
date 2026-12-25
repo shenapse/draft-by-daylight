@@ -6,18 +6,11 @@ import { BUILT_IN_TEMPLATES, EVENT_EXAMPLES, type RoomTemplate } from '../packag
 import { ORGANIZER_CHAPTERS, ROOM_CHAPTERS, chapterOf, guidePath, type ChapterId, type GuideAnchor } from '../apps/web/src/guide/anchors';
 import { GUIDE_COMMON } from '../apps/web/src/guide/common';
 import { ORGANIZER_CONTENT } from '../apps/web/src/guide/organizerContent';
-import { ROOM_CONTENT } from '../apps/web/src/guide/roomContent';
 import { closeAll, createRoom, esc, expectNoHorizontalOverflow, expectNoRawKeys, joinAs, L, newPerson, openAdvanced, type Lang, type Person } from './helpers';
 
 const common = GUIDE_COMMON.en;
 const titles = common.titles;
 const event = ORGANIZER_CONTENT.en;
-const text = ROOM_CONTENT.en.builder;
-const builder = (page: Page) => page.getByTestId('team-builder');
-const killers = (page: Page) => builder(page).getByLabel(text.pool, { exact: true });
-const bans = (page: Page) => builder(page).getByLabel(text.bans, { exact: true });
-const sets = (page: Page) => builder(page).getByLabel(text.sets, { exact: true });
-const figure = (page: Page, id: 'actions' | 'time' | 'extra') => page.getByTestId(`builder-${id}`);
 const saveTemplate = (page: Page) => page.getByRole('button', { name: L('en', 'home.tpl.save'), exact: true });
 
 /**
@@ -137,7 +130,7 @@ test('contents and links lead to their place, also into the other guide', async 
 
 test('old addresses of the organizer guide still lead to their subject', async ({ page }) => {
   for (const [old, now] of [
-    ['example-team', 'simple-try'],
+    ['example-team', 'simple'],
     ['recipes-parts', 'custom'],
     ['check', 'check'],
     ['check-errors', 'check-errors'],
@@ -161,7 +154,7 @@ test('addresses from before each chapter had a page lead to its page', async ({ 
     ['/guide/room#join-start', '/guide/room/join#join-start'],
     ['/guide/room#pool', '/guide/room/pool'],
     ['/guide/organizer#design-pool', '/guide/organizer/design#design-pool'],
-    ['/guide/organizer#example-team', '/guide/room/simple#simple-try'],
+    ['/guide/organizer#example-team', '/guide/room/simple'],
     ['/guide/room/nowhere', '/guide/room'],
     ['/guide/organizer/pool', '/guide/organizer'],
     ['/guide/room#nowhere', '/guide/room#nowhere'],
@@ -274,58 +267,7 @@ for (const [lang, words, body, place] of [
     }
   });
 
-test('adjusting the numbers: steps, time and problems follow', async ({ page }) => {
-  await page.goto(guidePath('simple-try'));
-  await expect(killers(page)).toHaveValue('25');
-  await expect(bans(page)).toHaveValue('5');
-  await expect(sets(page)).toHaveValue('3');
-  await expect(figure(page, 'actions')).toHaveText(common.actions(24));
-  await expect(figure(page, 'time')).toHaveText(common.minutes(8, 0));
-  await expect(figure(page, 'extra')).toHaveText(text.extraValue(12));
-  await expect(builder(page).getByTestId('flow-bans').getByRole('listitem')).toHaveCount(10);
-  await expect(page.getByTestId('builder-pool-diff')).toHaveText(text.same);
-
-  await killers(page).fill('15');
-  await expect(figure(page, 'actions')).toHaveText(common.actions(14));
-  await expect(figure(page, 'time')).toHaveText(common.minutes(4, 40));
-  await expect(figure(page, 'extra')).toHaveText(text.extraValue(2));
-  await expect(page.getByTestId('builder-pool').getByRole('listitem')).toHaveCount(15);
-  await expect(page.getByTestId('builder-pool-diff')).toContainText(text.removed);
-
-  // Too few killers for the bans: an error, and nothing to save.
-  await bans(page).fill('7');
-  await expect(page.getByTestId('builder-errors')).toBeVisible();
-  await expect(figure(page, 'extra')).toHaveText(text.extraValue(-2));
-  await expect(page.getByTestId('builder-save')).toBeDisabled();
-  await builder(page).getByRole('button', { name: text.less(text.bans) }).click();
-  await expect(bans(page)).toHaveValue('6');
-  await expect(page.getByTestId('builder-errors')).toHaveCount(0);
-
-  await sets(page).selectOption('5');
-  await expect(page.getByTestId('builder-save')).toBeDisabled();
-  await page.getByTestId('builder-reset').click();
-  await expect(killers(page)).toHaveValue('25');
-  await expect(bans(page)).toHaveValue('5');
-  await expect(sets(page)).toHaveValue('3');
-
-  // Recommended numbers of the event guide come here, the 1v1 with the room settings of a 1v1.
-  for (const n of [4, 1]) {
-    const preset = event.design.presets[n]!;
-    await page.goto(guidePath('design-presets'));
-    await page.getByRole('button', { name: `${event.design.tryIt}: ${preset.use}` }).click();
-    await expectAt(page, 'simple-try');
-    await expect(sets(page)).toHaveValue(String(preset.sets));
-    await expect(killers(page)).toHaveValue(String(preset.pool));
-    await expect(builder(page).getByRole('radio', { name: preset.kind === 'duel' ? text.duel : text.team })).toBeChecked();
-  }
-  await page.getByTestId('builder-save').click();
-  await keep(page);
-  const [duel] = await saved(page);
-  expect(duel!.name).toBe(text.templateName('duel', 3, 11, 3));
-  expect(duel!.template.config).toMatchObject({ sideNames: 'player', maxTeamMembers: 1, joinMode: 'open' });
-});
-
-test('an example becomes a new template; other work stays as it was', async ({ page }) => {
+test('recommended numbers open in the editor without touching other work', async ({ page }) => {
   test.setTimeout(90_000);
   const title = page.getByLabel(L('en', 'editor.template.titleText'));
 
@@ -345,37 +287,27 @@ test('an example becomes a new template; other work stays as it was', async ({ p
     await expect.poll(() => page.evaluate((x) => Object.values(sessionStorage).some((v) => v.includes(x)), value)).toBe(true);
   }
 
-  // Adjust the example, choosing one killer by hand, and open it in the editor.
-  await page.goto(guidePath('simple-try'));
-  await killers(page).fill('15');
-  await builder(page).getByText(text.swap, { exact: true }).click();
-  const off = builder(page).locator('button[aria-pressed="false"]').first();
-  const added = (await off.locator('span').last().innerText()).trim();
-  await off.click();
-  await expect(killers(page)).toHaveValue('16');
-  await builder(page).getByRole('button', { name: text.less(text.bans) }).click();
-  await page.getByTestId('builder-save').click();
+  // Open a recommended setup directly in the editor.
+  const duelPreset = event.design.presets[1]!;
+  await page.goto(guidePath('design-presets'));
+  await page.getByRole('button', { name: `${event.design.tryIt}: ${duelPreset.use}` }).click();
 
   await expect(page).toHaveURL(/\/template\/new\?guide=/);
   await expect(page.getByText(L('en', 'home.tpl.guideIntro'))).toBeVisible();
   await expect(saveTemplate(page)).toBeVisible();
   expect(await saved(page)).toEqual(before);
   await openAdvanced(page);
-  await expect(page.getByText(L('en', 'editor.pool.count', { n: 16, total: 45 }), { exact: true })).toBeVisible();
+  await expect(page.getByText(L('en', 'editor.pool.count', { n: duelPreset.pool, total: 45 }), { exact: true })).toBeVisible();
 
-  // Going back finds the example as it was left.
-  await page.goBack();
-  await expect(killers(page)).toHaveValue('16');
-  await expect(bans(page)).toHaveValue('4');
-  await expect(page.getByTestId('builder-pool')).toContainText(added);
-  await page.goForward();
   await keep(page);
-  const name = text.templateName('team', 3, 16, 4);
+  const name = event.design.presetTemplateName('duel', duelPreset.sets, duelPreset.pool, duelPreset.bans);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
   await expect(page.getByText('Saved cup', { exact: true })).toBeVisible();
 
   const after = await saved(page);
-  expect(after.find((x) => x.name === name)!.template.ruleset.pool).toHaveLength(16);
+  const savedDuel = after.find((x) => x.name === name)!;
+  expect(savedDuel.template.ruleset.pool).toHaveLength(duelPreset.pool);
+  expect(savedDuel.template.config).toMatchObject({ sideNames: 'player', maxTeamMembers: 1, joinMode: 'open' });
   expect(after.find((x) => x.name === 'Saved cup')).toEqual(before[0]);
 
   for (const [url, value] of unsaved) {
@@ -417,11 +349,9 @@ test('a best of 1 from the guides keeps its initial bans in the editor, also whe
       await page.goto(guidePath('example-quick'));
       await page.getByTestId('event-open-quickDuel').click();
     }],
-    ['simulator', async () => {
+    ['recommended numbers', async () => {
       await page.goto(guidePath('design-presets'));
       await page.getByRole('button', { name: `${event.design.tryIt}: ${quick.use}` }).click();
-      await expect(bans(page)).toHaveValue('3');
-      await page.getByTestId('builder-save').click();
     }],
   ];
   for (const [way, open] of ways) {
@@ -440,25 +370,13 @@ test('a best of 1 from the guides keeps its initial bans in the editor, also whe
   }
 });
 
-test('the recommended 1v1 numbers come with the killers of the 1v1 template, which can still be swapped', async ({ page }) => {
+test('the recommended 1v1 numbers come with the killers of the 1v1 template', async ({ page }) => {
   const duel = BUILT_IN_TEMPLATES.find((x) => x.id === 'builtin-1v1')!.template;
   const preset = event.design.presets.find((p) => p.kind === 'duel')!;
   await page.goto(guidePath('design-presets'));
   await page.getByRole('button', { name: `${event.design.tryIt}: ${preset.use}` }).click();
-  await expect(page.getByTestId('builder-pool').getByRole('listitem')).toHaveCount(duel.ruleset.pool.length);
-  await page.getByTestId('builder-save').click();
   await keep(page);
   expect([...(await saved(page))[0]!.template.ruleset.pool].sort()).toEqual([...duel.ruleset.pool].sort());
-
-  await page.goto(guidePath('simple-try'));
-  await builder(page).getByText(text.swap, { exact: true }).click();
-  const list = page.getByTestId('builder-pool');
-  await expect(list).toContainText('Trapper');
-  await builder(page).getByRole('button', { name: /Trapper/, pressed: true }).click();
-  await builder(page).getByRole('button', { name: /Nurse/, pressed: false }).click();
-  await expect(list).not.toContainText('Trapper');
-  await expect(list).toContainText('Nurse');
-  await expect(killers(page)).toHaveValue('11');
 });
 
 test('every rule example opens in the editor without errors', async ({ page }) => {

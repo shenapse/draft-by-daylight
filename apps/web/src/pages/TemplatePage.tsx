@@ -87,7 +87,7 @@ function TemplateEditor({ draftKey, editId, from, guide }: { draftKey: string; e
           <p className="mt-2 max-w-2xl text-sm text-muted">{t(guide ? 'home.tpl.guideMissing' : 'home.tpl.missingBody')}</p>
           {guide && (
             <>
-              <Link to={guidePath('simple-try')} className="mt-4 mr-4 inline-block text-sm text-muted underline hover:text-fg">
+              <Link to={guidePath('overview')} className="mt-4 mr-4 inline-block text-sm text-muted underline hover:text-fg">
                 {t('guide.link.create')}
               </Link>
               <Link to={guidePath('example')} className="mt-4 mr-4 inline-block text-sm text-muted underline hover:text-fg">
