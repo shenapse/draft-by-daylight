@@ -41,7 +41,7 @@ export const tutorialEn = {
     'Ban one more killer. Once only one killer remains in the pool, it is automatically assigned to Set 3.',
   'tutorial.step.waitOpponent.title': 'Opponent is choosing…',
   'tutorial.step.waitOpponent.body':
-    'Wait a moment while the opponent makes their move. You can still browse killers, check history, or toggle sound in the header.',
+    'Wait a moment while the opponent makes their move. You can still browse killers, check history, or switch sound alerts with the speaker icon in the header.',
   'tutorial.step.undoWait.title': 'Undo requested',
   'tutorial.step.undoWait.body':
     'In a self-service room, the opponent approves undo requests. The practice opponent will accept in a moment.',
@@ -106,7 +106,7 @@ export const tutorialJa: Record<keyof typeof tutorialEn, string> = {
     'もう1体バンしましょう。プールに1体だけ残ったキラーが自動的にセット3に割り当てられます。',
   'tutorial.step.waitOpponent.title': '対戦相手が選択中です…',
   'tutorial.step.waitOpponent.body':
-    '相手の手番が終わるまで少しお待ちください。待機中もキラー一覧の確認や、ヘッダーの履歴・通知音の切り替えができます。',
+    '相手の手番が終わるまで少しお待ちください。待機中もキラー一覧や履歴の確認、ヘッダーのスピーカーアイコンでの通知音の切り替えができます。',
   'tutorial.step.undoWait.title': '取り消しをリクエスト中',
   'tutorial.step.undoWait.body':
     'セルフサービスルームでは相手チームの承認で1手戻せます。まもなく練習用の相手が承認します。',

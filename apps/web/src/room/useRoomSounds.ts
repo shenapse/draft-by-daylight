@@ -1,13 +1,14 @@
-// Turns room changes into notification sounds (when the viewer has them on). Nothing plays for the
+// Turns room changes into sound alerts (when the viewer has them on). Nothing plays for the
 // state found on load: only for changes seen while the room is open.
 import { useEffect, useRef } from 'react';
 import { actingTeams } from '@pb/core';
 import { serverTime, useRoomModel } from './context';
-import { play, TURN_DELAY_MS } from './sounds';
+import { play, TURN_DELAY_MS, useAudioUnlock } from './sounds';
 
 const WARN_MS = 10_000;
 
 export function useRoomSounds(): void {
+  useAudioUnlock();
   const m = useRoomModel();
   const { view } = m;
   const draft = view.draft;
@@ -27,7 +28,10 @@ export function useRoomSounds(): void {
     prev.current = { turnKey, actions, tosses, done };
     if (!before) return;
     // One cue per change, most important first; a new turn follows the action that caused it.
-    if (done && !before.done) return play('done');
+    if (done && !before.done) {
+      play('done');
+      return;
+    }
     if (tosses > before.tosses) play('toss');
     else if (actions > before.actions) play('commit');
     if (turnKey && turnKey !== before.turnKey) {

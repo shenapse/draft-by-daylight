@@ -94,16 +94,24 @@ export interface Person {
   lang: Lang;
 }
 
+/**
+ * A browser of its own. It has answered the sound alert question (kept off), so that no window opens over
+ * the lobby; with `askSounds` it has not.
+ */
 export async function newPerson(
   browser: Browser,
   name: string,
-  opts: { lang?: Lang; context?: BrowserContextOptions } = {},
+  opts: { lang?: Lang; context?: BrowserContextOptions; askSounds?: boolean } = {},
 ): Promise<Person> {
   const lang = opts.lang ?? 'en';
   const ctx = await browser.newContext({ reducedMotion: 'reduce', ...opts.context });
   await ctx.addInitScript((l) => {
     if (!localStorage.getItem('pb.lang')) localStorage.setItem('pb.lang', l);
   }, lang);
+  if (!opts.askSounds)
+    await ctx.addInitScript(() => {
+      if (localStorage.getItem('pb.sounds') === null) localStorage.setItem('pb.sounds', 'off');
+    });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] pageerror: ${e.message}`));
   return { ctx, page, name, lang };
@@ -165,6 +173,41 @@ export async function setReady(p: Person): Promise<void> {
     p.page.getByRole('button', { name: `✓ ${L(p.lang, 'room.lobby.readyOn')}` }).or(p.page.locator('[data-testid="room-screen"][data-status="drafting"]')),
   ).toBeVisible();
 }
+
+// ----------------------------------------------------------------------------- sound alerts
+
+/**
+ * Replaces Web Audio with a counter of notes played (window.__notes). With `held`, audio starts
+ * suspended and only resumes on a user gesture, as browsers do after a reload. With `broken`, it never resumes.
+ */
+export async function fakeAudio(p: Person, { held = false, broken = false } = {}): Promise<void> {
+  await p.ctx.addInitScript(({ isHeld, isBroken }) => {
+    const w = window as unknown as { __notes: number; AudioContext: unknown };
+    w.__notes = 0;
+    const node = () => ({ connect: (n: unknown) => n });
+    w.AudioContext = class {
+      state = isHeld ? 'suspended' : 'running';
+      onstatechange: (() => void) | null = null;
+      currentTime = 0;
+      destination = {};
+      async resume() {
+        // As real browsers do: without a gesture the promise stays pending.
+        if (isBroken) return new Promise<void>(() => {});
+        if (this.state === 'running' || !navigator.userActivation.isActive) return;
+        this.state = 'running';
+        this.onstatechange?.();
+      }
+      createOscillator() {
+        w.__notes++;
+        return { ...node(), type: 'sine', frequency: { value: 0 }, start() {}, stop() {} };
+      }
+      createGain() {
+        return { ...node(), gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } };
+      }
+    };
+  }, { isHeld: held || broken, isBroken: broken });
+}
+export const notes = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __notes: number }).__notes);
 
 // ----------------------------------------------------------------------------- draft actions
 

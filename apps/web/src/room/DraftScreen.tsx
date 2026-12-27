@@ -10,6 +10,7 @@ import { ClaimCaptain } from './Members';
 import { KillerPool, type PoolTapBlocked } from './Pool';
 import { SequenceStrip } from './Sequence';
 import { SetsRow } from './SetsPanel';
+import { SoundBar } from './SoundAlerts';
 import { StaffBar } from './StaffPanel';
 import { TopBar } from './TopBar';
 import { Button, TeamBadge, TeamName } from './ui';
@@ -82,6 +83,7 @@ export function DraftScreen() {
     <div className="flex min-h-[calc(100dvh-var(--pb-top-offset,0px))] flex-col lg:h-[calc(100dvh-var(--pb-top-offset,0px))] lg:overflow-hidden" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
       <ReconnectBanner />
       <RoomHeader />
+      <SoundBar />
       <StaffBar />
       {m.isOrganizer && (
         <p className="border-b border-border bg-surface px-3 py-1 text-xs text-muted">{sideText(m.d, 'room.organizerReadOnly')}</p>

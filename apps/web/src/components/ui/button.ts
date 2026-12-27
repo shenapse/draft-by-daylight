@@ -1,6 +1,6 @@
 // The look of every button, shared by both Button components and by links that act as buttons.
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSoft' | 'team1' | 'team2';
+export type ButtonVariant = 'primary' | 'primaryOutline' | 'secondary' | 'ghost' | 'danger' | 'dangerSoft' | 'team1' | 'team2';
 export type ButtonSize = 'sm' | 'nav' | 'md' | 'lg';
 
 /** A faint light along the top edge of filled buttons. */
@@ -9,6 +9,8 @@ const OFF = 'disabled:bg-surface-2 disabled:text-faint disabled:shadow-none';
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: `bg-accent text-white hover:bg-accent-hover ${EDGE} ${OFF}`,
+  // Stands out, but leaves the filled look to the main button nearby.
+  primaryOutline: 'border-2 border-accent bg-accent/10 text-fg hover:bg-accent/25 disabled:opacity-50',
   secondary: `bg-surface-3 text-fg shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)] hover:bg-surface-4 ${OFF}`,
   ghost: 'text-muted hover:bg-surface-2 hover:text-fg disabled:text-faint disabled:hover:bg-transparent',
   danger: `bg-ban-strong text-white hover:bg-ban-hover ${EDGE} ${OFF}`,

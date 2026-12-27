@@ -24,7 +24,7 @@ test('practice draft tutorial: complete walkthrough, undo and result preview', a
   test.setTimeout(90_000);
   const people: Person[] = [];
   try {
-    const p = await newPerson(browser, 'player');
+    const p = await newPerson(browser, 'player', { askSounds: true });
     people.push(p);
     const { page } = p;
 
@@ -39,6 +39,9 @@ test('practice draft tutorial: complete walkthrough, undo and result preview', a
 
     const bar = page.getByTestId('tutorial-bar');
     await expect(bar).toHaveAttribute('data-step', '1');
+    // Practice does not open the window that asks about sound alerts; the card is there.
+    await expect(page.getByTestId('sound-card')).toBeVisible();
+    await expect(page.getByTestId('sound-prompt')).toHaveCount(0);
 
     // Step 1: Claim captain.
     await claimCaptain(p);

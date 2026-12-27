@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
-import { IconDownload, IconMuted, LogoMark, IconSound, downloadText, fileSlug } from '../components/ui';
+import { IconDownload, LogoMark, downloadText, fileSlug } from '../components/ui';
 import { rulesetFileJson } from '../editor/storage';
 import { useI18n, useT } from '../i18n';
 import { useRoomModel } from './context';
@@ -9,7 +9,7 @@ import { describeHistory, fmtTime, killerName, mapNames, rulesetSummary, sideTex
 import { historyCsv, historyJson } from './historyExport';
 import { ClaimCaptain, SideMembers } from './Members';
 import { Button, Drawer, Hint, Portrait, TeamName } from './ui';
-import { useSoundPref } from './sounds';
+import { SoundToggle } from './SoundAlerts';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
 import { mapsOf, sortByLocalName } from '@pb/core';
@@ -60,26 +60,6 @@ export function ReconnectBanner() {
         </p>
       )}
     </div>
-  );
-}
-
-/** Notification sounds on or off (this browser). */
-function SoundToggle() {
-  const t = useT();
-  const [on, setOn] = useSoundPref();
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      aria-pressed={on}
-      title={t(on ? 'room.sound.onHelp' : 'room.sound.offHelp')}
-      onClick={() => setOn(!on)}
-      data-testid="sound-toggle"
-    >
-      {on ? <IconSound /> : <IconMuted />}
-      <span className="hidden sm:inline">{t(on ? 'room.sound.on' : 'room.sound.off')}</span>
-      <span className="sr-only sm:hidden">{t('room.sound.label')}</span>
-    </Button>
   );
 }
 
