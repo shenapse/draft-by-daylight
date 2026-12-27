@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router';
 import type { RoomView } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
 import { useT } from '../i18n';
+import { ActionAnnouncer } from './ActionAnnouncer';
+import { AnnounceProvider } from './AnnounceProvider';
 import { RoomProvider } from './context';
 import { DraftScreen } from './DraftScreen';
 import { ConnPill } from './Header';
@@ -55,19 +57,26 @@ export function RoomScreen({
 }) {
   return (
     <RoomProvider view={view} send={send} status={status} clockOffset={clockOffset} onViewResult={onViewResult}>
-      {view.status === 'lobby' ? <Lobby /> : <DraftScreen />}
-      <RoomEffects />
+      <AnnounceProvider>
+        {view.status === 'lobby' ? <Lobby /> : <DraftScreen />}
+        <RoomEffects />
+      </AnnounceProvider>
     </RoomProvider>
   );
 }
 
 /**
- * Coin toss reveal and notification sounds. Mounted across lobby and draft, so a toss made the moment
- * the draft starts (an opening coin toss) is seen as new and revealed.
+ * Coin toss reveal, action announcements and notification sounds. Mounted across lobby and draft, so a
+ * toss made the moment the draft starts (an opening coin toss) is seen as new and revealed.
  */
 function RoomEffects() {
   useRoomSounds();
-  return <TossReveal />;
+  return (
+    <>
+      <TossReveal />
+      <ActionAnnouncer />
+    </>
+  );
 }
 
 export function Notice({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {

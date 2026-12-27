@@ -5,6 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type Cue = 'turn' | 'commit' | 'toss' | 'warn' | 'timeUp' | 'done';
 
+/** A turn that follows another action is announced this much later, by sound and on screen. */
+export const TURN_DELAY_MS = 450;
+
 const KEY = 'pb.sounds';
 const EVENT = 'pb-sounds-change';
 

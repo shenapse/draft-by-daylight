@@ -10,7 +10,7 @@ export function PageShell({ children, wide, home }: { children: ReactNode; wide?
   return (
     <div className="min-h-dvh">
       <header className="border-b border-border">
-        <div className={`mx-auto flex items-center justify-between gap-3 px-3 sm:px-4 ${home ? 'py-4' : 'h-12'} ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>
+        <div className={`mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-4 ${home ? 'py-4' : 'min-h-12 py-2'} ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>
           {home ? (
             <h1 aria-label={t('app.name')} className="flex items-center gap-2.5 sm:gap-4">
               <LogoMark className="size-10 sm:size-14" />
@@ -26,7 +26,7 @@ export function PageShell({ children, wide, home }: { children: ReactNode; wide?
               {t('app.name')}
             </Link>
           )}
-          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
             <Link to="/guide" className={buttonClass('ghost', 'nav')} data-testid="nav-guide">
               {t('guide.nav')}
             </Link>

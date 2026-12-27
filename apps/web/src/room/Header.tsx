@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LangSwitch } from '../components/LangSwitch';
 import { IconDownload, IconMuted, LogoMark, IconSound, downloadText, fileSlug } from '../components/ui';
@@ -8,18 +8,18 @@ import { useRoomModel } from './context';
 import { describeHistory, fmtTime, killerName, mapNames, rulesetSummary, sideText, type DescribeCtx } from './describe';
 import { historyCsv, historyJson } from './historyExport';
 import { ClaimCaptain, SideMembers } from './Members';
-import { Button, Drawer, Portrait, TeamName } from './ui';
+import { Button, Drawer, Hint, Portrait, TeamName } from './ui';
 import { useSoundPref } from './sounds';
 import type { ConnStatus } from './useRoom';
 import type { RoomHistoryEntry, RosterIndex, Ruleset } from '@pb/core';
 import { mapsOf, sortByLocalName } from '@pb/core';
 
-export function ConnPill({ status }: { status: ConnStatus }) {
+export function ConnPill({ status, live = true }: { status: ConnStatus; /** Announced on its own (not where the banner does). */ live?: boolean }) {
   const t = useT();
   const ok = status === 'open';
   return (
     <span
-      role="status"
+      role={live ? 'status' : undefined}
       className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
         ok ? 'border-pick/40 text-pick' : 'border-warn/50 text-warn'
       }`}
@@ -27,6 +27,39 @@ export function ConnPill({ status }: { status: ConnStatus }) {
       <span aria-hidden className={`size-2 rounded-full ${ok ? 'bg-pick' : 'animate-pulse bg-warn'}`} />
       {t(ok ? 'room.conn.open' : status === 'connecting' ? 'room.conn.connecting' : 'room.conn.reconnecting')}
     </span>
+  );
+}
+
+/**
+ * While the connection is lost: a bar that stays at the top of the room. Its height is published as
+ * --pb-conn-height for what else sticks or floats there. The live region is always present.
+ */
+export function ReconnectBanner() {
+  const t = useT();
+  const down = useRoomModel().status === 'reconnecting';
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !down) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--pb-conn-height', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--pb-conn-height');
+    };
+  }, [down]);
+  return (
+    <div ref={box} role="status" aria-live="polite" className="sticky top-[var(--pb-top-offset,0px)] z-40 shrink-0" data-testid="reconnect-banner">
+      {down && (
+        <p className="flex items-center justify-center gap-2 border-b border-warn/50 bg-[#2a2410] px-3 py-1.5 text-center text-xs font-semibold text-warn">
+          <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-warn" />
+          {t('room.conn.banner')}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -64,11 +97,15 @@ function LangToggle() {
 export function RoomHeader() {
   const m = useRoomModel();
   const t = useT();
-  const { view } = m;
-  const [panel, setPanel] = useState<'members' | 'history' | 'rules' | null>(null);
+  const { view, panel, setPanel } = m;
+  // Lobby and draft each have their own header: a panel does not stay open from one to the other.
+  useEffect(() => () => setPanel(null), [setPanel]);
   const meRole =
     m.isStaff ? t('room.role.staff') : m.isOrganizer ? t('room.role.organizer') : m.myTeam ? (m.isCaptain ? t('room.role.captain') : t('room.role.member')) : sideText(m.d, 'room.role.noTeam');
   const anyOffline = view.participants.some((p) => p.role === 'member' && p.team && !p.connected);
+  const staffedRoom = view.config.mode === 'staffed';
+  const modeName = t(staffedRoom ? 'room.mode.staffed' : 'room.mode.selfService');
+  const modeHelp = sideText(m.d, staffedRoom ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp');
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-surface px-3 py-1.5 max-sm:gap-x-1.5 max-sm:px-2 max-sm:[&_button]:px-1.5">
       <Link to="/" className="flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-fg max-sm:hidden">
@@ -76,14 +113,11 @@ export function RoomHeader() {
         {t('app.name')}
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-sm font-semibold sm:flex-none">{view.config.title}</h1>
-      <span
-        className="hidden rounded border border-border px-1.5 py-0.5 text-[11px] text-muted sm:inline"
-        title={sideText(m.d, view.config.mode === 'staffed' ? 'room.mode.staffedHelp' : 'room.mode.selfServiceHelp')}
-      >
-        {t(view.config.mode === 'staffed' ? 'room.mode.staffed' : 'room.mode.selfService')}
-      </span>
+      <Hint text={modeHelp} className="max-sm:hidden" buttonClassName="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted hover:text-fg">
+        {modeName}
+      </Hint>
       {/* Quiet while all is well: the pill appears only when the connection needs attention. */}
-      {m.status !== 'open' && <ConnPill status={m.status} />}
+      {m.status !== 'open' && <ConnPill status={m.status} live={false} />}
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <span className="hidden max-w-[16rem] truncate text-xs text-muted md:inline">
           {m.playerSides && m.myTeam && m.isCaptain ? (
@@ -97,7 +131,8 @@ export function RoomHeader() {
               {m.myTeam && (
                 <>
                   {' · '}
-                  <TeamName slot={m.myTeam} names={m.teamNames} className="align-middle" />
+                  {/* The margin keeps team 2's diamond, wider than its box, off the dot. */}
+                  <TeamName slot={m.myTeam} names={m.teamNames} className="ml-1 align-middle" />
                 </>
               )}
             </>
@@ -148,6 +183,11 @@ export function RoomHeader() {
         </div>
       </Drawer>
       <Drawer open={panel === 'rules'} onClose={() => setPanel(null)} title={t('room.rules')}>
+        {/* Phones have no room for the badge in the header. */}
+        <p className="mb-3 border-b border-border pb-3 sm:hidden">
+          <strong className="block text-xs text-muted">{modeName}</strong>
+          {modeHelp}
+        </p>
         <RulesView d={m.d} ruleset={view.ruleset} roster={m.roster} title={view.config.title} />
       </Drawer>
     </header>

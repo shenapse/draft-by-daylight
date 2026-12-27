@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TEAM_SLOTS, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
 import { AbandonBanner, ActionBar, DraftFooter, isPromptStep, SelectConfirmDialog, UndoBanner } from './ActionBar';
+import { useRecentChange } from './AnnounceProvider';
 import { useRoomModel, type RoomModel } from './context';
 import { describePending, describeRight, killerName, rightsBlock, sideText, teamName } from './describe';
-import { RoomHeader } from './Header';
+import { ReconnectBanner, RoomHeader } from './Header';
 import { ClaimCaptain } from './Members';
 import { KillerPool, type PoolTapBlocked } from './Pool';
 import { SequenceStrip } from './Sequence';
@@ -62,6 +63,8 @@ export function DraftScreen() {
     else setBlockedNotice(null);
   }, [canSelect]);
 
+  const recentSets = useRecentChange()?.sets;
+
   useTabTitle();
 
   // Every step is done: the decided sets take the place of the killer pool.
@@ -74,8 +77,10 @@ export function DraftScreen() {
       : 'border-pick/75 pb-panel-glow-pick'
     : 'border-border';
 
+  // --pb-top-offset: the height of a bar above the room (the practice draft's coach bar).
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
+    <div className="flex min-h-[calc(100dvh-var(--pb-top-offset,0px))] flex-col lg:h-[calc(100dvh-var(--pb-top-offset,0px))] lg:overflow-hidden" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
+      <ReconnectBanner />
       <RoomHeader />
       <StaffBar />
       {m.isOrganizer && (
@@ -98,7 +103,7 @@ export function DraftScreen() {
             )}
             {finished ? (
               <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-3 lg:py-6" data-testid="final-sets">
-                <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} hero />
+                <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} recent={recentSets} hero />
               </div>
             ) : (
               <KillerPool
@@ -121,10 +126,9 @@ export function DraftScreen() {
         </section>
       </div>
       {!finished && (
-        <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} className="px-2 pb-2" />
+        <SetsRow sets={draft?.sets ?? null} d={m.d} roster={m.roster} setCount={view.ruleset.setCount} sides={view.ruleset.sides} recent={recentSets} className="px-2 pb-2" />
       )}
       <DraftFooter />
-      <TurnFlashBanner />
       {blockedNotice && (
         <PoolStatusNotice
           info={blockedNotice.info}
@@ -339,6 +343,7 @@ function PoolStatusNotice({
         role="status"
         aria-live="polite"
         data-testid="pool-status-notice"
+        data-esc-layer
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className={`pointer-events-auto flex w-[min(26rem,100%)] items-start gap-3 rounded-xl border bg-surface/96 px-4 py-3 text-sm backdrop-blur-sm ${borderTone}`}
@@ -366,72 +371,6 @@ function PoolStatusNotice({
         >
           ✕
         </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Brief non-blocking flash banner shown when a killer select turn newly arrives for this viewer.
- * Never fires on initial page load; fades out automatically after ~2.2 s.
- */
-function TurnFlashBanner() {
-  const t = useT();
-  const m = useRoomModel();
-  const p = m.view.draft?.pending ?? null;
-  const activeSelect = m.view.status === 'drafting' && !!m.actorTeam && p?.type === 'select';
-  const token = activeSelect ? `${m.pKey}:${m.actorTeam}` : null;
-
-  const prevToken = useRef<string | null | undefined>(undefined);
-  const [flash, setFlash] = useState<{ key: string; kind: 'ban' | 'pick'; team: TeamSlot; action: string; actingFor: boolean } | null>(null);
-
-  useEffect(() => {
-    // Skip initial mount so refreshing a room mid-turn doesn't flash unexpectedly.
-    if (prevToken.current === undefined) {
-      prevToken.current = token;
-      return;
-    }
-    if (token && token !== prevToken.current && p?.type === 'select' && m.actorTeam) {
-      const txt = describePending(m.d, p);
-      setFlash({
-        key: token,
-        kind: p.kind,
-        team: m.actorTeam,
-        action: txt.action,
-        actingFor: !!m.onBehalfOf,
-      });
-    } else if (!token) {
-      setFlash(null);
-    }
-    prevToken.current = token;
-  }, [token, p, m.actorTeam, m.onBehalfOf, m.d]);
-
-  useEffect(() => {
-    if (!flash) return;
-    const id = setTimeout(() => setFlash(null), 2300);
-    return () => clearTimeout(id);
-  }, [flash]);
-
-  if (!flash) return null;
-  const isBan = flash.kind === 'ban';
-  return (
-    <div className="pointer-events-none fixed inset-x-0 top-14 z-40 flex justify-center px-3" aria-live="polite">
-      <div
-        key={flash.key}
-        role="status"
-        data-testid="turn-flash-banner"
-        className={`flex max-w-full items-center gap-2.5 rounded-full border-2 bg-surface/96 px-4 py-2 text-sm font-bold shadow-2xl backdrop-blur-sm ${
-          isBan
-            ? 'border-ban text-fg shadow-[0_0_28px_rgb(229_72_77/0.4)]'
-            : 'border-pick text-fg shadow-[0_0_28px_rgb(48_164_108/0.4)]'
-        }`}
-        style={{ animation: 'pb-flash-banner 2.3s ease-out forwards' }}
-      >
-        <TeamBadge slot={flash.team} className="!size-5 !text-[11px]" />
-        <span className={`rounded px-1.5 py-0.5 text-xs font-extrabold uppercase ${isBan ? 'bg-ban text-white' : 'bg-pick text-black'}`}>
-          ▶ {flash.actingFor ? t('room.turnFlash.actingFor', { team: teamName(m.d, flash.team) }) : t('room.turnFlash.label')}
-        </span>
-        <span className="truncate">{flash.action}</span>
       </div>
     </div>
   );

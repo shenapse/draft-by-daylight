@@ -6,6 +6,9 @@ import { describePending, sideText, teamName } from './describe';
 import { useDraftStepProgress } from './Sequence';
 import { fmtClock, TeamName, useNow } from './ui';
 
+/** Announcements appear right below the bar (ActionAnnouncer). */
+export const TOP_BAR_ID = 'pb-top-bar';
+
 /** Current phase, acting team, the action required and the timer. */
 export function TopBar() {
   const t = useT();
@@ -36,6 +39,10 @@ export function TopBar() {
     barTone = 'border-l-4 border-l-accent bg-surface-2';
   }
 
+  // Phones and tablets scroll to the pool: the bar stays on top, on one row while the clock runs.
+  // A pause has more to say and may wrap.
+  const oneRow = view.status === 'drafting' && !view.paused && !view.timer.paused;
+
   let body: ReactNode;
   if (view.status === 'complete')
     body = <span className="font-semibold">{view.finalize.requires === 'staff' ? t('room.top.completeStaff') : sideText(d, 'room.top.completeCaptains')}</span>;
@@ -44,7 +51,7 @@ export function TopBar() {
   else if (p) {
     const txt = describePending(d, p);
     const turnBadgeTone =
-      txt.tone === 'ban' ? 'bg-ban text-white' : txt.tone === 'pick' ? 'bg-pick text-black' : 'bg-accent text-white';
+      txt.tone === 'ban' ? 'bg-ban-strong text-white' : txt.tone === 'pick' ? 'bg-pick text-black' : 'bg-accent text-white';
     body = (
       <>
         {isMyTurn ? (
@@ -59,7 +66,7 @@ export function TopBar() {
         ) : (
           <span className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-surface-3/70 px-2 py-0.5 text-xs font-medium text-muted">
             <span aria-hidden>⏳</span>
-            {t('room.waitingBadge')}
+            <span className={oneRow ? 'max-sm:sr-only' : ''}>{t('room.waitingBadge')}</span>
           </span>
         )}
         <span className="hidden max-w-[12rem] truncate text-xs text-muted sm:inline">{txt.phase}</span>
@@ -67,10 +74,16 @@ export function TopBar() {
           {p.type === 'rights' || p.type === 'confirmToss' ? (
             <span className="font-semibold">{sideText(d, 'room.bothTeams')}</span>
           ) : (
-            <TeamName slot={p.team} names={m.teamNames} />
+            // One row on a phone: the action counts most. On the viewer's own turn the badge alone
+            // names the team; otherwise the name gives way first.
+            <TeamName
+              slot={p.team}
+              names={m.teamNames}
+              className={oneRow ? (isMyTurn ? 'max-sm:[&>span:last-child]:sr-only' : 'max-sm:min-w-10') : ''}
+            />
           )}
           <span
-            className={`truncate font-semibold ${txt.tone === 'ban' ? 'text-ban' : txt.tone === 'pick' ? 'text-pick-text' : ''}`}
+            className={`truncate font-semibold ${oneRow ? 'max-sm:max-w-40 max-sm:shrink-0' : ''} ${txt.tone === 'ban' ? 'text-ban' : txt.tone === 'pick' ? 'text-pick-text' : ''}`}
           >
             {txt.tone === 'ban' ? '✕ ' : txt.tone === 'pick' ? '✓ ' : ''}
             {txt.action}
@@ -82,12 +95,15 @@ export function TopBar() {
 
   return (
     <div
-      className={`relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-sm transition-colors ${barTone}`}
+      className={`relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 text-sm transition-colors max-lg:sticky max-lg:top-[calc(var(--pb-top-offset,0px)+var(--pb-conn-height,0px))] max-lg:z-30 max-lg:bg-surface-2 ${
+        oneRow ? 'max-lg:flex-nowrap max-sm:gap-x-2 max-sm:px-2' : ''
+      } ${barTone}`}
+      id={TOP_BAR_ID}
       data-testid="top-bar"
       data-turn-team={acting.length === 1 ? acting[0] : acting.length > 1 ? 'both' : 'none'}
     >
       {body}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         {progress && (
           <span className="hidden rounded border border-border bg-surface/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted sm:inline-flex">
             {t('room.stepProgress', { current: progress.current, total: progress.total })}
@@ -117,7 +133,7 @@ function Timer({ acting }: { acting: TeamSlot[] }) {
   const expired = tm.expired || (!tm.paused && tm.deadline !== null && remaining <= 0);
   if (expired)
     return (
-      <span role="status" className="rounded bg-ban/20 px-2 py-0.5 text-xs font-semibold text-ban">
+      <span role="status" className="rounded bg-ban/20 px-2 py-0.5 text-xs font-semibold text-ban max-sm:max-w-[9rem] max-sm:truncate">
         ⏱ {t('room.timeUp', { team: waitingFor })}
       </span>
     );
@@ -133,8 +149,8 @@ function Timer({ acting }: { acting: TeamSlot[] }) {
       <span
         role="timer"
         aria-label={t('room.timer')}
-        className={`rounded-md px-2.5 py-0.5 font-mono text-2xl leading-tight font-bold tabular-nums ${
-          tm.paused ? 'bg-surface-3 text-muted' : warn ? 'animate-pulse bg-ban text-white' : low ? 'bg-warn/20 text-warn' : 'bg-surface-3'
+        className={`rounded-md px-2.5 py-0.5 font-mono text-2xl leading-tight font-bold tabular-nums max-sm:px-1.5 max-sm:text-lg ${
+          tm.paused ? 'bg-surface-3 text-muted' : warn ? 'animate-pulse bg-ban-strong text-white' : low ? 'bg-warn/20 text-warn' : 'bg-surface-3'
         }`}
       >
         {fmtClock(remaining)}
