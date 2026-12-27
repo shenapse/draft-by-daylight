@@ -1,13 +1,13 @@
 // A set's map draft: the maps of its killer, what is banned, and (for who acts) one to choose.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { PendingItem } from '@pb/core';
 import { MapFilter } from '../components/MapFilter';
 import { useT } from '../i18n';
 import { useRoomModel } from './context';
 import { describePending, killerName, mapName, teamName } from './describe';
-import { Button, Portrait, TeamBadge } from './ui';
+import { Button, onRadioKeys, Portrait, TeamBadge } from './ui';
 
-export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingItem, { type: 'selectMap' }>; waiting: (what: string) => ReactNode; inModal?: boolean }) {
+export function MapAction({ p, inModal = false }: { p: Extract<PendingItem, { type: 'selectMap' }>; inModal?: boolean }) {
   const t = useT();
   const m = useRoomModel();
   const { view, d } = m;
@@ -26,7 +26,7 @@ export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingI
   if (!m.actorTeam) {
     return (
       <div className="flex w-full flex-col gap-1.5" data-testid="map-waiting">
-        {waiting(m.myTeam === p.team && tentative ? t('room.captainConsidering', { killer: mapName(d, tentative)! }) : what)}
+        {m.myTeam === p.team && tentative && <span className="text-sm text-fg">{t('room.captainConsidering', { killer: mapName(d, tentative)! })}</span>}
         <ul aria-label={t('room.map.list')} className="flex flex-wrap gap-1.5 text-xs">
           {candidates.map((id) => {
             const by = bans.get(id);
@@ -70,7 +70,7 @@ export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingI
       <MapFilter key={m.pKey} ids={candidates} index={m.roster}>
         {(visible) => (
           <>
-            <div role="radiogroup" aria-label={what} className="grid max-h-[50dvh] min-h-28 auto-rows-max grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
+            <div role="radiogroup" aria-label={what} onKeyDown={onRadioKeys} className="grid max-h-[50dvh] min-h-28 auto-rows-max grid-cols-2 gap-2 overflow-y-auto p-0.5 sm:grid-cols-3">
               {visible.map((id) => {
                 const by = bans.get(id);
                 const on = choice === id;
@@ -99,7 +99,7 @@ export function MapAction({ p, waiting, inModal = false }: { p: Extract<PendingI
                       {by && <span className="block font-normal text-ban">✕ {t('room.map.bannedBy', { team: teamName(d, by) })}</span>}
                     </span>
                     {on && (
-                      <span aria-hidden className={`absolute top-1 right-1 rounded px-1 text-sm font-black ${isBan ? 'bg-ban text-white' : 'bg-pick text-black'}`}>
+                      <span aria-hidden className={`absolute top-1 right-1 rounded px-1 text-sm font-black ${isBan ? 'bg-ban-strong text-white' : 'bg-pick text-black'}`}>
                         {isBan ? '✕' : '✓'}
                       </span>
                     )}

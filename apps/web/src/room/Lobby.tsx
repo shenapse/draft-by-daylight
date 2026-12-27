@@ -7,7 +7,7 @@ import { translateError, useI18n } from '../i18n';
 import { sidePlaceholder } from '../lib/sideNames';
 import { serverTime, useRoomModel } from './context';
 import { sideText } from './describe';
-import { RoomHeader, RulesView } from './Header';
+import { ReconnectBanner, RoomHeader, RulesView } from './Header';
 import { ClaimCaptain, MemberList, SideMembers } from './Members';
 import { LinksPanel } from './StaffPanel';
 import { soundsChosen, useSoundPref } from './sounds';
@@ -21,7 +21,8 @@ export function Lobby() {
   const unassigned = view.participants.filter((p) => p.role === 'member' && !p.team);
   const staff = view.participants.filter((p) => p.role !== 'member');
   return (
-    <div className="flex min-h-dvh flex-col" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
+    <div className="flex min-h-[calc(100dvh-var(--pb-top-offset,0px))] flex-col" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
+      <ReconnectBanner />
       <RoomHeader />
       <main className="mx-auto w-full max-w-6xl space-y-3 p-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1">
@@ -352,6 +353,8 @@ function ManageCard() {
           <Button
             size="lg"
             variant="primary"
+            // The long labels wrap on narrow phones.
+            className="max-sm:h-auto! max-sm:min-h-11 max-sm:w-full max-sm:py-2 max-sm:whitespace-normal!"
             busy={busy}
             onClick={async () => {
               if (!bothReady) return setForce(true);

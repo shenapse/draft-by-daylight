@@ -6,6 +6,9 @@ import { shownTeamNames } from '../lib/sideNames';
 import type { DescribeCtx } from './describe';
 import type { ConnStatus, SendFn } from './useRoom';
 
+/** The side panels opened from the room header. */
+export type RoomPanel = 'members' | 'history' | 'rules';
+
 export interface RoomModel {
   view: RoomView;
   send: SendFn;
@@ -31,6 +34,9 @@ export interface RoomModel {
   /** onBehalfOf to attach to act/submitRight (staff only). */
   onBehalfOf: TeamSlot | undefined;
   pKey: string;
+  /** The side panel on screen (RoomHeader), or null. */
+  panel: RoomPanel | null;
+  setPanel: (p: RoomPanel | null) => void;
   /** Practice mode: open an in-page result preview instead of a server /result/:id URL. */
   onViewResult?: () => void;
 }
@@ -54,6 +60,7 @@ export function RoomProvider({
 }) {
   const { t, lang } = useI18n();
   const [actingFor, setActingFor] = useState<TeamSlot | null>(null);
+  const [panel, setPanel] = useState<RoomPanel | null>(null);
   const roster = useMemo(() => indexRoster(view.roster), [view.roster]);
   const sideNames = sideNamesOf(view.config);
   const teamNames = useMemo(() => shownTeamNames([view.teams[0].name, view.teams[1].name], sideNames, t), [view.teams, sideNames, t]);
@@ -90,9 +97,11 @@ export function RoomProvider({
       actorTeam,
       onBehalfOf: isStaff && actorTeam ? actorTeam : undefined,
       pKey: pendingKey(p),
+      panel,
+      setPanel,
       onViewResult,
     };
-  }, [view, send, status, clockOffset, roster, teamNames, sideNames, t, lang, actingFor, onViewResult]);
+  }, [view, send, status, clockOffset, roster, teamNames, sideNames, t, lang, actingFor, panel, onViewResult]);
   return <Ctx.Provider value={model}>{children}</Ctx.Provider>;
 }
 

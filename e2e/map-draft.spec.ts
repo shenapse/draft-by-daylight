@@ -134,7 +134,9 @@ test('editor to room: maps per killer, map rules, preview, then the map draft', 
 
     // Set 1: Bravo bans. The tentative map shows to Bravo only.
     await expect(a.page.getByTestId('action-map')).toHaveCount(0);
-    await expect(a.page.getByTestId('map-waiting')).toContainText(L('en', 'room.pending.mapBan', { set: 1 }));
+    // Whose turn it is stands in the turn bar; the action bar lists the maps.
+    await expect(a.page.getByTestId('top-bar')).toContainText(L('en', 'room.pending.mapBan', { set: 1 }));
+    await expect(a.page.getByTestId('map-waiting')).toContainText(A.name);
     const ban = b.page.getByTestId('action-map');
     // Removed and added again, A is now the last of the Nurse's maps.
     const mapA = ban.getByRole('radio', { name: A.ja ?? A.name });

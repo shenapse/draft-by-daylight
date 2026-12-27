@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { mapsOf, localName, sortByLocalName, type InviteKind, type RoomLinks, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
+import { useAnnounceCover } from './AnnounceProvider';
 import { useRoomModel } from './context';
 import { inviteLabel, killerName, sideText } from './describe';
 import { MemberList, SideMembers } from './Members';
 import { GuideLink } from '../components/GuideLink';
-import { Button, ConfirmDialog, CopyButton, Dialog, Drawer, TeamName } from './ui';
+import { Button, ConfirmDialog, CopyButton, Dialog, Drawer, onRadioKeys, TeamName } from './ui';
 
 /** Staff tools during the draft. Desktop: a collapsible row. Mobile: a button that opens a drawer. */
 export function StaffBar() {
@@ -56,7 +57,7 @@ function StaffControls({ layout }: { layout: 'row' | 'column' }) {
         </Button>
       )}
       {drafting && (
-        <div role="radiogroup" aria-label={t('room.staff.actFor')} className="flex flex-wrap items-center gap-1">
+        <div role="radiogroup" aria-label={t('room.staff.actFor')} onKeyDown={onRadioKeys} className="flex flex-wrap items-center gap-1">
           <span className="text-xs text-muted">{t('room.staff.actFor')}</span>
           <ActForOption value={null} label={t('room.staff.actForNone')} />
           <ActForOption value="team1" />
@@ -170,6 +171,7 @@ function OverrideDialog({ onClose }: { onClose: () => void }) {
   const [killer, setKiller] = useState<string>('');
   const [side, setSide] = useState<TeamSlot | ''>('');
   const [busy, setBusy] = useState(false);
+  useAnnounceCover(true);
   const used = new Set(sets.map((s) => s.killer).filter(Boolean) as string[]);
   const candidates = sortByLocalName(
     (m.view.draft?.available ?? []).filter((k) => !used.has(k)).map((slug) => m.roster.killer(slug) ?? { id: slug, name: slug, aliases: [], portrait: null }),

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { actingTeams } from '@pb/core';
 import { serverTime, useRoomModel } from './context';
-import { play } from './sounds';
+import { play, TURN_DELAY_MS } from './sounds';
 
 const WARN_MS = 10_000;
 
@@ -31,7 +31,7 @@ export function useRoomSounds(): void {
     if (tosses > before.tosses) play('toss');
     else if (actions > before.actions) play('commit');
     if (turnKey && turnKey !== before.turnKey) {
-      const id = setTimeout(() => play('turn'), actions > before.actions || tosses > before.tosses ? 450 : 0);
+      const id = setTimeout(() => play('turn'), actions > before.actions || tosses > before.tosses ? TURN_DELAY_MS : 0);
       return () => clearTimeout(id);
     }
   }, [turnKey, actions, tosses, done]);

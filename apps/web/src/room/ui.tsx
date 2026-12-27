@@ -1,9 +1,10 @@
 // Small UI primitives for the room and result pages (kept local so the room does not depend on the
 // editor's component set while both are being built).
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { localName, type Lang, type RosterIndex, type TeamSlot } from '@pb/core';
 import { buttonClass, type ButtonSize, type ButtonVariant } from '../components/ui/button';
 import { useT } from '../i18n';
+import { useAnnounceCover } from './AnnounceProvider';
 
 export function Button({
   variant = 'secondary',
@@ -23,6 +24,114 @@ export function Button({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Arrow keys in a group of `role="radio"` buttons: right and down go to the next, left and up to the
+ * previous, around the ends; where the focus goes is also chosen.
+ */
+export function onRadioKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+  if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
+  const at = radios.indexOf(e.target as HTMLElement);
+  if (at < 0) return;
+  e.preventDefault();
+  // A held key would send a choice for every repeat.
+  if (e.repeat) return;
+  const next = radios[(at + dir + radios.length) % radios.length]!;
+  next.focus();
+  next.click();
+}
+
+/**
+ * A small label with more to say: hover shows it as a title, a click, tap or Enter as a bubble, which
+ * Escape, a tap elsewhere or scrolling closes. The bubble is in the top layer, so nothing clips it.
+ */
+export function Hint({
+  text,
+  label,
+  className = '',
+  buttonClassName = '',
+  children,
+}: {
+  text: string;
+  /** The button's accessible name, where its content does not say enough. */
+  label?: string;
+  className?: string;
+  buttonClassName?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  const id = useId();
+
+  useLayoutEffect(() => {
+    const el = bubble.current;
+    const anchor = wrap.current?.getBoundingClientRect();
+    if (!open || !el || !anchor) return;
+    el.showPopover?.();
+    const { clientWidth, clientHeight } = document.documentElement;
+    el.style.left = `${Math.max(8, Math.min(anchor.left, clientWidth - el.offsetWidth - 8))}px`;
+    const below = anchor.bottom + 6;
+    el.style.top = `${below + el.offsetHeight + 8 > clientHeight ? anchor.top - el.offsetHeight - 6 : below}px`;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Only the bubble: not the dialog around it.
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  return (
+    <span ref={wrap} className={`inline-flex ${className}`}>
+      <button
+        type="button"
+        title={open ? undefined : text}
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={open ? id : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className={`cursor-pointer ${buttonClassName}`}
+      >
+        {children}
+      </button>
+      <span aria-live="polite" className="contents">
+        {open && (
+          <span
+            ref={bubble}
+            id={id}
+            popover="manual"
+            data-testid="hint"
+            data-esc-layer
+            className="fixed inset-auto z-50 m-0 w-max max-w-[min(18rem,calc(100vw-1rem))] rounded-md border border-border-strong bg-surface-3 px-2.5 py-1.5 text-left text-xs leading-snug font-normal whitespace-normal text-fg shadow-[0_8px_24px_rgb(0_0_0/0.6)]"
+          >
+            {text}
+          </span>
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -122,6 +231,7 @@ export function ConfirmDialog({
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [typed, setTyped] = useState('');
+  useAnnounceCover(open);
   useEffect(() => {
     if (open) setTyped('');
   }, [open]);

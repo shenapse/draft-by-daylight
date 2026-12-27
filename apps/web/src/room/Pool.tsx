@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { localName, mapsOf, matchesSearch, sortByLocalName, type TeamSlot } from '@pb/core';
 import { useT } from '../i18n';
+import { useRecentChange } from './AnnounceProvider';
 import { useRoomModel } from './context';
 import { killerName, mapName } from './describe';
 import { MapOptions } from './MapLabels';
@@ -44,6 +45,7 @@ export function KillerPool({
   const m = useRoomModel();
   const { view, d } = m;
   const [q, setQ] = useState('');
+  const recent = useRecentChange()?.killers;
   const draft = view.draft;
   const killers = useMemo(
     () => sortByLocalName(view.ruleset.pool.map((slug) => m.roster.killer(slug) ?? { id: slug, name: slug, aliases: [], portrait: null }), d.lang),
@@ -135,7 +137,12 @@ export function KillerPool({
                 ? 'cursor-not-allowed'
                 : 'cursor-default';
           return (
-            <li key={k.id} className={hasMaps ? 'flex' : undefined}>
+            <li
+              key={k.id}
+              // On the list item: the tile itself is dimmed once taken.
+              className={`rounded-md ${hasMaps ? 'flex' : ''} ${recent?.[k.id] === 'ban' ? 'pb-recent-ban' : recent?.[k.id] === 'pick' ? 'pb-recent-pick' : ''}`}
+              data-recent={recent?.[k.id]}
+            >
               <button
                 type="button"
                 data-pool-tile
@@ -157,7 +164,7 @@ export function KillerPool({
                     <span
                       aria-hidden
                       className={`pointer-events-none absolute inset-x-0 bottom-0 hidden items-center justify-center gap-1 rounded-b py-0.5 text-[11px] font-extrabold uppercase group-hover:flex group-focus-visible:flex group-active:flex ${
-                        selectKind === 'ban' ? 'bg-ban text-white' : 'bg-pick text-black'
+                        selectKind === 'ban' ? 'bg-ban-strong text-white' : 'bg-pick text-black'
                       }`}
                     >
                       {selectKind === 'ban' ? '✕' : '✓'} {selectKind === 'ban' ? t('room.pool.hoverBan') : t('room.pool.hoverPick')}
