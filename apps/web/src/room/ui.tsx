@@ -11,16 +11,24 @@ export function Button({
   size = 'md',
   className = '',
   busy,
+  steady,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize; busy?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  busy?: boolean;
+  /** Looks the same while disabled: for a moment too short to show, where a change would only flicker. */
+  steady?: boolean;
+}) {
+  const look = buttonClass(variant, size, className);
   return (
     <button
       type="button"
       {...rest}
       disabled={rest.disabled || busy}
       aria-busy={busy || undefined}
-      className={buttonClass(variant, size, className)}
+      className={steady ? look.replace(/(^|\s)disabled:\S+/g, '') : look}
     >
       {children}
     </button>

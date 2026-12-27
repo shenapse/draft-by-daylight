@@ -48,17 +48,20 @@ export function RoomScreen({
   status,
   clockOffset,
   onViewResult,
+  practice = false,
 }: {
   view: RoomView;
   send: SendFn;
   status: ConnStatus;
   clockOffset: number;
   onViewResult?: () => void;
+  /** The tutorial: its own instructions lead, so no window asks about sound alerts. */
+  practice?: boolean;
 }) {
   return (
     <RoomProvider view={view} send={send} status={status} clockOffset={clockOffset} onViewResult={onViewResult}>
       <AnnounceProvider>
-        {view.status === 'lobby' ? <Lobby /> : <DraftScreen />}
+        {view.status === 'lobby' ? <Lobby askSounds={!practice} /> : <DraftScreen />}
         <RoomEffects />
       </AnnounceProvider>
     </RoomProvider>
@@ -66,7 +69,7 @@ export function RoomScreen({
 }
 
 /**
- * Coin toss reveal, action announcements and notification sounds. Mounted across lobby and draft, so a
+ * Coin toss reveal, action announcements and sound alerts. Mounted across lobby and draft, so a
  * toss made the moment the draft starts (an opening coin toss) is seen as new and revealed.
  */
 function RoomEffects() {

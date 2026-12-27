@@ -107,11 +107,19 @@ Use neutral branding and a dark theme only. Give organizers a restrained, inform
 - Use a symmetrical desktop layout with a team on each side and the killer pool in the center. An optional action sequence above the pool shows past, current and upcoming turns.
 - Target a live view without page scrolling at 1366×768 and 1920×1080. Keep all actions usable on mobile, including confirmation and staff controls.
 - Show portraits and localized names together. Support localized alphabetical sorting and search by name or alias. Keep unavailable killers in place, dimmed and marked as picked or banned. Show which team committed each action.
-- Use subtle confirmation transitions, a coin toss reveal, optional notification sounds, turn and timer warnings, a turn indicator in the tab title and reduced-motion support.
+- Use subtle confirmation transitions, a coin toss reveal, optional sound alerts, turn and timer warnings, a turn indicator in the tab title and reduced-motion support.
 
 - The coin toss reveal shows a coin whose two faces are the team colors, without names, that lands on the winner's face. Then it shows the winner, what each team gets and whether each team has confirmed, with a confirm button for whoever may confirm for a team. Everyone in the room sees it, including for a toss made the moment the draft starts. It stays until both teams have confirmed and never blocks the rest of the room. After a reload it shows the waiting result without the flip. With reduced motion, the result shows without the flip.
 - The action sequence is hidden by default and chosen per browser from the room header: hidden, team lanes (one row per team plus a neutral row for random bans, rights and turns whose team is not known yet, divided by phase) or a strip where banned and picked killers show as portraits, banned ones grayed out.
-- Notification sounds are off by default and switched per browser from the room header. They cover the viewer's turn, the timer at 10 seconds and at zero, confirmed actions, coin tosses and the completed draft.
+- Sound alerts (通知音 in Japanese, the same name everywhere) are off by default and switched per browser from the room header. They cover the viewer's turn, the timer at 10 seconds and at zero, confirmed actions, coin tosses and the completed draft. Playback while the page is in the background is not guaranteed, and the wording never promises it.
+- The lobby always shows a sound alert card with what the alerts are for, whether they are on in this browser, and the switch. For members it sits right above the Ready button (above the seat buttons before they have a seat), because the draft may start with that press; staff and organizers get it in the same part of the page. It never switches the alerts on by itself.
+- Once a member has a seat in the lobby (by their own choice, seated by the room, or already seated when they arrive), captain or not, a window asks once whether to turn the alerts on, before they can press Ready. It is not shown to staff, organizers or members without a team, during the draft, in the practice draft of the tutorial, or in a browser where the alerts are on or were kept off knowingly. It has three full-width buttons, one below the other: turn on (plays the turn sound and reports the result), not now, and keep off without asking again. Esc and a press beside the window mean not now.
+- "Not now" saves no choice: this tab does not ask again, neither with the window nor with the bar during the draft, but the next visit does. "Keep off" is remembered by the browser. An answer given in another tab closes the window, and so does the start of the draft, which the window never holds back; without an answer, the bar then repeats the offer.
+- While the window is open, the lobby behind it does not scroll; on a low screen the window itself does.
+- The window opens by itself, so its buttons, Esc and the backdrop take no answer for the first 400 ms (the buttons look the same all along), a held Enter never presses a button, and the focus starts on the heading. Answered by keyboard, the focus returns to where it was, or to the card's switch if that is gone. If the browser cannot store an answer, it lasts for the page.
+- Until answered, the card is highlighted and also has a button labeled as keeping them off; its button to switch on is outlined, so that Ready stays the only filled main button there. During the draft, a slim, non-modal bar below the header repeats the offer for those with turns (team members, and staff while they act for a team; not viewers). Switching on, or off with any of the current controls, is an answer too: it is remembered and the offer does not return. An "off" saved by an earlier version stays off but does not count as an answer. A choice made in one place or tab applies to all. Answered by keyboard, the card keeps the focus and the bar passes it on to the header toggle.
+- While the alerts are on but the browser holds audio back (for example after a reload), the draft shows those with turns a bar in the same place, with a button to enable the sound and one to turn the alerts off. Any press on the page also releases the audio; the bar then stays until a quiet moment, so the page never shifts under a press.
+- The header's sound toggle keeps one accessible name; its pressed state tells on from off and its description says what to do. On phones the word On or Off stands in small print under the icon. It carries an accent dot until the offer is answered ("not now" counts for that tab), and a warning mark with an exclamation point while audio is held back. Pressing it then releases the audio instead of switching off. Switching on or releasing with a control plays the turn sound, and the message says what happened: switched on, able to play again, or no sound could be played.
 
 ## Results and retention
 
@@ -194,7 +202,7 @@ Synchronize canonical slugs, localized names, aliases, portraits, square killer 
 | Saved links | Each server-saved item has a private management link and a read-only copy link |
 | Admin host | A separate Worker on its own `workers.dev` address behind Cloudflare Access. English, server-rendered |
 | Admin close and delete | Close ends the room and keeps its result. Delete also removes the result |
-| Sounds | Off by default, switched per browser |
+| Sound alerts | Off by default, always shown in the lobby, asked in a window once seated, offered until answered, switched per browser |
 | Action sequence | Hidden by default. Team lanes or a portrait strip, chosen per browser |
 
 Defaults filled in where the decisions left a gap:
@@ -211,6 +219,6 @@ Defaults filled in where the decisions left a gap:
 ## Releases
 
 1. **Live draft:** rules engine, editor, live rooms with staff controls, undo and recovery, results, English and Japanese, JSON and browser saving, rate limits and Turnstile.
-2. **Service:** server-saved rulesets and killer pools (7 days), the administrator console behind Cloudflare Access, sounds, coin toss animation and polish.
+2. **Service:** server-saved rulesets and killer pools (7 days), the administrator console behind Cloudflare Access, sound alerts, coin toss animation and polish.
 3. **Templates:** room templates, built-in 1v1 and Team vs Team, side names from captains or players.
 4. **Maps (done):** team map choice and map veto.

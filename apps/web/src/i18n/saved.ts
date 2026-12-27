@@ -1,4 +1,4 @@
-// Strings for saved templates, rulesets and killer pools, notification sounds, the sequence view, the
+// Strings for saved templates, rulesets and killer pools, sound alerts, the sequence view, the
 // coin toss reveal and rooms closed by the service. Keys are prefixed 'saved.' or 'room.'.
 export const savedEn = {
   // ---- what and where
@@ -88,11 +88,13 @@ export const savedEn = {
   'saved.open': 'Open',
 
   // ---- live room
-  'room.sound.label': 'Sounds',
-  'room.sound.on': 'Sounds on',
-  'room.sound.off': 'Sounds off',
-  'room.sound.onHelp': 'Turn, timer, action and coin toss sounds are on in this browser. Click to turn them off.',
-  'room.sound.offHelp': 'Click to play a sound for your turn, timer warnings, confirmed actions and coin tosses (this browser).',
+  'room.sound.label': 'Sound alerts',
+  'room.sound.on': 'On',
+  'room.sound.off': 'Off',
+  'room.sound.onHelp': 'Sound alerts for your turn, timer warnings, confirmed actions and coin tosses are on in this browser. They may not play while another tab or app is in front. Click to turn them off.',
+  'room.sound.offHelp': 'Click to turn on sound alerts for your turn, timer warnings, confirmed actions and coin tosses (this browser).',
+  'room.sound.unsetHelp': 'Sound alerts are not set up yet. Click to hear when it’s your turn, and for timer warnings, confirmed actions and coin tosses (this browser).',
+  'room.sound.blockedHelp': 'Sound alerts are on, but your browser is holding sound back. Click or tap anywhere on this page to let them play.',
   'room.toss.wins': 'Winner',
   'room.closed.title': 'This room was closed',
   'room.closed.body': 'The service administrator closed this room. Any shared result that was already created still works.',
@@ -179,11 +181,13 @@ export const savedJa: Record<keyof typeof savedEn, string> = {
   'saved.linkInvalid': '保存データのリンクとして不完全です。',
   'saved.open': '開く',
 
-  'room.sound.label': '効果音',
-  'room.sound.on': '効果音オン',
-  'room.sound.off': '効果音オフ',
-  'room.sound.onHelp': '手番・タイマー・確定・コイントスの効果音がこのブラウザでオンになっています。クリックでオフにします。',
-  'room.sound.offHelp': 'クリックすると、自分の手番・タイマーの警告・確定した操作・コイントスで効果音が鳴ります（このブラウザのみ）。',
+  'room.sound.label': '通知音',
+  'room.sound.on': 'オン',
+  'room.sound.off': 'オフ',
+  'room.sound.onHelp': '自分の手番・タイマーの警告・確定した操作・コイントスの通知音が、このブラウザでオンになっています。別のタブやアプリを表示している間は鳴らないことがあります。クリックでオフにします。',
+  'room.sound.offHelp': 'クリックすると、自分の手番・タイマーの警告・確定した操作・コイントスで通知音が鳴ります（このブラウザのみ）。',
+  'room.sound.unsetHelp': '通知音はまだ設定されていません。クリックすると、自分の手番・タイマーの警告・確定した操作・コイントスで通知音が鳴ります（このブラウザのみ）。',
+  'room.sound.blockedHelp': '通知音はオンですが、ブラウザが音の再生を止めています。このページのどこかをクリックまたはタップすると鳴るようになります。',
   'room.toss.wins': '勝者',
   'room.closed.title': 'このルームは終了しました',
   'room.closed.body': 'サービス管理者がこのルームを終了しました。作成済みの結果共有リンクは引き続き使えます。',

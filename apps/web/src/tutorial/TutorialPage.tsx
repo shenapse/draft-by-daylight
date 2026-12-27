@@ -198,6 +198,7 @@ function TutorialInner() {
           send={send}
           status="open"
           clockOffset={0}
+          practice
           onViewResult={resultDoc ? () => setViewingResult(true) : undefined}
         />
       )}
