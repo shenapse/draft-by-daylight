@@ -1,8 +1,8 @@
-// Release 2 in the live room: the coin toss reveal and its confirmation, notification sounds, and the service
+// Release 2 in the live room: the coin toss reveal and its confirmation, sound alerts, and the service
 // administrator closing a room (through the console's local-development mount, which needs
 // ADMIN_DEV_NO_ACCESS=1 in apps/worker/.dev.vars as in .dev.vars.example).
-import { expect, test, type Page } from '@playwright/test';
-import { claimCaptain, closeAll, createRoom, expectNoRawKeys, join, joinAs, L, newPerson, screen, setReady, type Person } from './helpers';
+import { expect, test } from '@playwright/test';
+import { claimCaptain, closeAll, createRoom, expectNoRawKeys, fakeAudio, join, joinAs, L, newPerson, notes, screen, setReady, type Person } from './helpers';
 
 /** The draft opens with a coin toss for who goes first. */
 const tossFirst = {
@@ -27,31 +27,6 @@ const tossFirst = {
     },
   ],
 };
-
-/** Replace Web Audio with a counter of notes played (window.__notes). */
-async function fakeAudio(p: Person) {
-  await p.ctx.addInitScript(() => {
-    const w = window as unknown as { __notes: number; AudioContext: unknown };
-    w.__notes = 0;
-    const node = () => ({ connect: (n: unknown) => n });
-    w.AudioContext = class {
-      state = 'running';
-      currentTime = 0;
-      destination = {};
-      resume() {
-        return Promise.resolve();
-      }
-      createOscillator() {
-        w.__notes++;
-        return { ...node(), type: 'sine', frequency: { value: 0 }, start() {}, stop() {} };
-      }
-      createGain() {
-        return { ...node(), gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } };
-      }
-    };
-  });
-}
-const notes = (page: Page) => page.evaluate(() => (window as unknown as { __notes: number }).__notes);
 
 test('opening coin toss: everyone sees who gets what, both captains confirm; sounds play only where switched on', async ({ browser, request }) => {
   const room = await createRoom(request, { title: 'E2E toss room' }, tossFirst);

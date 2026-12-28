@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import type { RoomView } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
 import { useT } from '../i18n';
+import { recordRoom, roomGone } from '../lib/recent';
+import { ActionAnnouncer } from './ActionAnnouncer';
+import { AnnounceProvider } from './AnnounceProvider';
 import { RoomProvider } from './context';
 import { DraftScreen } from './DraftScreen';
 import { ConnPill } from './Header';
@@ -25,6 +28,13 @@ export function RoomPage() {
 function LiveRoom({ roomId }: { roomId: string }) {
   const t = useT();
   const { view, status, clockOffset, send } = useRoom(roomId);
+  // The home page lists the drafts this browser took part in, as a way back.
+  useEffect(() => {
+    if (view) recordRoom(view);
+  }, [view]);
+  useEffect(() => {
+    if (status !== 'connecting' && status !== 'open' && status !== 'reconnecting') roomGone(roomId);
+  }, [roomId, status]);
   if (status === 'noSession') return <Notice title={t('room.noSession.title')} body={t('room.noSession.body')} />;
   if (status === 'unauthorized') return <Notice title={t('room.unauthorized.title')} body={t('room.unauthorized.body')} />;
   if (status === 'removed') return <Notice title={t('room.removed.title')} body={t('room.removed.body')} />;
@@ -46,28 +56,38 @@ export function RoomScreen({
   status,
   clockOffset,
   onViewResult,
+  practice = false,
 }: {
   view: RoomView;
   send: SendFn;
   status: ConnStatus;
   clockOffset: number;
   onViewResult?: () => void;
+  /** The tutorial: its own instructions lead, so no window asks about sound alerts. */
+  practice?: boolean;
 }) {
   return (
     <RoomProvider view={view} send={send} status={status} clockOffset={clockOffset} onViewResult={onViewResult}>
-      {view.status === 'lobby' ? <Lobby /> : <DraftScreen />}
-      <RoomEffects />
+      <AnnounceProvider>
+        {view.status === 'lobby' ? <Lobby askSounds={!practice} /> : <DraftScreen />}
+        <RoomEffects />
+      </AnnounceProvider>
     </RoomProvider>
   );
 }
 
 /**
- * Coin toss reveal and notification sounds. Mounted across lobby and draft, so a toss made the moment
- * the draft starts (an opening coin toss) is seen as new and revealed.
+ * Coin toss reveal, action announcements and sound alerts. Mounted across lobby and draft, so a
+ * toss made the moment the draft starts (an opening coin toss) is seen as new and revealed.
  */
 function RoomEffects() {
   useRoomSounds();
-  return <TossReveal />;
+  return (
+    <>
+      <TossReveal />
+      <ActionAnnouncer />
+    </>
+  );
 }
 
 export function Notice({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {

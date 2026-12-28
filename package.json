@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "npm -w @pb/web run dev",
     "build": "npm -w @pb/web run build",
-    "test": "npm -w @pb/core run test && npm -w @pb/worker run test",
+    "test": "npm -w @pb/core run test && npm -w @pb/worker run test && npm -w @pb/web run test",
     "test:e2e": "playwright test",
     "typecheck": "npm -w @pb/core run typecheck && npm -w @pb/worker run typecheck && npm -w @pb/web run typecheck",
     "sync:roster": "node scripts/sync-roster.mjs",

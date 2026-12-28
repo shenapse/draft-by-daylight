@@ -92,7 +92,7 @@ export const guideEn = {
   'guide.faq.5.q': 'Does my language setting affect others?',
   'guide.faq.5.a': 'No. It only changes your own screen.',
   'guide.faq.6.q': 'How do I avoid missing my turn?',
-  'guide.faq.6.a': 'Turn on notification sounds in the room header.',
+  'guide.faq.6.a': 'Turn on sound alerts with the speaker icon in the room header.',
 
   // Footer CTA
   'guide.footer.title': 'Ready to try it out?',
@@ -189,7 +189,7 @@ export const guideJa: Record<keyof typeof guideEn, string> = {
   'guide.faq.5.q': '言語を切り替えると他の人にも影響しますか？',
   'guide.faq.5.a': 'いいえ。切り替わるのは自分の画面だけです。',
   'guide.faq.6.q': '手番を見逃さないコツは？',
-  'guide.faq.6.a': 'ルーム画面のヘッダーで「通知音」をオンにしましょう。',
+  'guide.faq.6.a': 'ルーム画面のヘッダーにあるスピーカーアイコンで、通知音をオンにしましょう。',
 
   // Footer CTA
   'guide.footer.title': '実際の画面で試してみましょう',

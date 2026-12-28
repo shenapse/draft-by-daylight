@@ -1,6 +1,6 @@
 // /tutorial — interactive practice draft for first-time invited players.
 // Runs entirely in the browser using the real RoomScreen and @pb/core engine.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { RoomView } from '@pb/core';
 import { Button, buttonClass } from '../components/ui';
@@ -198,6 +198,7 @@ function TutorialInner() {
           send={send}
           status="open"
           clockOffset={0}
+          practice
           onViewResult={resultDoc ? () => setViewingResult(true) : undefined}
         />
       )}
@@ -221,6 +222,22 @@ function TutorialCoachBar({
   onRestart: () => void;
 }) {
   const t = useT();
+  // The room below fills the rest of the screen, so it needs the bar's height. Set on the root for
+  // whatever else has to stay clear of the bar.
+  const bar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--pb-top-offset', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--pb-top-offset');
+    };
+  }, []);
   const toneBorder =
     step.tone === 'pick'
       ? 'border-pick/60 bg-pick/10'
@@ -232,6 +249,7 @@ function TutorialCoachBar({
 
   return (
     <aside
+      ref={bar}
       aria-label={t('tutorial.pageTitle')}
       data-testid="tutorial-bar"
       data-step={step.number}

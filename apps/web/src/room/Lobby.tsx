@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { GuideLink } from '../components/GuideLink';
-import { IconSound } from '../components/ui';
 import { otherTeam, ROOM_LIMITS, sideNamesOf, teamMemberLimit, type RoomView, type TeamSlot } from '@pb/core';
 import { RoomEditor } from '../editor/RoomEditor';
 import { translateError, useI18n } from '../i18n';
 import { sidePlaceholder } from '../lib/sideNames';
 import { serverTime, useRoomModel } from './context';
 import { sideText } from './describe';
-import { RoomHeader, RulesView } from './Header';
+import { ReconnectBanner, RoomHeader, RulesView } from './Header';
 import { ClaimCaptain, MemberList, SideMembers } from './Members';
 import { LinksPanel } from './StaffPanel';
-import { soundsChosen, useSoundPref } from './sounds';
+import { SoundCard, SoundPrompt } from './SoundAlerts';
 import { Button, ConfirmDialog, Dialog, fmtClock, TeamName, teamIdx, useNow } from './ui';
 
-export function Lobby() {
+export function Lobby({ askSounds }: { askSounds: boolean }) {
   const { t } = useI18n();
   const m = useRoomModel();
   const { view } = m;
@@ -21,7 +20,8 @@ export function Lobby() {
   const unassigned = view.participants.filter((p) => p.role === 'member' && !p.team);
   const staff = view.participants.filter((p) => p.role !== 'member');
   return (
-    <div className="flex min-h-dvh flex-col" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
+    <div className="flex min-h-[calc(100dvh-var(--pb-top-offset,0px))] flex-col" data-testid="room-screen" data-status={view.status} data-revision={view.revision}>
+      <ReconnectBanner />
       <RoomHeader />
       <main className="mx-auto w-full max-w-6xl space-y-3 p-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1">
@@ -32,7 +32,6 @@ export function Lobby() {
         {/* What this viewer has to do comes first. */}
         {m.canManage && <ManageCard />}
         <MyStatus />
-        <SoundAsk />
 
         <div className="grid gap-3 md:grid-cols-2">
           <TeamCard slot="team1" />
@@ -81,6 +80,7 @@ export function Lobby() {
           </div>
         </details>
       </main>
+      {askSounds && <SoundPrompt />}
     </div>
   );
 }
@@ -96,11 +96,15 @@ function MyStatus() {
     await m.send(cmd);
     setBusy(false);
   };
-  if (view.me.role !== 'member') return null;
+  // Staff and organizers have nothing to get ready, but the sounds are for them too.
+  if (view.me.role !== 'member') return <SoundCard />;
   if (!m.myTeam)
     return (
       <section className="rounded-lg border border-warn/50 bg-surface p-3">
         <h3 className="text-sm font-semibold">{sideText(m.d, 'room.lobby.chooseTeam')}</h3>
+        <div className="mt-2">
+          <SoundCard />
+        </div>
         <div className="mt-2 flex flex-wrap gap-2">
           {(['team1', 'team2'] as const).map((s) => {
             const full = isTeamFull(view, s);
@@ -159,6 +163,8 @@ function MyStatus() {
           <span className="text-muted">{team.captainId ? t('room.lobby.captainWillReady') : t('room.lobby.noCaptain')}</span>
         )}
       </p>
+      {/* Before Ready: the draft may start the moment it is pressed. */}
+      <SoundCard />
       {m.isCaptain ? (
         <>
           <Button
@@ -176,30 +182,6 @@ function MyStatus() {
         <ClaimCaptain slot={m.myTeam} prominent />
       )}
       {m.playerSides && <PublicNameNotice className="w-full" />}
-    </section>
-  );
-}
-
-/** Asked once per browser: the turn sound is the surest "your turn" signal, and it starts off. */
-function SoundAsk() {
-  const { t } = useI18n();
-  const [, setOn] = useSoundPref();
-  const [asked, setAsked] = useState(soundsChosen);
-  if (asked) return null;
-  const choose = (on: boolean) => {
-    setOn(on);
-    setAsked(true);
-  };
-  return (
-    <section className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm" data-testid="sound-ask">
-      <IconSound className="size-4 shrink-0 text-muted" />
-      <span className="mr-auto max-sm:basis-[calc(100%-2rem)]">{t('room.sound.ask')}</span>
-      <Button size="sm" variant="secondary" onClick={() => choose(true)}>
-        {t('room.sound.askOn')}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => choose(false)}>
-        {t('room.sound.askOff')}
-      </Button>
     </section>
   );
 }
@@ -352,6 +334,8 @@ function ManageCard() {
           <Button
             size="lg"
             variant="primary"
+            // The long labels wrap on narrow phones.
+            className="max-sm:h-auto! max-sm:min-h-11 max-sm:w-full max-sm:py-2 max-sm:whitespace-normal!"
             busy={busy}
             onClick={async () => {
               if (!bothReady) return setForce(true);

@@ -27,7 +27,7 @@ npm 12 requires approving install scripts. `package.json` lists `esbuild` and `w
 ## Test
 
 ```sh
-npm test            # Vitest: core and worker
+npm test            # Vitest: core, worker and web
 npm run typecheck
 npm run test:e2e    # Playwright
 ```
