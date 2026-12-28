@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import type { RoomView } from '@pb/core';
 import { LangSwitch } from '../components/LangSwitch';
 import { useT } from '../i18n';
+import { recordRoom, roomGone } from '../lib/recent';
 import { ActionAnnouncer } from './ActionAnnouncer';
 import { AnnounceProvider } from './AnnounceProvider';
 import { RoomProvider } from './context';
@@ -27,6 +28,13 @@ export function RoomPage() {
 function LiveRoom({ roomId }: { roomId: string }) {
   const t = useT();
   const { view, status, clockOffset, send } = useRoom(roomId);
+  // The home page lists the drafts this browser took part in, as a way back.
+  useEffect(() => {
+    if (view) recordRoom(view);
+  }, [view]);
+  useEffect(() => {
+    if (status !== 'connecting' && status !== 'open' && status !== 'reconnecting') roomGone(roomId);
+  }, [roomId, status]);
   if (status === 'noSession') return <Notice title={t('room.noSession.title')} body={t('room.noSession.body')} />;
   if (status === 'unauthorized') return <Notice title={t('room.unauthorized.title')} body={t('room.unauthorized.body')} />;
   if (status === 'removed') return <Notice title={t('room.removed.title')} body={t('room.removed.body')} />;

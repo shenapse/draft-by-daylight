@@ -129,6 +129,8 @@ To post the result on social media or in a community, viewers of the result page
 
 In rooms whose sides are named after their players, the two names are part of the result, and the join form says so beforehand. Otherwise omit participant display names. Always omit invitation and management links, tentative choices and unrevealed preferences from shared results, copied text and downloaded history. Keep the result readable independently after the live room expires.
 
+The home page lists the drafts this browser recently took part in, so that someone who closed the room or the result can get back to it. A draft is listed from its start, for every participant including staff, so it can also be found when the last confirmation comes after they left. Finalized drafts lead to the shared result, the others to the room. The list keeps only ids, names and status in the browser, never the result itself, and leaves out the tutorial and results merely viewed through a link. Entries can be removed one by one, with undo. Abandoned drafts leave the list, and so do rooms without a result that turn out to be gone when opened.
+
 | Resource | Fixed lifetime |
 | --- | --- |
 | Unstarted room | 24 hours from creation |
@@ -138,6 +140,7 @@ In rooms whose sides are named after their players, the two names are part of th
 | Shared result | 30 days from completion |
 | Server-side ruleset or killer pool | 7 days since last use (opened through either link, or changed) |
 | Server-side room template | 30 days since last use |
+| Browser-local list of recent drafts | 7 days from the draft's last event seen, at most 10 drafts |
 | Browser-local configuration | Until deleted or browser data is cleared |
 
 ## Service and technical design
